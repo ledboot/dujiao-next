@@ -584,3 +584,136 @@ func TestProcurement_ListByLocalOrderIDs_LoadsConnectionsAndSkipsSoftDeleted(t *
 		t.Fatalf("expected preloaded connection Main Upstream, got %+v", got[0].Connection)
 	}
 }
+
+func TestProcurement_SiblingChildRefund_DoesNotLeakToUnrefundedChild(t *testing.T) {
+	db := setupProcurementTestDB(t)
+	connSvc := newTestSiteConnectionService(db, "test-key", t.TempDir())
+	svc := newTestProcurementService(db, connSvc)
+
+	parent := createProcTestOrder(t, db, "DJ-SIBLING-PARENT", constants.OrderStatusPartiallyRefunded, constants.FulfillmentTypeUpstream)
+	if err := db.Model(&orderdomain.Order{}).Where("id = ?", parent.ID).Updates(map[string]interface{}{
+		"total_amount":    money.FromDecimal(decimal.NewFromInt(435)),
+		"refunded_amount": money.FromDecimal(decimal.NewFromInt(296)),
+	}).Error; err != nil {
+		t.Fatalf("update parent amounts: %v", err)
+	}
+
+	child1 := createProcTestOrder(t, db, "DJ-SIBLING-CHILD-01", constants.OrderStatusPartiallyRefunded, constants.FulfillmentTypeUpstream)
+	if err := db.Model(&orderdomain.Order{}).Where("id = ?", child1.ID).Updates(map[string]interface{}{
+		"parent_id":       parent.ID,
+		"total_amount":    money.FromDecimal(decimal.NewFromInt(370)),
+		"refunded_amount": money.FromDecimal(decimal.NewFromInt(296)),
+	}).Error; err != nil {
+		t.Fatalf("update child1: %v", err)
+	}
+
+	child2 := createProcTestOrder(t, db, "DJ-SIBLING-CHILD-02", constants.OrderStatusDelivered, constants.FulfillmentTypeUpstream)
+	if err := db.Model(&orderdomain.Order{}).Where("id = ?", child2.ID).Updates(map[string]interface{}{
+		"parent_id":       parent.ID,
+		"total_amount":    money.FromDecimal(decimal.NewFromInt(65)),
+		"refunded_amount": money.FromDecimal(decimal.Zero),
+	}).Error; err != nil {
+		t.Fatalf("update child2: %v", err)
+	}
+
+	proc1 := createTestProcurementOrder(t, db, 1, child1.ID, child1.OrderNo, constants.ProcurementStatusPartiallyRefunded)
+	proc2 := createTestProcurementOrder(t, db, 1, child2.ID, child2.OrderNo, constants.ProcurementStatusFulfilled)
+
+	orders, total, err := svc.List(ListFilter{LocalOrderNo: "DJ-SIBLING", Page: 1, PageSize: 20})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if total != 2 || len(orders) != 2 {
+		t.Fatalf("expected 2 procurement orders, got total=%d len=%d", total, len(orders))
+	}
+	byID := make(map[uint]ProcurementOrder, len(orders))
+	for _, item := range orders {
+		byID[item.ID] = item
+	}
+	if got := byID[proc1.ID].LocalOrder.RefundedAmount.String(); got != "296.00" {
+		t.Fatalf("List proc1 refunded_amount = %s, want 296.00", got)
+	}
+	if got := byID[proc2.ID].LocalOrder.RefundedAmount.String(); got != "0.00" {
+		t.Fatalf("List proc2 refunded_amount = %s, want 0.00", got)
+	}
+
+	detail2, err := svc.GetByID(proc2.ID)
+	if err != nil {
+		t.Fatalf("GetByID(proc2): %v", err)
+	}
+	svc.FillParentOrderNo(detail2)
+	if got := detail2.LocalOrder.RefundedAmount.String(); got != "0.00" {
+		t.Fatalf("Detail proc2 refunded_amount = %s, want 0.00", got)
+	}
+}
+
+func TestProcurement_MultiChildParentRefund_AllocatesByRemainingWeight(t *testing.T) {
+	db := setupProcurementTestDB(t)
+	connSvc := newTestSiteConnectionService(db, "test-key", t.TempDir())
+	svc := newTestProcurementService(db, connSvc)
+
+	parent := createProcTestOrder(t, db, "DJ-ALLOC-PARENT", constants.OrderStatusPartiallyRefunded, constants.FulfillmentTypeUpstream)
+	if err := db.Model(&orderdomain.Order{}).Where("id = ?", parent.ID).Updates(map[string]interface{}{
+		"total_amount":    money.FromDecimal(decimal.NewFromInt(435)),
+		"refunded_amount": money.FromDecimal(decimal.NewFromInt(87)),
+	}).Error; err != nil {
+		t.Fatalf("update parent: %v", err)
+	}
+
+	child1 := createProcTestOrder(t, db, "DJ-ALLOC-CHILD-01", constants.OrderStatusPartiallyRefunded, constants.FulfillmentTypeUpstream)
+	if err := db.Model(&orderdomain.Order{}).Where("id = ?", child1.ID).Updates(map[string]interface{}{
+		"parent_id":    parent.ID,
+		"total_amount": money.FromDecimal(decimal.NewFromInt(370)),
+	}).Error; err != nil {
+		t.Fatalf("update child1: %v", err)
+	}
+	child2 := createProcTestOrder(t, db, "DJ-ALLOC-CHILD-02", constants.OrderStatusPartiallyRefunded, constants.FulfillmentTypeUpstream)
+	if err := db.Model(&orderdomain.Order{}).Where("id = ?", child2.ID).Updates(map[string]interface{}{
+		"parent_id":    parent.ID,
+		"total_amount": money.FromDecimal(decimal.NewFromInt(65)),
+	}).Error; err != nil {
+		t.Fatalf("update child2: %v", err)
+	}
+
+	proc1 := createTestProcurementOrder(t, db, 1, child1.ID, child1.OrderNo, constants.ProcurementStatusFulfilled)
+	proc2 := createTestProcurementOrder(t, db, 1, child2.ID, child2.OrderNo, constants.ProcurementStatusFulfilled)
+
+	orders, _, err := svc.List(ListFilter{LocalOrderNo: "DJ-ALLOC", Page: 1, PageSize: 20})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	byID := make(map[uint]ProcurementOrder, len(orders))
+	for _, item := range orders {
+		byID[item.ID] = item
+	}
+	if got := byID[proc1.ID].LocalOrder.RefundedAmount.String(); got != "74.00" {
+		t.Fatalf("proc1 allocated refunded_amount = %s, want 74.00", got)
+	}
+	if got := byID[proc2.ID].LocalOrder.RefundedAmount.String(); got != "13.00" {
+		t.Fatalf("proc2 allocated refunded_amount = %s, want 13.00", got)
+	}
+
+	// 再测试先退子单 296、后在父单退满剩余 139（父单累计 435）的混合场景
+	if err := db.Model(&orderdomain.Order{}).Where("id = ?", child1.ID).Update("refunded_amount", money.FromDecimal(decimal.NewFromInt(296))).Error; err != nil {
+		t.Fatalf("update child1 own refund: %v", err)
+	}
+	if err := db.Model(&orderdomain.Order{}).Where("id = ?", parent.ID).Update("refunded_amount", money.FromDecimal(decimal.NewFromInt(435))).Error; err != nil {
+		t.Fatalf("update parent full refund: %v", err)
+	}
+	detail1, err := svc.GetByID(proc1.ID)
+	if err != nil {
+		t.Fatalf("GetByID(proc1): %v", err)
+	}
+	svc.FillParentOrderNo(detail1)
+	detail2, err := svc.GetByID(proc2.ID)
+	if err != nil {
+		t.Fatalf("GetByID(proc2): %v", err)
+	}
+	svc.FillParentOrderNo(detail2)
+	if got := detail1.LocalOrder.RefundedAmount.String(); got != "370.00" {
+		t.Fatalf("mixed refund proc1 = %s, want 370.00", got)
+	}
+	if got := detail2.LocalOrder.RefundedAmount.String(); got != "65.00" {
+		t.Fatalf("mixed refund proc2 = %s, want 65.00", got)
+	}
+}

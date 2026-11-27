@@ -101,20 +101,105 @@ func (s *Service) fillParentOrderNos(orders []procurementdomain.Order) {
 	}
 }
 
-// applyProcurementLocalRefundedAmountFallback 在子订单退款金额为空时回填父订单退款金额，便于采购单视图展示。
+// applyProcurementLocalRefundedAmountFallback 计算子订单应展示的本地已退金额。
+// 直接退子订单时父订单 refunded_amount 也会同步累加，因此父订单层待分摊退款必须先减去各子订单自身已退之和，
+// 剩余部分再按各子订单剩余可退金额权重分摊，避免把兄弟子订单的退款误算到未退款采购单上。
 func applyProcurementLocalRefundedAmountFallback(localOrder *procurementdomain.LocalOrder, parentOrder *procurementdomain.LocalOrder) {
 	if localOrder == nil || parentOrder == nil {
 		return
 	}
-	localRefunded := localOrder.RefundedAmount.Decimal.Round(2)
-	if localRefunded.GreaterThan(decimal.Zero) {
+	toCents := func(amount decimal.Decimal) int64 {
+		cents := amount.Round(2).Mul(decimal.NewFromInt(100)).IntPart()
+		if cents < 0 {
+			return 0
+		}
+		return cents
+	}
+
+	parentRefundedCents := toCents(parentOrder.RefundedAmount.Decimal)
+	if parentRefundedCents <= 0 {
 		return
 	}
-	parentRefunded := parentOrder.RefundedAmount.Decimal.Round(2)
-	if parentRefunded.LessThanOrEqual(decimal.Zero) {
+
+	if len(parentOrder.Children) == 0 {
+		if toCents(localOrder.RefundedAmount.Decimal) <= 0 {
+			localOrder.RefundedAmount = money.FromDecimal(parentOrder.RefundedAmount.Decimal.Round(2))
+		}
 		return
 	}
-	localOrder.RefundedAmount = money.FromDecimal(parentRefunded)
+
+	children := append([]procurementdomain.LocalOrder(nil), parentOrder.Children...)
+	sort.Slice(children, func(i, j int) bool {
+		return children[i].ID < children[j].ID
+	})
+
+	targetIndex := -1
+	var ownTotalCents int64
+	ownCents := make([]int64, len(children))
+	weights := make([]int64, len(children))
+	var totalWeight int64
+	remainderIndex := -1
+
+	for i := range children {
+		if children[i].ID == localOrder.ID {
+			targetIndex = i
+		}
+		own := toCents(children[i].RefundedAmount.Decimal)
+		ownCents[i] = own
+		ownTotalCents += own
+
+		weight := toCents(children[i].TotalAmount.Decimal) - own
+		if weight < 0 {
+			weight = 0
+		}
+		weights[i] = weight
+		totalWeight += weight
+		if weight > 0 {
+			remainderIndex = i
+		}
+	}
+
+	if targetIndex < 0 {
+		return
+	}
+
+	parentRemainingCents := parentRefundedCents - ownTotalCents
+	if parentRemainingCents <= 0 {
+		return
+	}
+
+	shares := make([]int64, len(children))
+	if totalWeight <= 0 {
+		base := parentRemainingCents / int64(len(children))
+		rem := parentRemainingCents - base*int64(len(children))
+		for i := range shares {
+			extra := int64(0)
+			if rem > 0 {
+				extra = 1
+				rem--
+			}
+			shares[i] = base + extra
+		}
+	} else {
+		parentRemainingDec := decimal.NewFromInt(parentRemainingCents)
+		totalWeightDec := decimal.NewFromInt(totalWeight)
+		var assigned int64
+		for i := range shares {
+			if i == remainderIndex {
+				continue
+			}
+			q, _ := parentRemainingDec.Mul(decimal.NewFromInt(weights[i])).QuoRem(totalWeightDec, 0)
+			share := q.IntPart()
+			shares[i] = share
+			assigned += share
+		}
+		if remainderIndex >= 0 && parentRemainingCents > assigned {
+			shares[remainderIndex] = parentRemainingCents - assigned
+		}
+	}
+
+	allocatedCents := ownCents[targetIndex] + shares[targetIndex]
+	localOrder.RefundedAmount = money.FromDecimal(decimal.New(allocatedCents, -2))
 }
 
 // shouldSyncUpstreamRefundStatus 判断当前采购单状态是否需要从上游拉取退款信息。

@@ -192,7 +192,10 @@ func (r *Store) GetByIDs(ids []uint) ([]orderdomain.Order, error) {
 		return nil, nil
 	}
 	var orders []orderdomain.Order
-	if err := r.db.Where("orders.deleted_at IS NULL AND id IN ?", ids).Find(&orders).Error; err != nil {
+	if err := r.db.
+		Where("orders.deleted_at IS NULL AND id IN ?", ids).
+		Preload("Children", "deleted_at IS NULL").
+		Find(&orders).Error; err != nil {
 		return nil, err
 	}
 	return orders, nil
