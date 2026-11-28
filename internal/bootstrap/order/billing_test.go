@@ -384,7 +384,19 @@ type adminProcurementRepoStub struct {
 
 func (s *adminProcurementRepoStub) ListByLocalOrderIDs(ids []uint) ([]procurementdomain.Order, error) {
 	s.gotIDs = append([]uint(nil), ids...)
-	return s.orders, nil
+	return append([]procurementdomain.Order(nil), s.orders...), nil
+}
+
+type adminProcurementDetailStub struct {
+	byID map[uint]*procurementdomain.Order
+}
+
+func (s adminProcurementDetailStub) GetByID(id uint) (*procurementdomain.Order, error) {
+	if item, ok := s.byID[id]; ok {
+		copied := *item
+		return &copied, nil
+	}
+	return nil, nil
 }
 
 func TestAdminGetOrderIncludesParentAndChildProcurementOrders(t *testing.T) {
@@ -400,7 +412,23 @@ func TestAdminGetOrderIncludesParentAndChildProcurementOrders(t *testing.T) {
 				Status:           constants.ProcurementStatusFulfilled,
 				UpstreamAmount:   billingMoney("45.00"),
 				UpstreamCurrency: "USD",
-				Connection:       &siteconnectiondomain.Connection{ID: 3, Name: "Alpha Upstream"},
+				Connection:       &siteconnectiondomain.Connection{ID: 3, Name: "Alpha Upstream", ExchangeRate: decimal.RequireFromString("7.2")},
+			},
+		},
+	}
+	procDetails := adminProcurementDetailStub{
+		byID: map[uint]*procurementdomain.Order{
+			91: {
+				ID:                     91,
+				ConnectionID:           3,
+				LocalOrderID:           201,
+				LocalOrderNo:           "DJ-CHILD-201",
+				UpstreamOrderNo:        "UP-ORDER-8899",
+				Status:                 constants.ProcurementStatusPartiallyRefunded,
+				UpstreamAmount:         billingMoney("45.00"),
+				UpstreamCurrency:       "USD",
+				UpstreamRefundedAmount: "36.00",
+				Connection:             &siteconnectiondomain.Connection{ID: 3, Name: "Alpha Upstream", ExchangeRate: decimal.RequireFromString("7.2")},
 			},
 		},
 	}
@@ -420,7 +448,7 @@ func TestAdminGetOrderIncludesParentAndChildProcurementOrders(t *testing.T) {
 		adminPaymentDirStub{},
 		adminChannelDirStub{},
 		adminAccountingStub{},
-		orderAdminProcurementAdapter{procurements: procRepo},
+		orderAdminProcurementAdapter{procurements: procRepo, details: procDetails},
 	)
 
 	router := gin.New()
@@ -449,5 +477,8 @@ func TestAdminGetOrderIncludesParentAndChildProcurementOrders(t *testing.T) {
 	got := resp.Data.ProcurementOrders[0]
 	if got.UpstreamOrderNo != "UP-ORDER-8899" || got.ConnectionName != "Alpha Upstream" || got.LocalOrderNo != "DJ-CHILD-201" {
 		t.Fatalf("unexpected procurement item: %+v", got)
+	}
+	if got.Status != constants.ProcurementStatusPartiallyRefunded || got.UpstreamRefundedAmount != "36.00" || got.ConnectionExchangeRate != "7.2" {
+		t.Fatalf("expected enriched upstream refund fields, got %+v", got)
 	}
 }

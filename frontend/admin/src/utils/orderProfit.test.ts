@@ -200,3 +200,96 @@ describe('父子订单退款分摊', () => {
     expect(buildItemRefundAllocation(order).size).toBe(0)
   })
 })
+
+describe('关联上游采购单的真实退款利润口径', () => {
+  it('即使未开启退款冲回成本开关，也按上游真实退款计入利润（370 - 280 - 296 + 224 = 18）', () => {
+    const item1 = { ...makeItem(141, 370, 280), order_id: 280 }
+    const item2 = { ...makeItem(142, 65, 56), order_id: 281 }
+    const order = familyOf(
+      [
+        makeOrder({ id: 280, total_amount: 370, refunded_amount: 296, items: [item1] }),
+        makeOrder({ id: 281, total_amount: 65, refunded_amount: 0, items: [item2] }),
+      ],
+      {
+        id: 279,
+        total_amount: 435,
+        refunded_amount: 296,
+        procurement_orders: [
+          {
+            id: 33,
+            connection_id: 1,
+            connection_exchange_rate: '1',
+            local_order_id: 280,
+            local_order_no: 'DJ-01',
+            status: 'partially_refunded',
+            upstream_amount: '280.00',
+            upstream_refunded_amount: '224.00',
+          },
+          {
+            id: 34,
+            connection_id: 1,
+            connection_exchange_rate: '1',
+            local_order_id: 281,
+            local_order_no: 'DJ-02',
+            status: 'fulfilled',
+            upstream_amount: '56.00',
+          },
+        ],
+      },
+    )
+    expect(profitOf(order, item1, false)).toBe(18)
+    expect(profitOf(order, item2, false)).toBe(9)
+    expect(profitOf(order, item1, true)).toBe(18)
+    expect(profitOf(order, item2, true)).toBe(9)
+  })
+
+  it('上游未退款时，即使开启退款冲回成本开关也不虚增上游冲回（370 - 280 - 296 + 0 = -206）', () => {
+    const item1 = { ...makeItem(141, 370, 280), order_id: 280 }
+    const order = familyOf(
+      [makeOrder({ id: 280, total_amount: 370, refunded_amount: 296, items: [item1] })],
+      {
+        id: 279,
+        total_amount: 370,
+        refunded_amount: 296,
+        procurement_orders: [
+          {
+            id: 33,
+            connection_id: 1,
+            connection_exchange_rate: '1',
+            local_order_id: 280,
+            local_order_no: 'DJ-01',
+            status: 'fulfilled',
+            upstream_amount: '280.00',
+          },
+        ],
+      },
+    )
+    expect(profitOf(order, item1, true)).toBe(-206)
+    expect(profitOf(order, item1, false)).toBe(-206)
+  })
+
+  it('跨币种上游退款按连接汇率折算本地币种（36 USD * 7.2 = 259.20 CNY）', () => {
+    const item = { ...makeItem(1, 400, 324), order_id: 10 }
+    const order = makeOrder({
+      id: 10,
+      total_amount: 400,
+      refunded_amount: 320,
+      items: [item],
+      procurement_orders: [
+        {
+          id: 91,
+          connection_id: 3,
+          connection_exchange_rate: '7.2',
+          local_order_id: 10,
+          local_order_no: 'DJ-10',
+          status: 'partially_refunded',
+          upstream_amount: '45.00',
+          upstream_currency: 'USD',
+          upstream_refunded_amount: '36.00',
+        },
+      ],
+    })
+    // 400 - 324 - 320 + 259.2 = 15.2
+    expect(profitOf(order, item, false)).toBe(15.2)
+  })
+})

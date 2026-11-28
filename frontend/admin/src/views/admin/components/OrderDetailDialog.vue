@@ -26,7 +26,13 @@ import { formatDate, formatMoney, getLocalizedText, hasPositiveAmount } from '@/
 import { resolveSkuCodeFromSnapshot, resolveSkuSpecFromSnapshot } from '@/utils/sku'
 import { adminUrl } from '@/utils/adminBase'
 import { confirmAction } from '@/utils/confirm'
-import { buildItemRefundAllocation, calcItemProfit, toNumber } from '@/utils/orderProfit'
+import {
+  buildItemRefundAllocation,
+  buildItemUpstreamRefundAllocation,
+  calcItemProfit,
+  toNumber,
+  type ItemUpstreamRefundAllocation,
+} from '@/utils/orderProfit'
 import { copyText } from '@/utils/clipboard'
 import { notifyError, notifySuccess } from '@/utils/notify'
 import { buildManualSubmissionCopy, resolveKycType } from '@/utils/manualSubmissionCopy'
@@ -134,6 +140,7 @@ const paymentChannelTypeLabel = (payment: AdminPayment) => {
 
 // 退款分摊按订单缓存；父订单的分摊同时覆盖其子订单项（按 item.id 查）。
 const refundAllocationCache = new WeakMap<AdminOrder, Map<number, number>>()
+const upstreamRefundAllocationCache = new WeakMap<AdminOrder, ItemUpstreamRefundAllocation>()
 
 const refundAllocationOf = (order: AdminOrder) => {
   let allocation = refundAllocationCache.get(order)
@@ -144,14 +151,40 @@ const refundAllocationOf = (order: AdminOrder) => {
   return allocation
 }
 
+const upstreamRefundAllocationOf = (order: AdminOrder) => {
+  let allocation = upstreamRefundAllocationCache.get(order)
+  if (!allocation) {
+    allocation = buildItemUpstreamRefundAllocation(order)
+    upstreamRefundAllocationCache.set(order, allocation)
+  }
+  return allocation
+}
+
 const itemRefundAmount = (order: AdminOrder | null, item: AdminOrderItem) => {
   if (!order) return 0
   return refundAllocationOf(order).get(item.id) || 0
 }
 
+const itemUpstreamRefundAmount = (order: AdminOrder | null, item: AdminOrderItem) => {
+  if (!order) return 0
+  return upstreamRefundAllocationOf(order).amounts.get(item.id) || 0
+}
+
+const orderUpstreamRefundTotal = (order: AdminOrder | null) => {
+  if (!order) return 0
+  const total = [...upstreamRefundAllocationOf(order).amounts.values()].reduce((sum, value) => sum + value, 0)
+  return Number(total.toFixed(2))
+}
+
 const itemProfit = (order: AdminOrder | null, item: AdminOrderItem) => {
   if (!order) return 0
-  return calcItemProfit(order, item, refundAllocationOf(order), order.refund_reverses_cost === true)
+  return calcItemProfit(
+    order,
+    item,
+    refundAllocationOf(order),
+    order.refund_reverses_cost === true,
+    upstreamRefundAllocationOf(order),
+  )
 }
 
 const orderPaymentFee = (order: AdminOrder | null) => {
@@ -1107,6 +1140,9 @@ watch(
                     <div v-if="hasPositiveAmount(itemRefundAmount(selectedOrder, item))" class="text-blue-700">
                       {{ t('admin.orders.itemRefund') }}：{{ formatMoney(itemRefundAmount(selectedOrder, item).toFixed(2), selectedOrder.currency) }}
                     </div>
+                    <div v-if="hasPositiveAmount(itemUpstreamRefundAmount(selectedOrder, item))" class="text-indigo-700 dark:text-indigo-400">
+                      {{ t('procurement.detail.upstreamRefunded') }}：{{ formatMoney(itemUpstreamRefundAmount(selectedOrder, item).toFixed(2), selectedOrder.currency) }}
+                    </div>
                     <div class="font-medium text-emerald-700">
                       {{ t('admin.orders.itemProfit') }}：{{ formatMoney(itemProfit(selectedOrder, item).toFixed(2), selectedOrder.currency) }}
                     </div>
@@ -1117,6 +1153,9 @@ watch(
             <div v-if="selectedOrder.items && selectedOrder.items.length" class="mt-3 flex flex-wrap justify-end gap-2">
               <div v-if="hasPositiveAmount(selectedOrder.refunded_amount)" class="rounded-lg border border-blue-200 bg-blue-50/60 px-4 py-2 text-sm font-semibold text-blue-700">
                 {{ t('admin.orders.itemRefund') }}：{{ formatMoney(selectedOrder.refunded_amount, selectedOrder.currency) }}
+              </div>
+              <div v-if="hasPositiveAmount(orderUpstreamRefundTotal(selectedOrder))" class="rounded-lg border border-indigo-200 bg-indigo-50/60 px-4 py-2 text-sm font-semibold text-indigo-700 dark:border-indigo-800/60 dark:bg-indigo-950/30 dark:text-indigo-300">
+                {{ t('procurement.detail.upstreamRefunded') }}：{{ formatMoney(orderUpstreamRefundTotal(selectedOrder).toFixed(2), selectedOrder.currency) }}
               </div>
               <div v-if="hasPositiveAmount(orderPaymentFee(selectedOrder))" class="rounded-lg border border-amber-200 bg-amber-50/60 px-4 py-2 text-sm font-semibold text-amber-700">
                 {{ t('admin.payments.table.feeAmount') }}：{{ formatMoney(orderPaymentFee(selectedOrder).toFixed(2), selectedOrder.currency) }}
@@ -1237,6 +1276,9 @@ watch(
                         </div>
                         <div v-if="hasPositiveAmount(itemRefundAmount(selectedOrder, item))" class="text-blue-700">
                           {{ t('admin.orders.itemRefund') }}：{{ formatMoney(itemRefundAmount(selectedOrder, item).toFixed(2), selectedOrder.currency) }}
+                        </div>
+                        <div v-if="hasPositiveAmount(itemUpstreamRefundAmount(selectedOrder, item))" class="text-indigo-700 dark:text-indigo-400">
+                          {{ t('procurement.detail.upstreamRefunded') }}：{{ formatMoney(itemUpstreamRefundAmount(selectedOrder, item).toFixed(2), selectedOrder.currency) }}
                         </div>
                         <div class="font-medium text-emerald-700">
                           {{ t('admin.orders.itemProfit') }}：{{ formatMoney(itemProfit(selectedOrder, item).toFixed(2), selectedOrder.currency) }}
@@ -1369,6 +1411,10 @@ watch(
                 <div>
                   <span class="text-xs text-muted-foreground">{{ t('procurement.columns.upstreamAmount') }}:</span>
                   <span class="ml-1 font-mono">{{ proc.upstream_amount && String(proc.upstream_amount) !== '0.00' ? formatMoney(proc.upstream_amount, proc.upstream_currency || selectedOrder.currency) : '-' }}</span>
+                </div>
+                <div v-if="hasPositiveAmount(proc.upstream_refunded_amount)">
+                  <span class="text-xs text-muted-foreground">{{ t('procurement.detail.upstreamRefunded') }}:</span>
+                  <span class="ml-1 font-mono text-rose-600">{{ formatMoney(proc.upstream_refunded_amount, proc.upstream_currency || selectedOrder.currency) }}</span>
                 </div>
                 <div v-if="proc.error_message" class="sm:col-span-2">
                   <span class="text-xs text-muted-foreground">{{ t('procurement.columns.errorMessage') }}:</span>

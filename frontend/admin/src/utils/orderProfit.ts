@@ -1,8 +1,9 @@
-import type { AdminOrder, AdminOrderItem } from '@/api/types'
+import type { AdminOrder, AdminOrderItem, AdminOrderProcurementItem } from '@/api/types'
 
-// 订单详情的利润口径。退款只记录在订单层，这里把退款分摊到订单项，
-// 并按「退款冲回成本」开关决定是否同比例冲回成本，口径与后台仪表盘一致
-// （internal/modules/dashboard/infrastructure/gormstore/profit.go）。
+// 订单详情的利润口径。退款只记录在订单层，这里把退款分摊到订单项：
+// - 若订单项关联上游采购单（procurement_orders），成本冲回按上游真实退款金额（折算本地币种）计算，与「采购单管理」一致；
+// - 若为非上游商品，则按「退款冲回成本」开关决定是否同比例冲回成本，口径与后台仪表盘一致
+//   （internal/modules/dashboard/infrastructure/gormstore/profit.go）。
 
 // toNumber 把金额字段（字符串或数字）安全转成数值，空值与非法值算 0。
 // 订单详情弹窗也用它解析金额，避免两处各写一份。
@@ -101,23 +102,95 @@ const parentLevelRefundRatio = (order: AdminOrder | null | undefined) => {
   return refundable > 0 ? Math.max(toNumber(order?.refunded_amount) - ownTotal, 0) / refundable : 0
 }
 
+export interface ItemUpstreamRefundAllocation {
+  amounts: Map<number, number>
+  procurementItemIds: Set<number>
+}
+
+export const procurementUpstreamRefundInLocal = (proc: AdminOrderProcurementItem | null | undefined) => {
+  if (!proc) return 0
+  const rawAmount = Math.max(toNumber(proc.upstream_refunded_amount), 0)
+  if (rawAmount <= 0) return 0
+  const rawRate = toNumber(proc.connection_exchange_rate)
+  const rate = rawRate > 0 ? rawRate : 1
+  return fromCents(toCents(rawAmount * rate))
+}
+
+/**
+ * 把关联采购单的上游已退金额（折算本地币种）按成本权重分摊到对应订单项。
+ * 同时记录哪些订单项属于上游采购履约：这类订单项的成本冲回以真实上游退款为准，
+ * 不再受「按本地退款比例估算冲回成本」开关影响。
+ */
+export const buildItemUpstreamRefundAllocation = (
+  order: AdminOrder | null | undefined,
+): ItemUpstreamRefundAllocation => {
+  const amounts = new Map<number, number>()
+  const procurementItemIds = new Set<number>()
+  const procurements = order?.procurement_orders || []
+  if (!order || procurements.length === 0) {
+    return { amounts, procurementItemIds }
+  }
+
+  const itemsByLocalOrderId = new Map<number, AdminOrderItem[]>()
+  const pushItem = (localOrderId: number | undefined, item: AdminOrderItem) => {
+    if (!localOrderId) return
+    const list = itemsByLocalOrderId.get(localOrderId) || []
+    if (!list.some((existing) => existing.id === item.id)) {
+      list.push(item)
+      itemsByLocalOrderId.set(localOrderId, list)
+    }
+  }
+
+  const children = (order.children || []).filter((child) => child.items && child.items.length > 0)
+  if (children.length > 0) {
+    children.forEach((child) => {
+      ;(child.items || []).forEach((item) => pushItem(child.id || item.order_id, item))
+    })
+  } else {
+    ;(order.items || []).forEach((item) => pushItem(item.order_id || order.id, item))
+  }
+
+  const cents = new Map<number, number>()
+  procurements.forEach((proc) => {
+    const groupItems = itemsByLocalOrderId.get(proc.local_order_id) || []
+    if (groupItems.length === 0) return
+    groupItems.forEach((item) => procurementItemIds.add(item.id))
+
+    const refundCents = toCents(procurementUpstreamRefundInLocal(proc))
+    if (refundCents <= 0) return
+    const costWeights = groupItems.map((item) => Math.max(itemCostAmount(item), 0))
+    distributeCents(refundCents, costWeights).forEach((share, idx) => {
+      const target = groupItems[idx]!
+      cents.set(target.id, (cents.get(target.id) || 0) + share)
+    })
+  })
+
+  cents.forEach((value, id) => amounts.set(id, fromCents(value)))
+  return { amounts, procurementItemIds }
+}
+
 /**
  * 订单项利润 = 实付 - 成本 - 退款分摊 + 冲回成本。
- * 冲回成本仅在 reversesCost 开启时生效，比例为该项被退款的占比（全额退款即冲回全部成本）。
+ * - 若该项关联上游采购单：冲回成本取真实上游退款（折算本地币种），与采购单列表口径一致；
+ * - 否则仅在 reversesCost 开启时生效，比例为该项被退款的占比（全额退款即冲回全部成本）。
  */
 export const calcItemProfit = (
   order: AdminOrder | null | undefined,
   item: AdminOrderItem,
   allocation: Map<number, number>,
   reversesCost: boolean,
+  upstreamAllocation?: ItemUpstreamRefundAllocation,
 ) => {
   const revenue = itemRevenueAmount(item)
   const cost = itemCostAmount(item)
   const refund = allocation.get(item.id) || 0
+  const resolvedUpstream = upstreamAllocation ?? buildItemUpstreamRefundAllocation(order)
   let reversed = 0
-  // 实付为 0 的订单项（例如被定向优惠券抵成 0）分不到退款，
-  // 但它整单退款时同样要冲回成本，否则利润永远比仪表盘少一块。
-  if (reversesCost && cost !== 0 && (refund > 0 || revenue <= 0)) {
+  if (resolvedUpstream.procurementItemIds.has(item.id)) {
+    reversed = resolvedUpstream.amounts.get(item.id) || 0
+  } else if (reversesCost && cost !== 0 && (refund > 0 || revenue <= 0)) {
+    // 实付为 0 的订单项（例如被定向优惠券抵成 0）分不到退款，
+    // 但它整单退款时同样要冲回成本，否则利润永远比仪表盘少一块。
     let ratio: number
     if (revenue > 0) {
       ratio = refund / revenue

@@ -209,12 +209,14 @@ export interface AdminOrderProcurementItem {
   id: number
   connection_id: number
   connection_name?: string
+  connection_exchange_rate?: string | number
   local_order_id: number
   local_order_no: string
   upstream_order_no?: string
   status: string
   upstream_amount?: string | number
   upstream_currency?: string
+  upstream_refunded_amount?: string | number
   error_message?: string
 }
 

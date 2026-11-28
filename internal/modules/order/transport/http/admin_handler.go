@@ -94,16 +94,18 @@ type ProcurementDirectory interface {
 
 // AdminOrderProcurementItem 管理端订单详情中的关联采购单摘要
 type AdminOrderProcurementItem struct {
-	ID               uint         `json:"id"`
-	ConnectionID     uint         `json:"connection_id"`
-	ConnectionName   string       `json:"connection_name,omitempty"`
-	LocalOrderID     uint         `json:"local_order_id"`
-	LocalOrderNo     string       `json:"local_order_no"`
-	UpstreamOrderNo  string       `json:"upstream_order_no,omitempty"`
-	Status           string       `json:"status"`
-	UpstreamAmount   money.Amount `json:"upstream_amount"`
-	UpstreamCurrency string       `json:"upstream_currency,omitempty"`
-	ErrorMessage     string       `json:"error_message,omitempty"`
+	ID                     uint         `json:"id"`
+	ConnectionID           uint         `json:"connection_id"`
+	ConnectionName         string       `json:"connection_name,omitempty"`
+	ConnectionExchangeRate string       `json:"connection_exchange_rate,omitempty"`
+	LocalOrderID           uint         `json:"local_order_id"`
+	LocalOrderNo           string       `json:"local_order_no"`
+	UpstreamOrderNo        string       `json:"upstream_order_no,omitempty"`
+	Status                 string       `json:"status"`
+	UpstreamAmount         money.Amount `json:"upstream_amount"`
+	UpstreamCurrency       string       `json:"upstream_currency,omitempty"`
+	UpstreamRefundedAmount string       `json:"upstream_refunded_amount,omitempty"`
+	ErrorMessage           string       `json:"error_message,omitempty"`
 }
 
 // AdminHandler 处理后台订单 HTTP。

@@ -3,6 +3,7 @@ package orderwiring
 import (
 	"errors"
 	"fmt"
+	"sync"
 
 	paymentapp "github.com/dujiao-next/internal/modules/payment/application"
 	paymentcontract "github.com/dujiao-next/internal/modules/payment/contract"
@@ -32,12 +33,14 @@ import (
 	ordertransport "github.com/dujiao-next/internal/modules/order/transport/http"
 	orderriskcontract "github.com/dujiao-next/internal/modules/orderrisk/contract"
 	procurementcontract "github.com/dujiao-next/internal/modules/procurement/contract"
+	procurementdomain "github.com/dujiao-next/internal/modules/procurement/domain"
 	promotioncontract "github.com/dujiao-next/internal/modules/promotion/contract"
 	reseller "github.com/dujiao-next/internal/modules/reseller/contract"
 	settingsstorefront "github.com/dujiao-next/internal/modules/settings/schema/storefront"
 	walletcontract "github.com/dujiao-next/internal/modules/wallet/contract"
 	"github.com/dujiao-next/internal/queue"
 	"github.com/dujiao-next/internal/shared/money"
+	"github.com/shopspring/decimal"
 )
 
 type orderAdminQueryAdapter struct {
@@ -136,8 +139,13 @@ func (a orderAdminAccountingAdapter) RefundReversesCost() bool {
 	return setting.Accounting.RefundReversesCost
 }
 
+type orderAdminProcurementDetailReader interface {
+	GetByID(id uint) (*procurementdomain.Order, error)
+}
+
 type orderAdminProcurementAdapter struct {
 	procurements procurementcontract.Repository
+	details      orderAdminProcurementDetailReader
 }
 
 func (a orderAdminProcurementAdapter) ListByLocalOrderIDs(localOrderIDs []uint) ([]ordertransport.AdminOrderProcurementItem, error) {
@@ -148,23 +156,45 @@ func (a orderAdminProcurementAdapter) ListByLocalOrderIDs(localOrderIDs []uint) 
 	if err != nil {
 		return nil, err
 	}
+	if a.details != nil && len(orders) > 0 {
+		sem := make(chan struct{}, 8)
+		var wg sync.WaitGroup
+		for i := range orders {
+			wg.Add(1)
+			sem <- struct{}{}
+			go func(idx int, procID uint) {
+				defer wg.Done()
+				defer func() { <-sem }()
+				detailed, detailErr := a.details.GetByID(procID)
+				if detailErr == nil && detailed != nil {
+					orders[idx] = *detailed
+				}
+			}(i, orders[i].ID)
+		}
+		wg.Wait()
+	}
 	items := make([]ordertransport.AdminOrderProcurementItem, 0, len(orders))
 	for _, item := range orders {
-		var connName string
+		var connName, connExchangeRate string
 		if item.Connection != nil {
 			connName = item.Connection.Name
+			if item.Connection.ExchangeRate.GreaterThan(decimal.Zero) {
+				connExchangeRate = item.Connection.ExchangeRate.String()
+			}
 		}
 		items = append(items, ordertransport.AdminOrderProcurementItem{
-			ID:               item.ID,
-			ConnectionID:     item.ConnectionID,
-			ConnectionName:   connName,
-			LocalOrderID:     item.LocalOrderID,
-			LocalOrderNo:     item.LocalOrderNo,
-			UpstreamOrderNo:  item.UpstreamOrderNo,
-			Status:           item.Status,
-			UpstreamAmount:   item.UpstreamAmount,
-			UpstreamCurrency: item.UpstreamCurrency,
-			ErrorMessage:     item.ErrorMessage,
+			ID:                     item.ID,
+			ConnectionID:           item.ConnectionID,
+			ConnectionName:         connName,
+			ConnectionExchangeRate: connExchangeRate,
+			LocalOrderID:           item.LocalOrderID,
+			LocalOrderNo:           item.LocalOrderNo,
+			UpstreamOrderNo:        item.UpstreamOrderNo,
+			Status:                 item.Status,
+			UpstreamAmount:         item.UpstreamAmount,
+			UpstreamCurrency:       item.UpstreamCurrency,
+			UpstreamRefundedAmount: item.UpstreamRefundedAmount,
+			ErrorMessage:           item.ErrorMessage,
 		})
 	}
 	return items, nil
