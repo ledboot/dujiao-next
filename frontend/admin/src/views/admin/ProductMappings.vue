@@ -1001,14 +1001,14 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
 
     <!-- Import Dialog -->
     <Dialog v-model:open="showImportModal" @update:open="(value: boolean) => { if (!value) closeImportModal() }">
-      <DialogScrollContent class="w-[calc(100vw-1rem)] max-w-5xl max-h-[85vh] p-4 sm:p-6" @interact-outside="(e: Event) => e.preventDefault()">
+      <DialogScrollContent class="max-w-5xl gap-3.5 p-4 sm:gap-4 sm:p-6" @interact-outside="(e: Event) => e.preventDefault()">
         <DialogHeader>
           <DialogTitle>{{ t('productMappings.importTitle') }}</DialogTitle>
         </DialogHeader>
-        <div class="space-y-5">
+        <div class="space-y-3.5 sm:space-y-5">
           <!-- Connection selector + view mode toggle -->
-          <div class="flex flex-col gap-4 lg:flex-row lg:items-end">
-            <div class="min-w-[200px] flex-1">
+          <div class="flex flex-col gap-3 sm:gap-4 lg:flex-row lg:items-end">
+            <div class="min-w-0 flex-1 lg:min-w-[200px]">
               <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('productMappings.import.selectConnection') }}</label>
               <Select v-model="importConnectionId">
                 <SelectTrigger class="h-9 w-full"><SelectValue :placeholder="t('productMappings.import.selectConnectionPlaceholder')" /></SelectTrigger>
@@ -1018,14 +1018,16 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
               </Select>
             </div>
             <!-- View mode tabs (only show when categories are supported) -->
-            <div v-if="importConnectionId && upstreamCategoriesSupported" class="flex items-center gap-1 rounded-lg border border-border p-0.5">
+            <div v-if="importConnectionId && upstreamCategoriesSupported" class="grid w-full grid-cols-2 gap-1 rounded-lg border border-border p-0.5 lg:flex lg:w-auto lg:items-center">
               <button
-                class="rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
+                type="button"
+                class="rounded-md px-3 py-1.5 text-center text-xs font-medium transition-colors"
                 :class="importViewMode === 'category' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
                 @click="importViewMode = 'category'"
               >{{ t('productMappings.import.byCategory') }}</button>
               <button
-                class="rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
+                type="button"
+                class="rounded-md px-3 py-1.5 text-center text-xs font-medium transition-colors"
                 :class="importViewMode === 'flat' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
                 @click="importViewMode = 'flat'"
               >{{ t('productMappings.import.flatList') }}</button>
@@ -1033,12 +1035,12 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
           </div>
 
           <!-- Category options: auto-create + local category selector -->
-          <div v-if="importConnectionId" class="flex flex-col gap-4 lg:flex-row lg:items-end">
-            <div v-if="importViewMode === 'category' && upstreamCategoriesSupported" class="flex items-center gap-2">
+          <div v-if="importConnectionId" class="flex flex-col gap-3 sm:gap-4 lg:flex-row lg:items-end">
+            <div v-if="importViewMode === 'category' && upstreamCategoriesSupported" class="flex items-center gap-2 lg:pb-1.5">
               <Switch id="auto-create-cat" v-model="autoCreateCategory" />
               <Label for="auto-create-cat" class="text-xs font-medium text-muted-foreground cursor-pointer">{{ t('productMappings.import.autoCreateCategory') }}</Label>
             </div>
-            <div v-if="!autoCreateCategory || importViewMode === 'flat'" class="min-w-[200px] flex-1">
+            <div v-if="!autoCreateCategory || importViewMode === 'flat'" class="min-w-0 flex-1 lg:min-w-[200px]">
               <label class="mb-1.5 block text-xs font-medium text-muted-foreground">{{ t('productMappings.import.category') }}</label>
               <Select v-model="importCategoryId">
                 <SelectTrigger class="h-9 w-full"><SelectValue :placeholder="t('productMappings.import.categoryPlaceholder')" /></SelectTrigger>
@@ -1063,20 +1065,24 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
             <div v-if="!importConnectionId" class="px-6 py-12 text-center text-sm text-muted-foreground">{{ t('productMappings.import.selectConnectionFirst') }}</div>
             <div v-else-if="loadingUpstream || loadingUpstreamCategories" class="px-6 py-12 text-center text-sm text-muted-foreground">{{ t('productMappings.import.upstreamProductLoading') }}</div>
             <div v-else-if="categoryDisplayList.length === 0" class="px-6 py-12 text-center text-sm text-muted-foreground">{{ t('productMappings.import.noUpstreamProducts') }}</div>
-            <div v-else class="divide-y divide-border max-h-[55vh] overflow-y-auto">
-              <div v-if="loadingCategoryCounts || categoryCountsFailed" class="px-4 py-2 text-xs text-muted-foreground">
+            <div v-else class="divide-y divide-border max-h-[45dvh] sm:max-h-[52vh] overflow-y-auto overscroll-contain">
+              <div v-if="loadingCategoryCounts || categoryCountsFailed" class="px-3 py-2 text-xs text-muted-foreground sm:px-4">
                 {{ t(loadingCategoryCounts ? 'productMappings.import.categoryCountsLoading' : 'productMappings.import.categoryCountsFailed') }}
               </div>
               <div v-for="catItem in categoryDisplayList" :key="catItem.category.id">
                 <!-- Category header -->
-                <div class="flex items-center gap-3 px-4 py-3 bg-muted/30 cursor-pointer hover:bg-muted/50 transition-colors" @click="toggleCategoryExpand(catItem.category.id)">
+                <div class="flex items-center gap-2.5 px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3 bg-muted/30 cursor-pointer hover:bg-muted/50 transition-colors" @click="toggleCategoryExpand(catItem.category.id)">
                   <svg class="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200" :class="expandedCategoryIds.has(catItem.category.id) ? 'rotate-90' : ''" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
                     <path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd" />
                   </svg>
                   <div class="min-w-0 flex-1">
-                    <span class="text-sm font-medium text-foreground">{{ catItem.path }}</span>
-                    <span class="ml-2 text-xs text-muted-foreground">{{ t('productMappings.import.productsCount', { count: catItem.productCount }) }}</span>
-                    <span v-if="catItem.fullyLoaded && catItem.nonMappedCount < catItem.productCount" class="ml-1 text-xs text-amber-600">({{ catItem.productCount - catItem.nonMappedCount }} {{ t('productMappings.import.alreadyMapped') }})</span>
+                    <div class="flex flex-col gap-0.5 sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-2 sm:gap-y-0.5">
+                      <span class="break-words text-sm font-medium leading-snug text-foreground">{{ catItem.path }}</span>
+                      <div class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
+                        <span class="whitespace-nowrap text-muted-foreground">{{ t('productMappings.import.productsCount', { count: catItem.productCount }) }}</span>
+                        <span v-if="catItem.fullyLoaded && catItem.nonMappedCount < catItem.productCount" class="whitespace-nowrap text-amber-600">({{ catItem.productCount - catItem.nonMappedCount }} {{ t('productMappings.import.alreadyMapped') }})</span>
+                      </div>
+                    </div>
                   </div>
                   <div class="flex items-center gap-2 shrink-0" @click.stop>
                     <Checkbox
@@ -1086,7 +1092,7 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
                     <Button
                       size="sm"
                       variant="outline"
-                      class="h-7 text-xs"
+                      class="h-7 px-2.5 text-xs whitespace-nowrap sm:px-3"
                       :disabled="categoryImporting || catItem.nonMappedCount === 0"
                       @click="handleImportCategory(catItem.category.id)"
                     >{{ t('productMappings.import.importCategory') }}</Button>
@@ -1101,19 +1107,19 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
                     class="transition-colors border-t border-border/30"
                     :class="[selectedProductIds.has(product.id) ? 'bg-primary/5' : '', mappedUpstreamIds.has(product.id) ? 'opacity-50' : '']"
                   >
-                    <div class="flex items-center gap-3 px-4 pl-11 py-2.5" :class="mappedUpstreamIds.has(product.id) ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-muted/20'" @click="toggleProduct(product.id)">
+                    <div class="flex items-center gap-2.5 pl-8 pr-3 py-2.5 sm:gap-3 sm:pl-11 sm:pr-4" :class="mappedUpstreamIds.has(product.id) ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-muted/20'" @click="toggleProduct(product.id)">
                       <div @click.stop>
                         <Checkbox :model-value="selectedProductIds.has(product.id)" :disabled="mappedUpstreamIds.has(product.id)" @update:model-value="() => toggleProduct(product.id)" />
                       </div>
                       <div class="min-w-0 flex-1">
                         <div class="flex flex-wrap items-center gap-2">
-                          <span class="break-words text-sm text-foreground sm:truncate">{{ getLocalizedText(product.title) }}</span>
+                          <span class="min-w-0 break-words text-sm text-foreground sm:truncate">{{ getLocalizedText(product.title) }}</span>
                           <span class="shrink-0 text-[10px] font-mono text-muted-foreground">#{{ product.id }}</span>
                           <span v-if="mappedUpstreamIds.has(product.id)" class="shrink-0 inline-flex rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] text-amber-700">
                             {{ t('productMappings.import.alreadyMapped') }}
                           </span>
                         </div>
-                        <div class="mt-0.5 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                        <div class="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
                           <span>{{ getSkuPriceRange(product) }}<span v-if="product.currency" class="ml-0.5">{{ product.currency }}</span></span>
                           <span>SKU: {{ product.skus?.length || 0 }}</span>
                           <span :class="getSkuStockClass(product)">{{ getSkuStockSummary(product) }}</span>
@@ -1121,7 +1127,7 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
                       </div>
                     </div>
                   </div>
-                  <div v-if="!catItem.fullyLoaded" class="px-4 pl-11 py-2 text-xs text-muted-foreground border-t border-border/30">
+                  <div v-if="!catItem.fullyLoaded" class="pl-8 pr-3 py-2 sm:pl-11 sm:pr-4 text-xs text-muted-foreground border-t border-border/30">
                     {{ t('productMappings.import.categoryPartiallyLoaded', { loaded: (productsByCategory.get(catItem.category.id) || []).length, total: catItem.productCount }) }}
                   </div>
                 </div>
@@ -1130,6 +1136,7 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
               <!-- Load more for category mode -->
               <div v-if="hasMoreUpstream" class="px-4 py-3 text-center border-t border-border/50">
                 <button
+                  type="button"
                   class="inline-flex items-center gap-1.5 rounded-md px-4 py-1.5 text-xs font-medium text-primary hover:bg-primary/5 transition-colors disabled:opacity-50"
                   :disabled="loadingMoreUpstream"
                   @click="loadMoreUpstreamProducts"
@@ -1146,19 +1153,19 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
             <div v-else-if="loadingUpstream" class="px-6 py-12 text-center text-sm text-muted-foreground">{{ t('productMappings.import.upstreamProductLoading') }}</div>
             <div v-else-if="upstreamProducts.length === 0" class="px-6 py-12 text-center text-sm text-muted-foreground">{{ t('productMappings.import.noUpstreamProducts') }}</div>
             <div v-else>
-              <div class="flex items-center gap-3 border-b border-border bg-muted/40 px-4 py-2.5">
+              <div class="flex items-center gap-3 border-b border-border bg-muted/40 px-3 py-2.5 sm:px-4">
                 <Checkbox :model-value="allSelected ? true : (selectedProductIds.size > 0 ? 'indeterminate' : false)" @update:model-value="toggleSelectAll" />
                 <span class="text-xs font-medium text-muted-foreground">{{ t('productMappings.import.selectAll') }} ({{ upstreamProducts.length }}/{{ upstreamTotal }})</span>
               </div>
-              <div class="divide-y divide-border max-h-[50vh] overflow-y-auto">
+              <div class="divide-y divide-border max-h-[45dvh] sm:max-h-[50vh] overflow-y-auto overscroll-contain">
                 <div v-for="product in upstreamProducts" :key="product.id" class="transition-colors" :class="[selectedProductIds.has(product.id) ? 'bg-primary/5' : '', mappedUpstreamIds.has(product.id) ? 'opacity-50' : '']">
-                  <div class="flex items-center gap-3 px-4 py-3" :class="mappedUpstreamIds.has(product.id) ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-muted/20'" @click="toggleProduct(product.id)">
+                  <div class="flex items-center gap-2.5 px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3" :class="mappedUpstreamIds.has(product.id) ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-muted/20'" @click="toggleProduct(product.id)">
                     <div @click.stop>
                       <Checkbox :model-value="selectedProductIds.has(product.id)" :disabled="mappedUpstreamIds.has(product.id)" @update:model-value="() => toggleProduct(product.id)" />
                     </div>
                     <div class="min-w-0 flex-1">
                       <div class="flex flex-wrap items-center gap-2">
-                        <span class="break-words text-sm font-medium text-foreground sm:truncate">{{ getLocalizedText(product.title) }}</span>
+                        <span class="min-w-0 break-words text-sm font-medium text-foreground sm:truncate">{{ getLocalizedText(product.title) }}</span>
                         <span class="shrink-0 text-[10px] font-mono text-muted-foreground">#{{ product.id }}</span>
                         <span class="shrink-0 inline-flex rounded-full border px-2 py-0.5 text-[10px]" :class="product.is_active ? 'text-emerald-700 border-emerald-200 bg-emerald-50' : 'text-muted-foreground border-border bg-muted/30'">
                           {{ product.is_active ? t('productMappings.status.active') : t('productMappings.status.inactive') }}
@@ -1167,20 +1174,20 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
                           {{ t('productMappings.import.alreadyMapped') }}
                         </span>
                       </div>
-                      <div class="mt-1 flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
+                      <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 sm:gap-x-4 text-xs text-muted-foreground">
                         <span>{{ t('productMappings.import.colPrice') }}: <span class="font-mono text-foreground">{{ getSkuPriceRange(product) }}</span><span v-if="product.currency" class="ml-0.5">{{ product.currency }}</span></span>
                         <span>SKU: <span class="text-foreground">{{ product.skus?.length || 0 }}</span></span>
                         <span :class="getSkuStockClass(product)">{{ getSkuStockSummary(product) }}</span>
                       </div>
                     </div>
-                    <button v-if="product.skus && product.skus.length > 0" class="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors" @click.stop="toggleImportExpand(product.id)" :title="t('productMappings.import.toggleSkuDetails')">
+                    <button v-if="product.skus && product.skus.length > 0" type="button" class="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors" @click.stop="toggleImportExpand(product.id)" :title="t('productMappings.import.toggleSkuDetails')">
                       <svg class="h-4 w-4 transition-transform duration-200" :class="importExpandedIds.has(product.id) ? 'rotate-180' : ''" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
                         <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
                       </svg>
                     </button>
                   </div>
-                  <div v-if="importExpandedIds.has(product.id) && product.skus && product.skus.length > 0" class="border-t border-border/50 bg-muted/20 px-4 py-2">
-                    <div class="ml-7 overflow-x-auto">
+                  <div v-if="importExpandedIds.has(product.id) && product.skus && product.skus.length > 0" class="border-t border-border/50 bg-muted/20 px-3 py-2 sm:px-4">
+                    <div class="ml-0 sm:ml-7 overflow-x-auto">
                       <div class="grid min-w-[640px] grid-cols-[1fr_auto_auto_auto] gap-x-4 text-xs">
                         <div class="font-medium text-muted-foreground py-1.5 border-b border-border/30">{{ t('productMappings.import.skuSpec') }}</div>
                         <div class="font-medium text-muted-foreground py-1.5 border-b border-border/30 text-right">{{ t('productMappings.import.skuPrice') }}</div>
@@ -1205,6 +1212,7 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
                 </div>
                 <div v-if="hasMoreUpstream" class="px-4 py-3 text-center border-t border-border/50">
                   <button
+                    type="button"
                     class="inline-flex items-center gap-1.5 rounded-md px-4 py-1.5 text-xs font-medium text-primary hover:bg-primary/5 transition-colors disabled:opacity-50"
                     :disabled="loadingMoreUpstream"
                     @click="loadMoreUpstreamProducts"
@@ -1217,10 +1225,10 @@ onMounted(() => { fetchConnections(); fetchCategories(); fetchMappings() })
           </div>
 
           <!-- Footer: selected count + action buttons -->
-          <div class="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
-            <span v-if="selectedProductIds.size > 0" class="text-sm text-muted-foreground">{{ t('productMappings.import.selectedCount', { count: selectedProductIds.size }) }}</span>
-            <span v-else />
-            <div class="flex flex-col-reverse gap-3 sm:flex-row">
+          <div class="flex flex-col gap-2.5 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:pt-4">
+            <span v-if="selectedProductIds.size > 0" class="text-xs sm:text-sm text-muted-foreground">{{ t('productMappings.import.selectedCount', { count: selectedProductIds.size }) }}</span>
+            <span v-else class="hidden sm:block" />
+            <div class="flex flex-col-reverse gap-2 sm:flex-row sm:gap-3">
               <Button variant="outline" class="w-full sm:w-auto" @click="closeImportModal">{{ t('admin.common.cancel') }}</Button>
               <Button class="w-full sm:w-auto" :disabled="selectedProductIds.size === 0 || !importConnectionId || importing" @click="handleBatchImport">
                 {{ importing ? t('productMappings.import.importingProgress', { done: importProgress.done, total: importProgress.total, success: importProgress.success }) : t('productMappings.import.submitBatch', { count: selectedProductIds.size }) }}
