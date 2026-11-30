@@ -86,6 +86,16 @@ func (s *PaymentService) applyWalletRechargePaymentUpdate(payment *paymentdomain
 	paymentVal := payment
 	newlySucceeded := false
 
+	// 在事务前读取站点币种，防止历史异币充值单入账到同一个钱包。
+	currency := constants.SiteCurrencyDefault
+	if status == constants.PaymentStatusSuccess && s.settingService != nil {
+		var err error
+		currency, err = s.settingService.GetSiteCurrency(constants.SiteCurrencyDefault)
+		if err != nil {
+			return nil, false, ErrPaymentUpdateFailed
+		}
+	}
+
 	err := s.paymentRepo.WithinTransaction(func(tx paymentcontract.Transaction) error {
 		paymentRepo := tx.Payments()
 		walletTx := tx.Wallets()
@@ -130,6 +140,13 @@ func (s *PaymentService) applyWalletRechargePaymentUpdate(payment *paymentdomain
 		case constants.PaymentStatusExpired:
 			lockedPayment.ExpiredAt = &now
 		}
+		currencyMismatch := status == constants.PaymentStatusSuccess &&
+			recharge.Status != constants.WalletRechargeStatusSuccess &&
+			!strings.EqualFold(strings.TrimSpace(recharge.Currency), currency)
+		if currencyMismatch {
+			// 渠道到账属实但币种不符：照常记录到账并关闭充值单，不入账，留给管理员对账。
+			lockedPayment.ExceptionCode = constants.PaymentExceptionClosedOrderSucceeded
+		}
 		lockedPayment.Status = status
 		lockedPayment.CallbackAt = &now
 		lockedPayment.UpdatedAt = now
@@ -148,6 +165,10 @@ func (s *PaymentService) applyWalletRechargePaymentUpdate(payment *paymentdomain
 
 		switch status {
 		case constants.PaymentStatusSuccess:
+			if currencyMismatch {
+				recharge.Status = constants.WalletRechargeStatusFailed
+				break
+			}
 			if s.walletSvc == nil {
 				return walletcontract.ErrAccountNotFound
 			}
