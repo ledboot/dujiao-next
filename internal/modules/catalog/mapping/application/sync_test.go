@@ -496,3 +496,242 @@ func TestUpstreamCategoryParentsRejectsUnsupportedUpstream(t *testing.T) {
 		t.Fatal("expected ok=false when upstream does not support categories")
 	}
 }
+
+func TestSyncDeactivatesOnlyInvertedSKUOnMultiSKUProduct(t *testing.T) {
+	for _, fromData := range []bool{false, true} {
+		t.Run(fmt.Sprintf("fromData=%t", fromData), func(t *testing.T) {
+			amount := func(v int64) money.Amount { return money.FromDecimal(decimal.NewFromInt(v)) }
+			products := &syncProductStore{product: productdomain.Product{
+				ID: 1, PriceAmount: amount(100), CostPriceAmount: amount(80), IsActive: true,
+			}}
+			skus := &syncSKUStore{skus: []productdomain.ProductSKU{
+				{ID: 11, ProductID: 1, PriceAmount: amount(100), CostPriceAmount: amount(80), IsActive: true},
+				{ID: 12, ProductID: 1, PriceAmount: amount(200), CostPriceAmount: amount(150), IsActive: true},
+			}}
+			mappings := &syncMappingStore{mapping: mappingdomain.Mapping{
+				ID: 1, ConnectionID: 1, LocalProductID: 1, UpstreamProductID: 101, IsActive: true,
+			}}
+			skuMappings := &syncSKUMappingStore{mappings: []mappingdomain.SKUMapping{
+				{ID: 1, ProductMappingID: 1, LocalSKUID: 11, UpstreamSKUID: 201, UpstreamPrice: amount(80), UpstreamIsActive: true},
+				{ID: 2, ProductMappingID: 1, LocalSKUID: 12, UpstreamSKUID: 202, UpstreamPrice: amount(150), UpstreamIsActive: true},
+			}}
+			adapter := &syncProductAdapter{product: upstream.UpstreamProduct{
+				ID: 101, IsActive: true,
+				SKUs: []upstream.UpstreamSKU{
+					{ID: 201, PriceAmount: "105.00", IsActive: true, StockQuantity: 10}, // 涨价后成本 105 > 售价 100
+					{ID: 202, PriceAmount: "150.00", IsActive: true, StockQuantity: 10}, // 成本 150 <= 售价 200
+				},
+			}}
+			connections := &syncConnectionProvider{
+				conn:    siteconnectiondomain.Connection{AutoSyncPrice: false, ExchangeRate: decimal.NewFromInt(1)},
+				adapter: adapter,
+			}
+			svc := &Service{products: products, skus: skus, mappings: mappings, skuMappings: skuMappings, connections: connections}
+
+			runSync := func() {
+				if fromData {
+					now := time.Now()
+					svc.syncProductFromData(&mappings.mapping, &connections.conn, &adapter.product, &now, nil, true)
+				} else if err := svc.SyncProduct(1); err != nil {
+					t.Fatalf("SyncProduct failed: %v", err)
+				}
+			}
+
+			// 第 1 轮：SKU 11 上游涨价倒挂 → 仅下架 SKU 11，SKU 12 与商品保持上架
+			runSync()
+			if skus.skus[0].IsActive {
+				t.Fatal("expected inverted SKU 11 to be deactivated")
+			}
+			if !skus.skus[1].IsActive {
+				t.Fatal("expected profitable SKU 12 to remain active")
+			}
+			if !products.product.IsActive {
+				t.Fatal("expected multi-SKU product with remaining active SKU to stay active")
+			}
+			if !products.product.CostPriceAmount.Equal(decimal.NewFromInt(150)) {
+				t.Fatalf("expected product cost to reflect remaining active SKU (150), got %s", products.product.CostPriceAmount)
+			}
+
+			// 第 2 轮：上游价格未再变化（仍为 105 > 100）→ SKU 11 必须保持下架，不能被重新上架
+			runSync()
+			if skus.skus[0].IsActive {
+				t.Fatal("expected inverted SKU 11 to stay inactive on subsequent sync without price change")
+			}
+
+			// 第 3 轮：上游降价回 90 <= 100 → SKU 11 恢复可用
+			adapter.product.SKUs[0].PriceAmount = "90.00"
+			runSync()
+			if !skus.skus[0].IsActive {
+				t.Fatal("expected SKU 11 to recover when upstream cost drops below selling price")
+			}
+		})
+	}
+}
+
+func TestSyncDeactivatesProductWhenAllSKUsInvertedOrSingleSKU(t *testing.T) {
+	for _, fromData := range []bool{false, true} {
+		t.Run(fmt.Sprintf("fromData=%t", fromData), func(t *testing.T) {
+			amount := func(v int64) money.Amount { return money.FromDecimal(decimal.NewFromInt(v)) }
+			products := &syncProductStore{product: productdomain.Product{
+				ID: 1, PriceAmount: amount(370), CostPriceAmount: amount(350), IsActive: true,
+			}}
+			skus := &syncSKUStore{skus: []productdomain.ProductSKU{
+				{ID: 11, ProductID: 1, SKUCode: productdomain.DefaultSKUCode, PriceAmount: amount(370), CostPriceAmount: amount(350), IsActive: true},
+			}}
+			mappings := &syncMappingStore{mapping: mappingdomain.Mapping{
+				ID: 1, ConnectionID: 1, LocalProductID: 1, UpstreamProductID: 101, IsActive: true,
+			}}
+			skuMappings := &syncSKUMappingStore{mappings: []mappingdomain.SKUMapping{
+				{ID: 1, ProductMappingID: 1, LocalSKUID: 11, UpstreamSKUID: 201, UpstreamPrice: amount(50), UpstreamIsActive: true},
+			}}
+			adapter := &syncProductAdapter{product: upstream.UpstreamProduct{
+				ID: 101, IsActive: true,
+				SKUs: []upstream.UpstreamSKU{
+					{ID: 201, SKUCode: productdomain.DefaultSKUCode, PriceAmount: "50.00", IsActive: true, StockQuantity: 20},
+				},
+			}}
+			// 汇率从 7.0 升到 7.5：上游原币 50 未变，折算拿货成本 375 > 本地售价 370
+			connections := &syncConnectionProvider{
+				conn:    siteconnectiondomain.Connection{AutoSyncPrice: false, ExchangeRate: decimal.NewFromFloat(7.5)},
+				adapter: adapter,
+			}
+			svc := &Service{products: products, skus: skus, mappings: mappings, skuMappings: skuMappings, connections: connections}
+
+			runSync := func() {
+				if fromData {
+					now := time.Now()
+					svc.syncProductFromData(&mappings.mapping, &connections.conn, &adapter.product, &now, nil, true)
+				} else if err := svc.SyncProduct(1); err != nil {
+					t.Fatalf("SyncProduct failed: %v", err)
+				}
+			}
+
+			runSync()
+			if skus.skus[0].IsActive {
+				t.Fatal("expected single SKU to be deactivated when converted cost > price")
+			}
+			if products.product.IsActive {
+				t.Fatal("expected product to be deactivated when no active SKUs remain after cost inversion")
+			}
+			if !products.product.CostPriceAmount.Equal(decimal.NewFromInt(375)) {
+				t.Fatalf("expected product cost to update to 375, got %s", products.product.CostPriceAmount)
+			}
+
+			// 下一轮无价格变化同步，商品与 SKU 均保持下架
+			runSync()
+			if skus.skus[0].IsActive || products.product.IsActive {
+				t.Fatal("expected product and SKU to remain deactivated on subsequent sync")
+			}
+		})
+	}
+}
+
+func TestSyncKeepsManuallyActiveLossLeaderWhenUpstreamPriceUnchanged(t *testing.T) {
+	amount := func(v int64) money.Amount { return money.FromDecimal(decimal.NewFromInt(v)) }
+	products := &syncProductStore{product: productdomain.Product{
+		ID: 1, PriceAmount: amount(90), CostPriceAmount: amount(100), IsActive: true,
+	}}
+	skus := &syncSKUStore{skus: []productdomain.ProductSKU{
+		{ID: 11, ProductID: 1, PriceAmount: amount(90), CostPriceAmount: amount(100), IsActive: true},
+	}}
+	mappings := &syncMappingStore{mapping: mappingdomain.Mapping{
+		ID: 1, ConnectionID: 1, LocalProductID: 1, UpstreamProductID: 101, IsActive: true,
+	}}
+	skuMappings := &syncSKUMappingStore{mappings: []mappingdomain.SKUMapping{
+		{ID: 1, ProductMappingID: 1, LocalSKUID: 11, UpstreamSKUID: 201, UpstreamPrice: amount(100), UpstreamIsActive: true},
+	}}
+	adapter := &syncProductAdapter{product: upstream.UpstreamProduct{
+		ID: 101, IsActive: true,
+		SKUs: []upstream.UpstreamSKU{{ID: 201, PriceAmount: "100.00", IsActive: true, StockQuantity: 5}},
+	}}
+	connections := &syncConnectionProvider{
+		conn:    siteconnectiondomain.Connection{AutoSyncPrice: false, ExchangeRate: decimal.NewFromInt(1)},
+		adapter: adapter,
+	}
+	svc := &Service{products: products, skus: skus, mappings: mappings, skuMappings: skuMappings, connections: connections}
+
+	if err := svc.SyncProduct(1); err != nil {
+		t.Fatalf("SyncProduct failed: %v", err)
+	}
+	if !skus.skus[0].IsActive || !products.product.IsActive {
+		t.Fatal("expected active SKU/product without upstream price change to stay active")
+	}
+}
+
+type recordingDeactivationNotifier struct {
+	events []mappingcontract.ProductDeactivatedAlertInput
+}
+
+func (r *recordingDeactivationNotifier) NotifyProductDeactivated(input mappingcontract.ProductDeactivatedAlertInput) error {
+	r.events = append(r.events, input)
+	return nil
+}
+
+func TestSyncEmitsDeactivationNotificationOnceOnTransition(t *testing.T) {
+	amount := func(v int64) money.Amount { return money.FromDecimal(decimal.NewFromInt(v)) }
+	products := &syncProductStore{product: productdomain.Product{
+		ID: 34, TitleJSON: jsonmap.JSON{"zh-CN": "Claude Pro"},
+		PriceAmount: amount(120), CostPriceAmount: amount(100), IsActive: true,
+	}}
+	skus := &syncSKUStore{skus: []productdomain.ProductSKU{
+		{ID: 38, ProductID: 34, SKUCode: "US", SpecValuesJSON: jsonmap.JSON{"zh-CN": "美区成品号"}, PriceAmount: amount(120), CostPriceAmount: amount(100), IsActive: true},
+	}}
+	mappings := &syncMappingStore{mapping: mappingdomain.Mapping{
+		ID: 5, ConnectionID: 2, LocalProductID: 34, UpstreamProductID: 201, IsActive: true,
+	}}
+	skuMappings := &syncSKUMappingStore{mappings: []mappingdomain.SKUMapping{
+		{ID: 9, ProductMappingID: 5, LocalSKUID: 38, UpstreamSKUID: 301, UpstreamPrice: amount(100), UpstreamIsActive: true},
+	}}
+	adapter := &syncProductAdapter{product: upstream.UpstreamProduct{
+		ID: 201, IsActive: true,
+		SKUs: []upstream.UpstreamSKU{{ID: 301, SKUCode: "US", PriceAmount: "135.00", IsActive: true, StockQuantity: 10}},
+	}}
+	connections := &syncConnectionProvider{
+		conn:    siteconnectiondomain.Connection{ID: 2, Name: "主站货源", AutoSyncPrice: false, ExchangeRate: decimal.NewFromInt(1)},
+		adapter: adapter,
+	}
+	notifier := &recordingDeactivationNotifier{}
+	svc := &Service{
+		products: products, skus: skus, mappings: mappings,
+		skuMappings: skuMappings, connections: connections, notifications: notifier,
+	}
+
+	if err := svc.SyncProduct(5); err != nil {
+		t.Fatalf("first SyncProduct failed: %v", err)
+	}
+	if len(notifier.events) != 1 {
+		t.Fatalf("expected 1 deactivation alert on transition, got %d", len(notifier.events))
+	}
+	ev := notifier.events[0]
+	if !ev.ProductDeactivated || ev.ReasonCode != "cost_exceeds_price" || ev.ConnectionName != "主站货源" || len(ev.SKUItems) != 1 {
+		t.Fatalf("unexpected deactivation event: %+v", ev)
+	}
+	if ev.SKUItems[0].LocalCost != "135.00" || ev.SKUItems[0].LocalPrice != "120.00" {
+		t.Fatalf("unexpected sku pricing snapshot: %+v", ev.SKUItems[0])
+	}
+
+	// 已下架状态下再次同步：不应重复推送告警
+	if err := svc.SyncProduct(5); err != nil {
+		t.Fatalf("second SyncProduct failed: %v", err)
+	}
+	if len(notifier.events) != 1 {
+		t.Fatalf("expected no duplicate alert when already inactive, got %d", len(notifier.events))
+	}
+
+	// 恢复上架后上游整品下架：触发 upstream_inactive 告警一次
+	products.product.IsActive = true
+	skus.skus[0].IsActive = true
+	adapter.product.IsActive = false
+	if err := svc.SyncProduct(5); err != nil {
+		t.Fatalf("third SyncProduct failed: %v", err)
+	}
+	if len(notifier.events) != 2 || notifier.events[1].ReasonCode != "upstream_inactive" {
+		t.Fatalf("expected upstream_inactive alert, got %+v", notifier.events)
+	}
+	if err := svc.SyncProduct(5); err != nil {
+		t.Fatalf("fourth SyncProduct failed: %v", err)
+	}
+	if len(notifier.events) != 2 {
+		t.Fatalf("expected no duplicate upstream_inactive alert, got %d", len(notifier.events))
+	}
+}

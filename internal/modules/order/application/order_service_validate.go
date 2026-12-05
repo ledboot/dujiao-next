@@ -240,13 +240,24 @@ func (s *OrderService) buildOrderResult(input orderCreateParams) (*orderBuildRes
 			if err := s.productMappingService.EnsureUpstreamStockForOrder(sku.ID, item.Quantity); err != nil {
 				return nil, err
 			}
-			// 库存检查可能触发实时同步并更新交付表单，重新读取以免用旧 schema 校验。
+			// 库存检查可能触发实时同步并更新交付表单或因上游下架/成本倒挂自动下架，重新读取以免用旧状态放行。
 			refreshed, err := s.productRepo.GetByID(strconv.FormatUint(uint64(product.ID), 10))
 			if err != nil {
 				return nil, err
 			}
-			if refreshed != nil {
-				product.ManualFormSchemaJSON = refreshed.ManualFormSchemaJSON
+			if refreshed == nil || !refreshed.IsActive {
+				return nil, ErrProductNotAvailable
+			}
+			product.ManualFormSchemaJSON = refreshed.ManualFormSchemaJSON
+			if s.productSKURepo != nil {
+				refreshedSKU, skuErr := s.productSKURepo.GetByID(sku.ID)
+				if skuErr != nil {
+					return nil, skuErr
+				}
+				if refreshedSKU == nil || !refreshedSKU.IsActive {
+					return nil, ErrProductSKUInvalid
+				}
+				sku.CostPriceAmount = refreshedSKU.CostPriceAmount
 			}
 		}
 

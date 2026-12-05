@@ -135,3 +135,26 @@ func TestNotificationCenterTestSendAcceptsFeishuChannel(t *testing.T) {
 		t.Fatalf("unexpected test send input: %#v", sender.input)
 	}
 }
+
+func TestNotificationCenterTestSendAcceptsDiscordChannel(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	sender := &notificationTestSenderStub{}
+	h := &AdminHandler{sender: sender}
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(
+		http.MethodPost,
+		"/admin/settings/notification-center/test",
+		strings.NewReader(`{"channel":" DISCORD ","target":" https://discord.com/api/webhooks/123456789012345678/token_abc ","scene":"procurement_failed","locale":"zh-CN"}`),
+	)
+	c.Request.Header.Set("Content-Type", "application/json")
+
+	h.TestNotificationCenterSettings(c)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("status want 200 got %d body=%s", w.Code, w.Body.String())
+	}
+	if sender.input.Channel != "discord" || sender.input.Scene != "procurement_failed" {
+		t.Fatalf("unexpected discord test send input: %#v", sender.input)
+	}
+}

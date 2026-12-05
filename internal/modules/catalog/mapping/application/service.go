@@ -17,14 +17,15 @@ import (
 //   pricing.go       — 汇率与加价换算
 
 type Options struct {
-	Mappings     mappingcontract.MappingRepository
-	SKUMappings  mappingcontract.SKUMappingRepository
-	Products     mappingcontract.ProductRepository
-	SKUs         mappingcontract.SKURepository
-	Categories   mappingcontract.CategoryRepository
-	Connections  mappingcontract.ConnectionProvider
-	Media        mappingcontract.MediaRecorder
-	Transactions mappingcontract.UnitOfWork
+	Mappings      mappingcontract.MappingRepository
+	SKUMappings   mappingcontract.SKUMappingRepository
+	Products      mappingcontract.ProductRepository
+	SKUs          mappingcontract.SKURepository
+	Categories    mappingcontract.CategoryRepository
+	Connections   mappingcontract.ConnectionProvider
+	Media         mappingcontract.MediaRecorder
+	Transactions  mappingcontract.UnitOfWork
+	Notifications mappingcontract.DeactivationNotifier
 }
 
 // Service 承载本地商品与上游站点之间的映射用例。
@@ -39,6 +40,7 @@ type Service struct {
 	transactions    mappingcontract.UnitOfWork
 	categoryCreator mappingcontract.CategoryCreator
 	settings        mappingcontract.SettingsProvider
+	notifications   mappingcontract.DeactivationNotifier
 }
 
 func NewService(options Options) (*Service, error) {
@@ -46,14 +48,15 @@ func NewService(options Options) (*Service, error) {
 		return nil, mappingcontract.ErrMediaRecorderRequired
 	}
 	return &Service{
-		mappings:     options.Mappings,
-		skuMappings:  options.SKUMappings,
-		products:     options.Products,
-		skus:         options.SKUs,
-		categories:   options.Categories,
-		connections:  options.Connections,
-		media:        options.Media,
-		transactions: options.Transactions,
+		mappings:      options.Mappings,
+		skuMappings:   options.SKUMappings,
+		products:      options.Products,
+		skus:          options.SKUs,
+		categories:    options.Categories,
+		connections:   options.Connections,
+		media:         options.Media,
+		transactions:  options.Transactions,
+		notifications: options.Notifications,
 	}, nil
 }
 
@@ -65,6 +68,11 @@ func (s *Service) SetCategoryCreator(creator mappingcontract.CategoryCreator) {
 // SetSettings 注入设置端口（用于读取上游同步动态配置）。
 func (s *Service) SetSettings(settings mappingcontract.SettingsProvider) {
 	s.settings = settings
+}
+
+// SetNotifications 注入自动下架通知端口。
+func (s *Service) SetNotifications(notifier mappingcontract.DeactivationNotifier) {
+	s.notifications = notifier
 }
 
 // GetByID 获取映射详情

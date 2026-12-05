@@ -21,6 +21,8 @@ func isNotificationEventSupported(eventType string) bool {
 	case constants.NotificationEventWalletRechargeSuccess,
 		constants.NotificationEventOrderPaidSuccess,
 		constants.NotificationEventManualFulfillmentPending,
+		constants.NotificationEventProcurementFailed,
+		constants.NotificationEventProductAutoDeactivated,
 		constants.NotificationEventExceptionAlert,
 		constants.NotificationEventExceptionAlertCheck:
 		return true

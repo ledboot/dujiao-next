@@ -60,6 +60,32 @@ func BuildTestVariables(scene, locale string) map[string]interface{} {
 			"fulfillment_items_summary": buildNotificationTestFulfillmentItems(locale),
 			"delivery_summary":          BuildDeliverySummary(locale, OrderItemCounts{Total: 2, Auto: 1, Manual: 1}),
 		}
+	case constants.NotificationEventProcurementFailed:
+		return map[string]interface{}{
+			"local_order_no":       "DJ202612050001",
+			"procurement_order_id": "18",
+			"connection_name":      localizedNotificationText(locale, "主力上游货源站", "主力上游貨源站", "Primary Upstream"),
+			"items_summary":        localizedNotificationText(locale, "Claude Pro / 美区成品号 x1", "Claude Pro / 美區成品號 x1", "Claude Pro / US Account x1"),
+			"order_amount":         "120.00",
+			"currency":             "CNY",
+			"error":                localizedNotificationText(locale, "上游账户余额不足 (insufficient_balance)", "上游帳戶餘額不足 (insufficient_balance)", "Upstream balance insufficient (insufficient_balance)"),
+			"message":              localizedNotificationText(locale, "上游账户余额不足 (insufficient_balance)", "上游帳戶餘額不足 (insufficient_balance)", "Upstream balance insufficient (insufficient_balance)"),
+		}
+	case constants.NotificationEventProductAutoDeactivated:
+		return map[string]interface{}{
+			"product_id":        "34",
+			"product_title":     "Claude Pro",
+			"connection_name":   localizedNotificationText(locale, "主力上游货源站", "主力上游貨源站", "Primary Upstream"),
+			"deactivated_scope": localizedNotificationText(locale, "整件商品已自动下架", "整件商品已自動下架", "Entire product auto-deactivated"),
+			"reason":            localizedNotificationText(locale, "上游调价导致拿货成本高于本地售价", "上游調價導致拿貨成本高於本地售價", "Upstream cost exceeds local selling price"),
+			"sku_summary": localizedNotificationText(
+				locale,
+				"1. 美区成品号 — 拿货成本 135.00 CNY > 本地售价 120.00 CNY",
+				"1. 美區成品號 — 拿貨成本 135.00 CNY > 本地售價 120.00 CNY",
+				"1. US Account — Cost 135.00 CNY > Price 120.00 CNY",
+			),
+			"message": localizedNotificationText(locale, "上游调价导致拿货成本高于本地售价", "上游調價導致拿貨成本高於本地售價", "Upstream cost exceeds local selling price"),
+		}
 	default:
 		return map[string]interface{}{
 			"alert_type":             alertTypeLabelByType(locale, constants.NotificationAlertTypeLowStockProducts),

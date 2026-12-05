@@ -6,6 +6,7 @@ import (
 	"github.com/dujiao-next/internal/logger"
 	apicredentialapp "github.com/dujiao-next/internal/modules/apicredential/application"
 	auditlogapp "github.com/dujiao-next/internal/modules/auditlog/application"
+	mappingnotification "github.com/dujiao-next/internal/modules/catalog/mapping/infrastructure/notificationadapter"
 	channelclientapp "github.com/dujiao-next/internal/modules/channelclient/application"
 	contentapp "github.com/dujiao-next/internal/modules/content/application"
 	localfilestore "github.com/dujiao-next/internal/modules/content/infrastructure/filestore/local"
@@ -19,6 +20,7 @@ import (
 	downstreamcallbackqueue "github.com/dujiao-next/internal/modules/downstreamcallback/infrastructure/queueadapter"
 	notificationapp "github.com/dujiao-next/internal/modules/notification/application"
 	notificationasyncqueue "github.com/dujiao-next/internal/modules/notification/infrastructure/asyncqueue"
+	notificationdiscord "github.com/dujiao-next/internal/modules/notification/infrastructure/discord"
 	notificationfeishu "github.com/dujiao-next/internal/modules/notification/infrastructure/feishu"
 	paymentapp "github.com/dujiao-next/internal/modules/payment/application"
 	paymentqueue "github.com/dujiao-next/internal/modules/payment/infrastructure/queueadapter"
@@ -56,6 +58,7 @@ func (c *Container) initIntegrationServices() {
 		c.NotificationLogService,
 		telegramNotifyService,
 		notificationfeishu.New(),
+		notificationdiscord.New(),
 	)
 	c.ApiCredentialService = apicredentialapp.NewService(c.ApiCredentialRepo)
 	c.SiteConnectionService = siteconnectionapp.NewService(c.SiteConnectionRepo, c.Config.App.SecretKey, "uploads")
@@ -66,13 +69,14 @@ func (c *Container) initIntegrationServices() {
 	)
 	c.ContentMediaService = mediaCore
 	productMappingService, err := catalogmappingbootstrap.New(catalogmappingbootstrap.Dependencies{
-		Mappings:    c.ProductMappingRepo,
-		SKUMappings: c.SKUMappingRepo,
-		Products:    c.ProductRepo,
-		SKUs:        c.ProductSKURepo,
-		Categories:  c.CategoryRepo,
-		Connections: c.SiteConnectionService,
-		Media:       mediaCore,
+		Mappings:      c.ProductMappingRepo,
+		SKUMappings:   c.SKUMappingRepo,
+		Products:      c.ProductRepo,
+		SKUs:          c.ProductSKURepo,
+		Categories:    c.CategoryRepo,
+		Connections:   c.SiteConnectionService,
+		Media:         mediaCore,
+		Notifications: mappingnotification.New(c.NotificationService),
 	})
 	if err != nil {
 		logger.Errorw("provider_init_product_mapping_failed", "error", err)

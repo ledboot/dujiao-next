@@ -62,6 +62,28 @@ func (s *notificationFeishuStub) SendMessage(_ context.Context, appID, appSecret
 	return nil
 }
 
+type notificationDiscordCall struct {
+	botToken string
+	target   string
+	message  string
+}
+
+type notificationDiscordStub struct {
+	calls []notificationDiscordCall
+}
+
+func (s *notificationDiscordStub) SendMessage(_ context.Context, botToken, target, message string) error {
+	s.calls = append(s.calls, notificationDiscordCall{
+		botToken: botToken,
+		target:   target,
+		message:  message,
+	})
+	if strings.Contains(target, "failure") {
+		return errors.New("simulated discord failure")
+	}
+	return nil
+}
+
 type notificationLogRepositoryStub struct {
 	items []domain.NotificationLog
 }
@@ -119,7 +141,7 @@ func setupLogService(t *testing.T) (*Service, *LogService) {
 			},
 		},
 	}
-	service := NewService(notificationSettingsStub{notification: setting}, notificationEmailStub{}, nil, nil, logService, nil, nil)
+	service := NewService(notificationSettingsStub{notification: setting}, notificationEmailStub{}, nil, nil, logService, nil, nil, nil)
 	return service, logService
 }
 
@@ -204,7 +226,7 @@ func TestServiceDispatchSingleEventSendsFeishuAndRecordsEachRecipient(t *testing
 		ReceiveIDType: settingsmessaging.FeishuReceiveIDTypeChatID,
 		Recipients:    []string{"oc_success", "oc_failure"},
 	}
-	service := NewService(notificationSettingsStub{notification: setting}, nil, nil, nil, logService, nil, feishuSender)
+	service := NewService(notificationSettingsStub{notification: setting}, nil, nil, nil, logService, nil, feishuSender, nil)
 
 	err := service.dispatchSingleEvent(context.Background(), setting, queue.NotificationDispatchPayload{
 		EventType: constants.NotificationEventOrderPaidSuccess,
@@ -246,5 +268,66 @@ func TestServiceDispatchSingleEventSendsFeishuAndRecordsEachRecipient(t *testing
 	}
 	if statuses["oc_success"] != notificationLogStatusSuccess || statuses["oc_failure"] != notificationLogStatusFailed {
 		t.Fatalf("unexpected feishu log statuses: %#v", statuses)
+	}
+}
+
+func TestServiceDispatchSingleEventSendsDiscordAndRedactsWebhookInLogs(t *testing.T) {
+	logService := NewLogService(&notificationLogRepositoryStub{})
+	discordSender := &notificationDiscordStub{}
+	setting := settingsmessaging.NotificationCenterDefaultSetting()
+	setting.DefaultLocale = constants.LocaleZhCN
+	setting.Channels.Discord = settingsmessaging.DiscordNotificationChannelSetting{
+		Enabled:  true,
+		BotToken: "discord-bot-token",
+		Recipients: []string{
+			"https://discord.com/api/webhooks/123456789012345678/secretTokenOK",
+			"1234567890123456789",
+		},
+	}
+	service := NewService(notificationSettingsStub{notification: setting}, nil, nil, nil, logService, nil, nil, discordSender)
+
+	err := service.dispatchSingleEvent(context.Background(), setting, queue.NotificationDispatchPayload{
+		EventType: constants.NotificationEventProductAutoDeactivated,
+		BizType:   constants.NotificationBizTypeProductMapping,
+		BizID:     34,
+		Locale:    constants.LocaleZhCN,
+		Force:     true,
+		Data: map[string]interface{}{
+			"product_id":          uint(34),
+			"product_title_json":  map[string]interface{}{"zh-CN": "Claude Pro", "en-US": "Claude Pro"},
+			"connection_name":     "主站货源",
+			"product_deactivated": true,
+			"reason_code":         "cost_exceeds_price",
+			"currency":            "CNY",
+			"sku_items": []map[string]interface{}{
+				{
+					"sku_id":           uint(38),
+					"sku_code":         "US-PRO",
+					"spec_values_json": map[string]interface{}{"zh-CN": "美区成品号"},
+					"local_cost":       "135.00",
+					"local_price":      "120.00",
+					"reason_code":      "cost_exceeds_price",
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("dispatch discord notification failed: %v", err)
+	}
+	if len(discordSender.calls) != 2 {
+		t.Fatalf("expected 2 discord calls, got %d", len(discordSender.calls))
+	}
+	if !strings.Contains(discordSender.calls[0].message, "**商品自动下架通知**") ||
+		!strings.Contains(discordSender.calls[0].message, "Claude Pro (#34)") ||
+		!strings.Contains(discordSender.calls[0].message, "拿货成本 135.00 CNY > 本地售价 120.00 CNY") {
+		t.Fatalf("unexpected rendered discord message: %q", discordSender.calls[0].message)
+	}
+
+	items, total, listErr := logService.ListForAdmin(contract.LogListFilter{Page: 1, PageSize: 10})
+	if listErr != nil || total != 2 || len(items) != 2 {
+		t.Fatalf("unexpected discord logs: total=%d len=%d err=%v", total, len(items), listErr)
+	}
+	if items[0].Recipient != "https://discord.com/api/webhooks/123456789012345678/***" {
+		t.Fatalf("webhook token must be redacted in logs, got %q", items[0].Recipient)
 	}
 }

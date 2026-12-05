@@ -67,17 +67,27 @@ const notificationData = reactive({
       receive_id_type: 'chat_id',
       recipients_text: '',
     },
+    discord: {
+      enabled: false,
+      bot_token: '',
+      has_bot_token: false,
+      recipients_text: '',
+    },
   },
   scenes: {
     wallet_recharge_success: true,
     order_paid_success: true,
     manual_fulfillment_pending: true,
+    procurement_failed: true,
+    product_auto_deactivated: true,
     exception_alert: true,
   },
   templates: {
     wallet_recharge_success: createNotificationSceneTemplate(),
     order_paid_success: createNotificationSceneTemplate(),
     manual_fulfillment_pending: createNotificationSceneTemplate(),
+    procurement_failed: createNotificationSceneTemplate(),
+    product_auto_deactivated: createNotificationSceneTemplate(),
     exception_alert: createNotificationSceneTemplate(),
   },
 })
@@ -149,6 +159,9 @@ const currentChannelTargets = computed(() => {
   if (testForm.channel === 'feishu') {
     return splitRecipients(notificationData.channels.feishu.recipients_text)
   }
+  if (testForm.channel === 'discord') {
+    return splitRecipients(notificationData.channels.discord.recipients_text)
+  }
   return splitRecipients(notificationData.channels.email.recipients_text)
 })
 
@@ -156,6 +169,8 @@ const testScenes = computed(() => [
   { value: 'wallet_recharge_success', label: t('admin.settings.notification.scenes.walletRechargeSuccess') },
   { value: 'order_paid_success', label: t('admin.settings.notification.scenes.orderPaidSuccess') },
   { value: 'manual_fulfillment_pending', label: t('admin.settings.notification.scenes.manualFulfillmentPending') },
+  { value: 'procurement_failed', label: t('admin.settings.notification.scenes.procurementFailed') },
+  { value: 'product_auto_deactivated', label: t('admin.settings.notification.scenes.productAutoDeactivated') },
   { value: 'exception_alert', label: t('admin.settings.notification.scenes.exceptionAlert') },
 ])
 
@@ -186,6 +201,7 @@ const fetchSettings = async () => {
     const notifEmail = notifChannels?.email
     const notifTelegram = notifChannels?.telegram
     const notifFeishu = notifChannels?.feishu
+    const notifDiscord = notifChannels?.discord
     notificationData.channels.email.enabled = !!notifEmail?.enabled
     notificationData.channels.email.recipients_text = joinRecipients(notifEmail?.recipients)
     notificationData.channels.telegram.enabled = !!notifTelegram?.enabled
@@ -196,17 +212,25 @@ const fetchSettings = async () => {
     notificationData.channels.feishu.has_app_secret = !!notifFeishu?.has_app_secret
     notificationData.channels.feishu.receive_id_type = String(notifFeishu?.receive_id_type || 'chat_id')
     notificationData.channels.feishu.recipients_text = joinRecipients(notifFeishu?.recipients)
+    notificationData.channels.discord.enabled = !!notifDiscord?.enabled
+    notificationData.channels.discord.bot_token = ''
+    notificationData.channels.discord.has_bot_token = !!notifDiscord?.has_bot_token
+    notificationData.channels.discord.recipients_text = joinRecipients(notifDiscord?.recipients)
 
     const notifScenes = notification.scenes as Record<string, unknown> | undefined
     notificationData.scenes.wallet_recharge_success = !!notifScenes?.wallet_recharge_success
     notificationData.scenes.order_paid_success = !!notifScenes?.order_paid_success
     notificationData.scenes.manual_fulfillment_pending = !!notifScenes?.manual_fulfillment_pending
+    notificationData.scenes.procurement_failed = notifScenes?.procurement_failed === undefined ? true : !!notifScenes.procurement_failed
+    notificationData.scenes.product_auto_deactivated = notifScenes?.product_auto_deactivated === undefined ? true : !!notifScenes.product_auto_deactivated
     notificationData.scenes.exception_alert = !!notifScenes?.exception_alert
 
     const notifTemplates = notification.templates as Record<string, unknown> | undefined
     notificationData.templates.wallet_recharge_success = normalizeNotificationSceneTemplate(notifTemplates?.wallet_recharge_success)
     notificationData.templates.order_paid_success = normalizeNotificationSceneTemplate(notifTemplates?.order_paid_success)
     notificationData.templates.manual_fulfillment_pending = normalizeNotificationSceneTemplate(notifTemplates?.manual_fulfillment_pending)
+    notificationData.templates.procurement_failed = normalizeNotificationSceneTemplate(notifTemplates?.procurement_failed)
+    notificationData.templates.product_auto_deactivated = normalizeNotificationSceneTemplate(notifTemplates?.product_auto_deactivated)
     notificationData.templates.exception_alert = normalizeNotificationSceneTemplate(notifTemplates?.exception_alert)
     syncTestTarget(true)
   } catch (err: any) {
@@ -268,6 +292,7 @@ const changeNotificationLogPage = (page: number) => {
 const notificationChannelLabel = (value: string) => {
   if (value === 'telegram') return t('admin.settings.notification.channels.telegram.title')
   if (value === 'feishu') return t('admin.settings.notification.channels.feishu.title')
+  if (value === 'discord') return t('admin.settings.notification.channels.discord.title')
   return t('admin.settings.notification.channels.email.title')
 }
 
@@ -276,6 +301,8 @@ const notificationSceneLabel = (value: string) => {
     wallet_recharge_success: 'admin.settings.notification.scenes.walletRechargeSuccess',
     order_paid_success: 'admin.settings.notification.scenes.orderPaidSuccess',
     manual_fulfillment_pending: 'admin.settings.notification.scenes.manualFulfillmentPending',
+    procurement_failed: 'admin.settings.notification.scenes.procurementFailed',
+    product_auto_deactivated: 'admin.settings.notification.scenes.productAutoDeactivated',
     exception_alert: 'admin.settings.notification.scenes.exceptionAlert',
   }
   const key = keyMap[value]
@@ -369,6 +396,7 @@ onMounted(async () => {
               <SelectItem value="email">{{ t('admin.settings.notification.channels.email.title') }}</SelectItem>
               <SelectItem value="telegram">{{ t('admin.settings.notification.channels.telegram.title') }}</SelectItem>
               <SelectItem value="feishu">{{ t('admin.settings.notification.channels.feishu.title') }}</SelectItem>
+              <SelectItem value="discord">{{ t('admin.settings.notification.channels.discord.title') }}</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -433,6 +461,7 @@ onMounted(async () => {
             <SelectItem value="email">{{ t('admin.settings.notification.channels.email.title') }}</SelectItem>
             <SelectItem value="telegram">{{ t('admin.settings.notification.channels.telegram.title') }}</SelectItem>
             <SelectItem value="feishu">{{ t('admin.settings.notification.channels.feishu.title') }}</SelectItem>
+            <SelectItem value="discord">{{ t('admin.settings.notification.channels.discord.title') }}</SelectItem>
           </SelectContent>
         </Select>
         <Select v-model="notificationLogFilters.status" @update:modelValue="handleNotificationLogSearch">

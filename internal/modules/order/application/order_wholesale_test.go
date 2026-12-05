@@ -807,3 +807,45 @@ func TestBuildOrderResultIgnoresUserPriceNotBelowBasePrice(t *testing.T) {
 		t.Fatalf("expected normal member price 80, got %s", result.TotalAmount.String())
 	}
 }
+
+func TestBuildOrderResultRejectsWhenUpstreamSyncDeactivatesProductOrSKU(t *testing.T) {
+	t.Run("sku_deactivated_on_realtime_sync", func(t *testing.T) {
+		fixture := setupWholesaleOrderFixture(t, "upstream_sync_sku_deactivated", nil, nil, nil)
+		fixture.product.FulfillmentType = constants.FulfillmentTypeUpstream
+		if err := fixture.db.Save(&fixture.product).Error; err != nil {
+			t.Fatalf("save product failed: %v", err)
+		}
+		fixture.svc.SetProductMappingService(syncingStockEnsurer(func() {
+			if err := fixture.db.Model(&productdomain.ProductSKU{ID: fixture.sku.ID}).Update("is_active", false).Error; err != nil {
+				t.Fatalf("simulate sku deactivate failed: %v", err)
+			}
+		}))
+
+		_, err := fixture.svc.buildOrderResult(orderCreateParams{
+			Items: []CreateOrderItem{{ProductID: fixture.product.ID, SKUID: fixture.sku.ID, Quantity: 1}},
+		})
+		if !errors.Is(err, ErrProductSKUInvalid) {
+			t.Fatalf("expected ErrProductSKUInvalid when realtime sync deactivates SKU, got %v", err)
+		}
+	})
+
+	t.Run("product_deactivated_on_realtime_sync", func(t *testing.T) {
+		fixture := setupWholesaleOrderFixture(t, "upstream_sync_product_deactivated", nil, nil, nil)
+		fixture.product.FulfillmentType = constants.FulfillmentTypeUpstream
+		if err := fixture.db.Save(&fixture.product).Error; err != nil {
+			t.Fatalf("save product failed: %v", err)
+		}
+		fixture.svc.SetProductMappingService(syncingStockEnsurer(func() {
+			if err := fixture.db.Model(&productdomain.Product{ID: fixture.product.ID}).Update("is_active", false).Error; err != nil {
+				t.Fatalf("simulate product deactivate failed: %v", err)
+			}
+		}))
+
+		_, err := fixture.svc.buildOrderResult(orderCreateParams{
+			Items: []CreateOrderItem{{ProductID: fixture.product.ID, SKUID: fixture.sku.ID, Quantity: 1}},
+		})
+		if !errors.Is(err, ErrProductNotAvailable) {
+			t.Fatalf("expected ErrProductNotAvailable when realtime sync deactivates product, got %v", err)
+		}
+	})
+}

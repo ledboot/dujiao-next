@@ -232,6 +232,9 @@ func (s *Service) rollbackLocalOrderOnProcurementFailure(procOrder *procurementd
 			"to_status", constants.OrderStatusPaid,
 		)
 	}
+	if procOrder.LocalOrder == nil {
+		procOrder.LocalOrder = localOrder
+	}
 	s.notifyProcurementFailure(procOrder, errMsg)
 }
 

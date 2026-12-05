@@ -44,17 +44,27 @@ interface NotificationData {
       receive_id_type: string
       recipients_text: string
     }
+    discord: {
+      enabled: boolean
+      bot_token: string
+      has_bot_token: boolean
+      recipients_text: string
+    }
   }
   scenes: {
     wallet_recharge_success: boolean
     order_paid_success: boolean
     manual_fulfillment_pending: boolean
+    procurement_failed: boolean
+    product_auto_deactivated: boolean
     exception_alert: boolean
   }
   templates: {
     wallet_recharge_success: NotificationSceneTemplate
     order_paid_success: NotificationSceneTemplate
     manual_fulfillment_pending: NotificationSceneTemplate
+    procurement_failed: NotificationSceneTemplate
+    product_auto_deactivated: NotificationSceneTemplate
     exception_alert: NotificationSceneTemplate
   }
 }
@@ -115,17 +125,27 @@ const form = reactive({
       receive_id_type: 'chat_id',
       recipients_text: '',
     },
+    discord: {
+      enabled: false,
+      bot_token: '',
+      has_bot_token: false,
+      recipients_text: '',
+    },
   },
   scenes: {
     wallet_recharge_success: true,
     order_paid_success: true,
     manual_fulfillment_pending: true,
+    procurement_failed: true,
+    product_auto_deactivated: true,
     exception_alert: true,
   },
   templates: {
     wallet_recharge_success: createNotificationSceneTemplate(),
     order_paid_success: createNotificationSceneTemplate(),
     manual_fulfillment_pending: createNotificationSceneTemplate(),
+    procurement_failed: createNotificationSceneTemplate(),
+    product_auto_deactivated: createNotificationSceneTemplate(),
     exception_alert: createNotificationSceneTemplate(),
   },
 })
@@ -147,10 +167,16 @@ const syncFromProps = () => {
   form.channels.feishu.has_app_secret = props.data.channels.feishu.has_app_secret
   form.channels.feishu.receive_id_type = props.data.channels.feishu.receive_id_type || 'chat_id'
   form.channels.feishu.recipients_text = props.data.channels.feishu.recipients_text
+  form.channels.discord.enabled = props.data.channels.discord.enabled
+  form.channels.discord.bot_token = ''
+  form.channels.discord.has_bot_token = props.data.channels.discord.has_bot_token
+  form.channels.discord.recipients_text = props.data.channels.discord.recipients_text
   Object.assign(form.scenes, props.data.scenes)
   form.templates.wallet_recharge_success = deepCloneTemplate(props.data.templates.wallet_recharge_success)
   form.templates.order_paid_success = deepCloneTemplate(props.data.templates.order_paid_success)
   form.templates.manual_fulfillment_pending = deepCloneTemplate(props.data.templates.manual_fulfillment_pending)
+  form.templates.procurement_failed = deepCloneTemplate(props.data.templates.procurement_failed)
+  form.templates.product_auto_deactivated = deepCloneTemplate(props.data.templates.product_auto_deactivated)
   form.templates.exception_alert = deepCloneTemplate(props.data.templates.exception_alert)
 }
 
@@ -288,11 +314,18 @@ const save = async () => {
           receive_id_type: form.channels.feishu.receive_id_type,
           recipients: splitRecipients(form.channels.feishu.recipients_text),
         },
+        discord: {
+          enabled: form.channels.discord.enabled,
+          bot_token: form.channels.discord.bot_token.trim(),
+          recipients: splitRecipients(form.channels.discord.recipients_text),
+        },
       },
       scenes: {
         wallet_recharge_success: form.scenes.wallet_recharge_success,
         order_paid_success: form.scenes.order_paid_success,
         manual_fulfillment_pending: form.scenes.manual_fulfillment_pending,
+        procurement_failed: form.scenes.procurement_failed,
+        product_auto_deactivated: form.scenes.product_auto_deactivated,
         exception_alert: form.scenes.exception_alert,
       },
       templates: form.templates,
@@ -515,6 +548,44 @@ defineExpose({ save, submitting })
               <p class="text-xs text-muted-foreground">{{ t('admin.settings.notification.channels.feishu.permissionHint') }}</p>
             </div>
           </div>
+
+          <div class="rounded-xl border border-border md:col-span-2">
+            <div class="border-b border-border bg-muted/30 px-4 py-3">
+              <h3 class="text-sm font-semibold">{{ t('admin.settings.notification.channels.discord.title') }}</h3>
+              <p class="mt-1 text-xs text-muted-foreground">{{ t('admin.settings.notification.channels.discord.subtitle') }}</p>
+            </div>
+            <div class="space-y-4 p-4">
+              <div class="flex items-center gap-2">
+                <Switch v-model="form.channels.discord.enabled" />
+                <Label class="text-sm">{{ t('admin.settings.notification.channels.discord.enabled') }}</Label>
+              </div>
+              <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div class="space-y-2">
+                  <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.notification.channels.discord.recipients') }}</label>
+                  <Textarea
+                    v-model="form.channels.discord.recipients_text"
+                    rows="4"
+                    :placeholder="t('admin.settings.notification.channels.discord.recipientsPlaceholder')"
+                  />
+                </div>
+                <div class="space-y-2">
+                  <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.notification.channels.discord.botToken') }}</label>
+                  <Input
+                    v-model="form.channels.discord.bot_token"
+                    type="password"
+                    :placeholder="t('admin.settings.notification.channels.discord.botTokenPlaceholder')"
+                    autocomplete="new-password"
+                  />
+                  <p class="text-xs text-muted-foreground">
+                    {{ t(form.channels.discord.has_bot_token
+                      ? 'admin.settings.notification.channels.discord.botTokenHintKeep'
+                      : 'admin.settings.notification.channels.discord.botTokenHintEmpty') }}
+                  </p>
+                </div>
+              </div>
+              <p class="text-xs text-muted-foreground">{{ t('admin.settings.notification.channels.discord.usageHint') }}</p>
+            </div>
+          </div>
         </div>
 
         <div class="rounded-xl border border-border bg-muted/20 p-4">
@@ -531,6 +602,14 @@ defineExpose({ save, submitting })
             <div class="flex items-center gap-2 text-sm">
               <Switch v-model="form.scenes.manual_fulfillment_pending" />
               <Label class="text-sm">{{ t('admin.settings.notification.scenes.manualFulfillmentPending') }}</Label>
+            </div>
+            <div class="flex items-center gap-2 text-sm">
+              <Switch v-model="form.scenes.procurement_failed" />
+              <Label class="text-sm">{{ t('admin.settings.notification.scenes.procurementFailed') }}</Label>
+            </div>
+            <div class="flex items-center gap-2 text-sm">
+              <Switch v-model="form.scenes.product_auto_deactivated" />
+              <Label class="text-sm">{{ t('admin.settings.notification.scenes.productAutoDeactivated') }}</Label>
             </div>
             <div class="flex items-center gap-2 text-sm">
               <Switch v-model="form.scenes.exception_alert" />
@@ -567,6 +646,22 @@ defineExpose({ save, submitting })
               <div class="mt-3 space-y-2">
                 <Input v-model="form.templates.manual_fulfillment_pending[currentLang].title" :placeholder="t('admin.settings.notification.templates.titlePlaceholder')" />
                 <Textarea v-model="form.templates.manual_fulfillment_pending[currentLang].body" rows="4" :placeholder="t('admin.settings.notification.templates.bodyPlaceholder')" />
+              </div>
+            </div>
+
+            <div class="rounded-lg border border-border bg-muted/10 p-4">
+              <h4 class="text-sm font-medium">{{ t('admin.settings.notification.scenes.procurementFailed') }}</h4>
+              <div class="mt-3 space-y-2">
+                <Input v-model="form.templates.procurement_failed[currentLang].title" :placeholder="t('admin.settings.notification.templates.titlePlaceholder')" />
+                <Textarea v-model="form.templates.procurement_failed[currentLang].body" rows="4" :placeholder="t('admin.settings.notification.templates.bodyPlaceholder')" />
+              </div>
+            </div>
+
+            <div class="rounded-lg border border-border bg-muted/10 p-4">
+              <h4 class="text-sm font-medium">{{ t('admin.settings.notification.scenes.productAutoDeactivated') }}</h4>
+              <div class="mt-3 space-y-2">
+                <Input v-model="form.templates.product_auto_deactivated[currentLang].title" :placeholder="t('admin.settings.notification.templates.titlePlaceholder')" />
+                <Textarea v-model="form.templates.product_auto_deactivated[currentLang].body" rows="4" :placeholder="t('admin.settings.notification.templates.bodyPlaceholder')" />
               </div>
             </div>
 

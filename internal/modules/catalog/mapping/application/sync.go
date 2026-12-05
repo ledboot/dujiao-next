@@ -148,6 +148,8 @@ func (s *Service) SyncProduct(mappingID uint) error {
 	}
 
 	// 2a. 更新已有映射 + 同步本地 SKU
+	hasCostInvertedInactiveSKU := false
+	deactivatedSKUs := make([]mappingcontract.DeactivatedSKUAlertItem, 0)
 	for i := range skuMappings {
 		upSKU, ok := upstreamSKUMap[skuMappings[i].UpstreamSKUID]
 		if !ok {
@@ -162,11 +164,25 @@ func (s *Service) SyncProduct(mappingID uint) error {
 			if localSKU != nil && localSKU.IsActive {
 				localSKU.IsActive = false
 				_ = s.skus.Update(localSKU)
+				deactivatedSKUs = append(deactivatedSKUs, buildDeactivatedSKUAlertItem(localSKU, "upstream_sku_unavailable"))
 			}
 			continue
 		}
 
-		upPrice, _ := decimal.NewFromString(upSKU.PriceAmount)
+		prevUpstreamPrice := skuMappings[i].UpstreamPrice.Decimal
+		upPrice, priceErr := decimal.NewFromString(upSKU.PriceAmount)
+		if priceErr != nil {
+			logger.Warnw("sync_sku_price_parse_error",
+				"upstream_sku_id", upSKU.ID,
+				"price_amount", upSKU.PriceAmount,
+				"error", priceErr,
+			)
+			skuMappings[i].UpstreamIsActive = upSKU.IsActive
+			skuMappings[i].StockSyncedAt = &now
+			skuMappings[i].UpstreamStock = upSKU.StockQuantity
+			_ = s.skuMappings.Update(&skuMappings[i])
+			continue
+		}
 
 		// 更新 SKU 映射记录
 		skuMappings[i].UpstreamPrice = money.FromDecimal(upPrice.Round(2))
@@ -175,21 +191,14 @@ func (s *Service) SyncProduct(mappingID uint) error {
 		skuMappings[i].UpstreamStock = upSKU.StockQuantity
 		_ = s.skuMappings.Update(&skuMappings[i])
 
-		// 同步本地 SKU 字段
+		// 同步本地 SKU 字段（含价格变化且成本高于售价时自动下架）
 		localSKU, _ := s.skus.GetByID(skuMappings[i].LocalSKUID)
-		if localSKU != nil {
-			localSKU.SpecValuesJSON = upSKU.SpecValues
-			localSKU.IsActive = upSKU.IsActive
-			// 分类树拿不到时整轮不改价（含成本价），避免按错误的加价写回。
-			// 分类树可用时：成本价始终跟随上游（只跟汇率相关），售价受自动同步价格开关控制。
-			if markupReady {
-				localSKU.CostPriceAmount = money.FromDecimal(convertCurrency(upPrice, conn.ExchangeRate).Round(2))
-				if conn.AutoSyncPrice {
-					newLocalPrice := CalculateLocalPrice(upPrice, conn.ExchangeRate, markupPercent, conn.PriceRoundingMode)
-					localSKU.PriceAmount = money.FromDecimal(newLocalPrice.Round(2))
-				}
-			}
-			_ = s.skus.Update(localSKU)
+		outcome := s.syncExistingLocalSKU(mapping, conn, localSKU, upSKU, prevUpstreamPrice, upPrice, markupPercent, markupReady)
+		if outcome.costInvertedInactive {
+			hasCostInvertedInactiveSKU = true
+		}
+		if outcome.deactivatedItem != nil {
+			deactivatedSKUs = append(deactivatedSKUs, *outcome.deactivatedItem)
 		}
 	}
 
@@ -203,15 +212,29 @@ func (s *Service) SyncProduct(mappingID uint) error {
 			continue
 		}
 
-		skuPrice, _ := decimal.NewFromString(upSKU.PriceAmount)
-		localPrice := CalculateLocalPrice(skuPrice, conn.ExchangeRate, markupPercent, conn.PriceRoundingMode)
+		skuPrice, priceErr := decimal.NewFromString(upSKU.PriceAmount)
+		if priceErr != nil {
+			logger.Warnw("sync_new_sku_price_parse_error",
+				"upstream_sku_id", upSKU.ID,
+				"price_amount", upSKU.PriceAmount,
+				"error", priceErr,
+			)
+			continue
+		}
+		localPrice := CalculateLocalPrice(skuPrice, conn.ExchangeRate, markupPercent, conn.PriceRoundingMode).Round(2)
+		localCost := convertCurrency(skuPrice, conn.ExchangeRate).Round(2)
+		isActive := upSKU.IsActive
+		if isActive && localCost.GreaterThan(localPrice) {
+			isActive = false
+			hasCostInvertedInactiveSKU = true
+		}
 		newLocalSKU := productdomain.ProductSKU{
 			ProductID:       mapping.LocalProductID,
 			SKUCode:         upSKU.SKUCode,
 			SpecValuesJSON:  upSKU.SpecValues,
-			PriceAmount:     money.FromDecimal(localPrice.Round(2)),
-			CostPriceAmount: money.FromDecimal(convertCurrency(skuPrice, conn.ExchangeRate).Round(2)), // 成本价 = 上游价格 × 汇率（本地币种）
-			IsActive:        upSKU.IsActive,
+			PriceAmount:     money.FromDecimal(localPrice),
+			CostPriceAmount: money.FromDecimal(localCost), // 成本价 = 上游价格 × 汇率（本地币种）
+			IsActive:        isActive,
 			SortOrder:       0,
 		}
 		if err := s.skus.Create(&newLocalSKU); err != nil {
@@ -230,9 +253,13 @@ func (s *Service) SyncProduct(mappingID uint) error {
 		_ = s.skuMappings.Create(newMapping)
 	}
 
-	// ── 2c. 汇总最低活跃 SKU 成本价（跟随上游），售价额外受自动同步价格开关控制 ──
+	// ── 2c. 汇总最低活跃 SKU 成本价（跟随上游），若全部 SKU 已无可用且存在成本倒挂则自动下架商品 ──
+	productDeactivatedNow := false
 	if localProduct != nil && markupReady {
-		s.recalcProductPrice(localProduct, conn.AutoSyncPrice)
+		productDeactivatedNow = s.syncLocalProductAfterSKUs(mapping, conn, localProduct, upProduct, markupPercent, len(skuMappings) == 0 && len(upProduct.SKUs) == 0, hasCostInvertedInactiveSKU)
+	}
+	if len(deactivatedSKUs) > 0 || productDeactivatedNow {
+		s.notifyProductDeactivated(mapping, conn, localProduct, productDeactivatedNow, deactivatedSKUs)
 	}
 
 	// 批发价独立于普通售价同步开关；上游未返回批发价时保留本地配置，
@@ -305,12 +332,19 @@ func (s *Service) syncUpstreamWholesalePrices(mapping *mappingdomain.Mapping, lo
 func (s *Service) markUpstreamUnavailable(mapping *mappingdomain.Mapping, status string, now time.Time) error {
 	// 本地商品下架
 	localProduct, err := s.products.GetByID(strconv.FormatUint(uint64(mapping.LocalProductID), 10))
-	if err == nil && localProduct != nil && localProduct.IsActive {
+	wasProductActive := err == nil && localProduct != nil && localProduct.IsActive
+	if wasProductActive {
 		localProduct.IsActive = false
 		_ = s.products.Update(localProduct)
 	}
 
+	reasonCode := "upstream_inactive"
+	if status == mappingdomain.UpstreamStatusDeleted {
+		reasonCode = "upstream_deleted"
+	}
+
 	// SKU 映射 + 本地 SKU 下架
+	deactivatedSKUs := make([]mappingcontract.DeactivatedSKUAlertItem, 0)
 	skuMappings, _ := s.skuMappings.ListByProductMapping(mapping.ID)
 	for i := range skuMappings {
 		skuMappings[i].UpstreamIsActive = false
@@ -322,6 +356,7 @@ func (s *Service) markUpstreamUnavailable(mapping *mappingdomain.Mapping, status
 		if localSKU != nil && localSKU.IsActive {
 			localSKU.IsActive = false
 			_ = s.skus.Update(localSKU)
+			deactivatedSKUs = append(deactivatedSKUs, buildDeactivatedSKUAlertItem(localSKU, reasonCode))
 		}
 	}
 
@@ -332,6 +367,14 @@ func (s *Service) markUpstreamUnavailable(mapping *mappingdomain.Mapping, status
 	}
 	if err := s.mappings.Update(mapping); err != nil {
 		return err
+	}
+
+	if wasProductActive || len(deactivatedSKUs) > 0 {
+		var conn *siteconnectiondomain.Connection
+		if s.connections != nil {
+			conn, _ = s.connections.GetByID(mapping.ConnectionID)
+		}
+		s.notifyProductDeactivatedWithReason(mapping, conn, localProduct, true, reasonCode, deactivatedSKUs)
 	}
 
 	logger.Infow("upstream_product_unavailable",
@@ -707,6 +750,8 @@ func (s *Service) syncProductFromData(mapping *mappingdomain.Mapping, conn *site
 	}
 
 	// 更新已有映射
+	hasCostInvertedInactiveSKU := false
+	deactivatedSKUs := make([]mappingcontract.DeactivatedSKUAlertItem, 0)
 	for i := range skuMappings {
 		upSKU, ok := upstreamSKUMap[skuMappings[i].UpstreamSKUID]
 		if !ok {
@@ -718,10 +763,12 @@ func (s *Service) syncProductFromData(mapping *mappingdomain.Mapping, conn *site
 			if localSKU != nil && localSKU.IsActive {
 				localSKU.IsActive = false
 				_ = s.skus.Update(localSKU)
+				deactivatedSKUs = append(deactivatedSKUs, buildDeactivatedSKUAlertItem(localSKU, "upstream_sku_unavailable"))
 			}
 			continue
 		}
 
+		prevUpstreamPrice := skuMappings[i].UpstreamPrice.Decimal
 		upPrice, priceErr := decimal.NewFromString(upSKU.PriceAmount)
 		if priceErr != nil {
 			logger.Warnw("sync_sku_price_parse_error",
@@ -743,19 +790,12 @@ func (s *Service) syncProductFromData(mapping *mappingdomain.Mapping, conn *site
 		_ = s.skuMappings.Update(&skuMappings[i])
 
 		localSKU, _ := s.skus.GetByID(skuMappings[i].LocalSKUID)
-		if localSKU != nil {
-			localSKU.SpecValuesJSON = upSKU.SpecValues
-			localSKU.IsActive = upSKU.IsActive
-			// 这一轮不能安全算价时整轮不改价（含成本价）。
-			// 算价安全时：成本价始终跟随上游，售价受自动同步价格开关控制。
-			if applyPrice {
-				localSKU.CostPriceAmount = money.FromDecimal(convertCurrency(upPrice, conn.ExchangeRate).Round(2))
-				if conn.AutoSyncPrice {
-					newLocalPrice := CalculateLocalPrice(upPrice, conn.ExchangeRate, markupPercent, conn.PriceRoundingMode)
-					localSKU.PriceAmount = money.FromDecimal(newLocalPrice.Round(2))
-				}
-			}
-			_ = s.skus.Update(localSKU)
+		outcome := s.syncExistingLocalSKU(mapping, conn, localSKU, upSKU, prevUpstreamPrice, upPrice, markupPercent, applyPrice)
+		if outcome.costInvertedInactive {
+			hasCostInvertedInactiveSKU = true
+		}
+		if outcome.deactivatedItem != nil {
+			deactivatedSKUs = append(deactivatedSKUs, *outcome.deactivatedItem)
 		}
 	}
 
@@ -776,14 +816,20 @@ func (s *Service) syncProductFromData(mapping *mappingdomain.Mapping, conn *site
 				)
 				continue
 			}
-			localPrice := CalculateLocalPrice(skuPrice, conn.ExchangeRate, markupPercent, conn.PriceRoundingMode)
+			localPrice := CalculateLocalPrice(skuPrice, conn.ExchangeRate, markupPercent, conn.PriceRoundingMode).Round(2)
+			localCost := convertCurrency(skuPrice, conn.ExchangeRate).Round(2)
+			isActive := upSKU.IsActive
+			if isActive && localCost.GreaterThan(localPrice) {
+				isActive = false
+				hasCostInvertedInactiveSKU = true
+			}
 			newLocalSKU := productdomain.ProductSKU{
 				ProductID:       mapping.LocalProductID,
 				SKUCode:         upSKU.SKUCode,
 				SpecValuesJSON:  upSKU.SpecValues,
-				PriceAmount:     money.FromDecimal(localPrice.Round(2)),
-				CostPriceAmount: money.FromDecimal(convertCurrency(skuPrice, conn.ExchangeRate).Round(2)),
-				IsActive:        upSKU.IsActive,
+				PriceAmount:     money.FromDecimal(localPrice),
+				CostPriceAmount: money.FromDecimal(localCost),
+				IsActive:        isActive,
 				SortOrder:       0,
 			}
 			if err := s.skus.Create(&newLocalSKU); err != nil {
@@ -802,9 +848,13 @@ func (s *Service) syncProductFromData(mapping *mappingdomain.Mapping, conn *site
 		}
 	}
 
-	// 成本价跟随上游，售价由自动同步价格开关控制；这一轮不能安全算价时保持原价不动。
+	// 成本价跟随上游，售价由自动同步价格开关控制；若全部 SKU 已无可用且存在成本倒挂则自动下架商品。
+	productDeactivatedNow := false
 	if localProduct != nil && applyPrice {
-		s.recalcProductPrice(localProduct, conn.AutoSyncPrice)
+		productDeactivatedNow = s.syncLocalProductAfterSKUs(mapping, conn, localProduct, upProduct, markupPercent, len(skuMappings) == 0 && len(upProduct.SKUs) == 0, hasCostInvertedInactiveSKU)
+	}
+	if len(deactivatedSKUs) > 0 || productDeactivatedNow {
+		s.notifyProductDeactivated(mapping, conn, localProduct, productDeactivatedNow, deactivatedSKUs)
 	}
 
 	// 批发价独立于普通售价同步开关；阶梯要用分类继承后的加价换算，
@@ -830,4 +880,288 @@ func (s *Service) syncProductFromData(mapping *mappingdomain.Mapping, conn *site
 	mapping.UpstreamStatus = mappingdomain.UpstreamStatusActive
 	mapping.LastSyncedAt = now
 	_ = s.mappings.Update(mapping)
+}
+
+type syncExistingSKUResult struct {
+	costInvertedInactive bool
+	deactivatedItem      *mappingcontract.DeactivatedSKUAlertItem
+}
+
+// syncExistingLocalSKU 同步单个已有本地 SKU 的规格、成本价、售价及上下架状态。
+// 当上游价格或折算成本发生变化且拿货成本高于本地售价（cost > price）时，自动下架该本地 SKU；
+// 若该本地 SKU 已处于下架状态且成本仍高于售价，后续库存同步保持下架，避免被误重新上架。
+func (s *Service) syncExistingLocalSKU(
+	mapping *mappingdomain.Mapping,
+	conn *siteconnectiondomain.Connection,
+	localSKU *productdomain.ProductSKU,
+	upSKU upstream.UpstreamSKU,
+	prevUpstreamPrice decimal.Decimal,
+	upPrice decimal.Decimal,
+	markupPercent decimal.Decimal,
+	applyPrice bool,
+) syncExistingSKUResult {
+	var res syncExistingSKUResult
+	if localSKU == nil {
+		return res
+	}
+
+	wasLocalActive := localSKU.IsActive
+	prevLocalCost := localSKU.CostPriceAmount.Decimal.Round(2)
+	roundedUpPrice := upPrice.Round(2)
+
+	localSKU.SpecValuesJSON = upSKU.SpecValues
+
+	deactivatedReason := ""
+	if applyPrice {
+		newLocalCost := convertCurrency(upPrice, conn.ExchangeRate).Round(2)
+		localSKU.CostPriceAmount = money.FromDecimal(newLocalCost)
+		if conn.AutoSyncPrice {
+			newLocalPrice := CalculateLocalPrice(upPrice, conn.ExchangeRate, markupPercent, conn.PriceRoundingMode)
+			localSKU.PriceAmount = money.FromDecimal(newLocalPrice.Round(2))
+		}
+
+		localSellPrice := localSKU.PriceAmount.Decimal.Round(2)
+		priceChanged := !prevUpstreamPrice.Round(2).Equal(roundedUpPrice) || !prevLocalCost.Equal(newLocalCost)
+		costExceedsPrice := newLocalCost.GreaterThan(localSellPrice)
+
+		switch {
+		case !upSKU.IsActive:
+			localSKU.IsActive = false
+			deactivatedReason = "upstream_sku_unavailable"
+		case costExceedsPrice && (priceChanged || !wasLocalActive):
+			localSKU.IsActive = false
+			res.costInvertedInactive = true
+			deactivatedReason = "cost_exceeds_price"
+			if wasLocalActive {
+				logger.Warnw("sync_sku_deactivated_cost_exceeds_price",
+					"mapping_id", mapping.ID,
+					"connection_id", mapping.ConnectionID,
+					"upstream_product_id", mapping.UpstreamProductID,
+					"upstream_sku_id", upSKU.ID,
+					"local_product_id", mapping.LocalProductID,
+					"local_sku_id", localSKU.ID,
+					"prev_upstream_price", prevUpstreamPrice.Round(2).String(),
+					"new_upstream_price", roundedUpPrice.String(),
+					"local_cost", newLocalCost.String(),
+					"local_price", localSellPrice.String(),
+				)
+			}
+		default:
+			localSKU.IsActive = true
+		}
+	} else {
+		localCost := localSKU.CostPriceAmount.Decimal.Round(2)
+		localSellPrice := localSKU.PriceAmount.Decimal.Round(2)
+		switch {
+		case !upSKU.IsActive:
+			localSKU.IsActive = false
+			deactivatedReason = "upstream_sku_unavailable"
+		case !wasLocalActive && localCost.GreaterThan(localSellPrice):
+			localSKU.IsActive = false
+			res.costInvertedInactive = true
+		default:
+			localSKU.IsActive = true
+		}
+	}
+
+	_ = s.skus.Update(localSKU)
+	if wasLocalActive && !localSKU.IsActive && deactivatedReason != "" {
+		item := buildDeactivatedSKUAlertItem(localSKU, deactivatedReason)
+		res.deactivatedItem = &item
+	}
+	return res
+}
+
+// syncLocalProductAfterSKUs 汇总本地商品基准价与成本价；若存在因成本高于售价而下架的 SKU，
+// 且该商品下已无任何在售活跃 SKU（例如单规格商品或多规格全部下架），同步将该商品自动下架。
+func (s *Service) syncLocalProductAfterSKUs(
+	mapping *mappingdomain.Mapping,
+	conn *siteconnectiondomain.Connection,
+	localProduct *productdomain.Product,
+	upProduct *upstream.UpstreamProduct,
+	markupPercent decimal.Decimal,
+	noUpstreamSKUs bool,
+	hasCostInvertedInactiveSKU bool,
+) bool {
+	if localProduct == nil || conn == nil {
+		return false
+	}
+
+	if noUpstreamSKUs && upProduct != nil && upProduct.PriceAmount != "" {
+		if upPrice, err := decimal.NewFromString(upProduct.PriceAmount); err == nil {
+			prevCost := localProduct.CostPriceAmount.Decimal.Round(2)
+			newCost := convertCurrency(upPrice, conn.ExchangeRate).Round(2)
+			localProduct.CostPriceAmount = money.FromDecimal(newCost)
+			if conn.AutoSyncPrice {
+				newPrice := CalculateLocalPrice(upPrice, conn.ExchangeRate, markupPercent, conn.PriceRoundingMode).Round(2)
+				localProduct.PriceAmount = money.FromDecimal(newPrice)
+			}
+			sellPrice := localProduct.PriceAmount.Decimal.Round(2)
+			priceChanged := !prevCost.Equal(newCost)
+			deactivatedNow := false
+			if newCost.GreaterThan(sellPrice) && (priceChanged || !localProduct.IsActive) {
+				if localProduct.IsActive {
+					localProduct.IsActive = false
+					deactivatedNow = true
+					logger.Warnw("sync_product_deactivated_cost_exceeds_price",
+						"mapping_id", mapping.ID,
+						"connection_id", mapping.ConnectionID,
+						"upstream_product_id", mapping.UpstreamProductID,
+						"local_product_id", localProduct.ID,
+						"prev_local_cost", prevCost.String(),
+						"new_local_cost", newCost.String(),
+						"local_price", sellPrice.String(),
+					)
+				}
+			}
+			_ = s.products.Update(localProduct)
+			return deactivatedNow
+		}
+	}
+
+	s.recalcProductPrice(localProduct, conn.AutoSyncPrice)
+	if !hasCostInvertedInactiveSKU {
+		return false
+	}
+
+	activeSKUs, err := s.skus.ListByProduct(localProduct.ID, true)
+	if err != nil || len(activeSKUs) > 0 {
+		return false
+	}
+
+	needsUpdate := false
+	if allSKUs, allErr := s.skus.ListByProduct(localProduct.ID, false); allErr == nil && len(allSKUs) > 0 {
+		minPrice := allSKUs[0].PriceAmount.Decimal
+		minCost := allSKUs[0].CostPriceAmount.Decimal
+		for _, sku := range allSKUs[1:] {
+			if sku.PriceAmount.Decimal.LessThan(minPrice) {
+				minPrice = sku.PriceAmount.Decimal
+			}
+			if sku.CostPriceAmount.Decimal.LessThan(minCost) {
+				minCost = sku.CostPriceAmount.Decimal
+			}
+		}
+		if conn.AutoSyncPrice {
+			localProduct.PriceAmount = money.FromDecimal(minPrice.Round(2))
+		}
+		localProduct.CostPriceAmount = money.FromDecimal(minCost.Round(2))
+		needsUpdate = true
+	}
+
+	deactivatedNow := false
+	if localProduct.IsActive {
+		localProduct.IsActive = false
+		needsUpdate = true
+		deactivatedNow = true
+		logger.Warnw("sync_product_deactivated_cost_exceeds_price",
+			"mapping_id", mapping.ID,
+			"connection_id", mapping.ConnectionID,
+			"upstream_product_id", mapping.UpstreamProductID,
+			"local_product_id", localProduct.ID,
+			"local_cost", localProduct.CostPriceAmount.String(),
+			"local_price", localProduct.PriceAmount.String(),
+		)
+	}
+	if needsUpdate {
+		_ = s.products.Update(localProduct)
+	}
+	return deactivatedNow
+}
+
+func buildDeactivatedSKUAlertItem(sku *productdomain.ProductSKU, reasonCode string) mappingcontract.DeactivatedSKUAlertItem {
+	if sku == nil {
+		return mappingcontract.DeactivatedSKUAlertItem{ReasonCode: reasonCode}
+	}
+	return mappingcontract.DeactivatedSKUAlertItem{
+		SKUID:          sku.ID,
+		SKUCode:        sku.SKUCode,
+		SpecValuesJSON: sku.SpecValuesJSON,
+		LocalCost:      sku.CostPriceAmount.String(),
+		LocalPrice:     sku.PriceAmount.String(),
+		ReasonCode:     reasonCode,
+	}
+}
+
+func (s *Service) notifyProductDeactivated(
+	mapping *mappingdomain.Mapping,
+	conn *siteconnectiondomain.Connection,
+	localProduct *productdomain.Product,
+	productDeactivatedNow bool,
+	skuItems []mappingcontract.DeactivatedSKUAlertItem,
+) {
+	if s == nil || s.notifications == nil || mapping == nil {
+		return
+	}
+	reasonCode := resolveDeactivatedReasonCode(skuItems)
+	if len(skuItems) == 0 && productDeactivatedNow && localProduct != nil {
+		reasonCode = "cost_exceeds_price"
+		skuItems = []mappingcontract.DeactivatedSKUAlertItem{
+			{
+				SKUCode:    productdomain.DefaultSKUCode,
+				LocalCost:  localProduct.CostPriceAmount.String(),
+				LocalPrice: localProduct.PriceAmount.String(),
+				ReasonCode: reasonCode,
+			},
+		}
+	}
+	productDeactivated := productDeactivatedNow || (localProduct != nil && !localProduct.IsActive)
+	s.notifyProductDeactivatedWithReason(mapping, conn, localProduct, productDeactivated, reasonCode, skuItems)
+}
+
+func (s *Service) notifyProductDeactivatedWithReason(
+	mapping *mappingdomain.Mapping,
+	conn *siteconnectiondomain.Connection,
+	localProduct *productdomain.Product,
+	productDeactivated bool,
+	reasonCode string,
+	skuItems []mappingcontract.DeactivatedSKUAlertItem,
+) {
+	if s == nil || s.notifications == nil || mapping == nil {
+		return
+	}
+	input := mappingcontract.ProductDeactivatedAlertInput{
+		MappingID:          mapping.ID,
+		LocalProductID:     mapping.LocalProductID,
+		UpstreamProductID:  mapping.UpstreamProductID,
+		ConnectionID:       mapping.ConnectionID,
+		ProductDeactivated: productDeactivated,
+		ReasonCode:         reasonCode,
+		SKUItems:           skuItems,
+	}
+	if conn != nil {
+		input.ConnectionName = conn.Name
+	}
+	if localProduct != nil {
+		input.ProductTitleJSON = localProduct.TitleJSON
+	}
+	if err := s.notifications.NotifyProductDeactivated(input); err != nil {
+		logger.Warnw("sync_product_deactivated_notify_failed",
+			"mapping_id", mapping.ID,
+			"local_product_id", mapping.LocalProductID,
+			"error", err,
+		)
+	}
+}
+
+func resolveDeactivatedReasonCode(items []mappingcontract.DeactivatedSKUAlertItem) string {
+	hasCost := false
+	hasUnavailable := false
+	for _, item := range items {
+		switch item.ReasonCode {
+		case "cost_exceeds_price":
+			hasCost = true
+		case "upstream_sku_unavailable":
+			hasUnavailable = true
+		}
+	}
+	switch {
+	case hasCost && hasUnavailable:
+		return "mixed"
+	case hasCost:
+		return "cost_exceeds_price"
+	case hasUnavailable:
+		return "upstream_sku_unavailable"
+	default:
+		return "upstream_inactive"
+	}
 }

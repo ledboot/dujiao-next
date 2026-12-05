@@ -372,6 +372,8 @@ const (
 	NotificationEventWalletRechargeSuccess    = "wallet_recharge_success"
 	NotificationEventOrderPaidSuccess         = "order_paid_success"
 	NotificationEventManualFulfillmentPending = "manual_fulfillment_pending"
+	NotificationEventProcurementFailed        = "procurement_failed"
+	NotificationEventProductAutoDeactivated   = "product_auto_deactivated"
 	NotificationEventExceptionAlert           = "exception_alert"
 	NotificationEventExceptionAlertCheck      = "exception_alert_check"
 )
@@ -381,6 +383,7 @@ const (
 	NotificationChannelEmail    = "email"
 	NotificationChannelTelegram = "telegram"
 	NotificationChannelFeishu   = "feishu"
+	NotificationChannelDiscord  = "discord"
 )
 
 // 通知中心异常阈值类型常量
@@ -567,6 +570,7 @@ const (
 	NotificationBizTypeDashboardAlert  = "dashboard_alert"
 	NotificationBizTypePaymentCallback = "payment_callback"
 	NotificationBizTypeProcurement     = "procurement"
+	NotificationBizTypeProductMapping  = "product_mapping"
 	NotificationBizTypeReconciliation  = "reconciliation"
 )
 

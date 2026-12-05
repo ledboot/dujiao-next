@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/mail"
+	"net/url"
 	"regexp"
 	"strings"
 
@@ -20,7 +21,18 @@ var notificationSupportedLocales = map[string]struct{}{
 	constants.LocaleEnUS: {},
 }
 
-var telegramChatIDPattern = regexp.MustCompile(`^-?\d{5,20}$`)
+var (
+	telegramChatIDPattern     = regexp.MustCompile(`^-?\d{5,20}$`)
+	discordChannelIDPattern   = regexp.MustCompile(`^\d{15,22}$`)
+	discordWebhookPathPattern = regexp.MustCompile(`^/api(?:/v\d+)?/webhooks/(\d+)/([A-Za-z0-9._-]+)/?$`)
+)
+
+var discordAllowedHosts = map[string]struct{}{
+	"discord.com":        {},
+	"discordapp.com":     {},
+	"ptb.discord.com":    {},
+	"canary.discord.com": {},
+}
 
 const (
 	FeishuReceiveIDTypeChatID  = "chat_id"
@@ -66,11 +78,19 @@ type FeishuNotificationChannelSetting struct {
 	Recipients    []string `json:"recipients"`
 }
 
+// DiscordNotificationChannelSetting Discord 机器人通知配置（支持频道 Webhook URL 或 Bot Token + 频道 ID）。
+type DiscordNotificationChannelSetting struct {
+	Enabled    bool     `json:"enabled"`
+	BotToken   string   `json:"bot_token"`
+	Recipients []string `json:"recipients"`
+}
+
 // NotificationChannelsSetting 通知渠道集合
 type NotificationChannelsSetting struct {
-	Email    NotificationChannelSetting       `json:"email"`
-	Telegram NotificationChannelSetting       `json:"telegram"`
-	Feishu   FeishuNotificationChannelSetting `json:"feishu"`
+	Email    NotificationChannelSetting        `json:"email"`
+	Telegram NotificationChannelSetting        `json:"telegram"`
+	Feishu   FeishuNotificationChannelSetting  `json:"feishu"`
+	Discord  DiscordNotificationChannelSetting `json:"discord"`
 }
 
 // NotificationSceneSetting 通知场景开关
@@ -78,6 +98,8 @@ type NotificationSceneSetting struct {
 	WalletRechargeSuccess    bool `json:"wallet_recharge_success"`
 	OrderPaidSuccess         bool `json:"order_paid_success"`
 	ManualFulfillmentPending bool `json:"manual_fulfillment_pending"`
+	ProcurementFailed        bool `json:"procurement_failed"`
+	ProductAutoDeactivated   bool `json:"product_auto_deactivated"`
 	ExceptionAlert           bool `json:"exception_alert"`
 }
 
@@ -99,6 +121,8 @@ type NotificationTemplatesSetting struct {
 	WalletRechargeSuccess    NotificationSceneTemplate `json:"wallet_recharge_success"`
 	OrderPaidSuccess         NotificationSceneTemplate `json:"order_paid_success"`
 	ManualFulfillmentPending NotificationSceneTemplate `json:"manual_fulfillment_pending"`
+	ProcurementFailed        NotificationSceneTemplate `json:"procurement_failed"`
+	ProductAutoDeactivated   NotificationSceneTemplate `json:"product_auto_deactivated"`
 	ExceptionAlert           NotificationSceneTemplate `json:"exception_alert"`
 }
 
@@ -130,9 +154,10 @@ type NotificationCenterSettingPatch struct {
 
 // NotificationChannelsPatch 通知渠道补丁
 type NotificationChannelsPatch struct {
-	Email    *NotificationChannelPatch       `json:"email"`
-	Telegram *NotificationChannelPatch       `json:"telegram"`
-	Feishu   *FeishuNotificationChannelPatch `json:"feishu"`
+	Email    *NotificationChannelPatch        `json:"email"`
+	Telegram *NotificationChannelPatch        `json:"telegram"`
+	Feishu   *FeishuNotificationChannelPatch  `json:"feishu"`
+	Discord  *DiscordNotificationChannelPatch `json:"discord"`
 }
 
 // NotificationChannelPatch 通知渠道补丁
@@ -150,11 +175,20 @@ type FeishuNotificationChannelPatch struct {
 	Recipients    *[]string `json:"recipients"`
 }
 
+// DiscordNotificationChannelPatch Discord 机器人通知配置补丁。
+type DiscordNotificationChannelPatch struct {
+	Enabled    *bool     `json:"enabled"`
+	BotToken   *string   `json:"bot_token"`
+	Recipients *[]string `json:"recipients"`
+}
+
 // NotificationScenePatch 通知场景补丁
 type NotificationScenePatch struct {
 	WalletRechargeSuccess    *bool `json:"wallet_recharge_success"`
 	OrderPaidSuccess         *bool `json:"order_paid_success"`
 	ManualFulfillmentPending *bool `json:"manual_fulfillment_pending"`
+	ProcurementFailed        *bool `json:"procurement_failed"`
+	ProductAutoDeactivated   *bool `json:"product_auto_deactivated"`
 	ExceptionAlert           *bool `json:"exception_alert"`
 }
 
@@ -163,6 +197,8 @@ type NotificationTemplatesPatch struct {
 	WalletRechargeSuccess    *NotificationSceneTemplatePatch `json:"wallet_recharge_success"`
 	OrderPaidSuccess         *NotificationSceneTemplatePatch `json:"order_paid_success"`
 	ManualFulfillmentPending *NotificationSceneTemplatePatch `json:"manual_fulfillment_pending"`
+	ProcurementFailed        *NotificationSceneTemplatePatch `json:"procurement_failed"`
+	ProductAutoDeactivated   *NotificationSceneTemplatePatch `json:"product_auto_deactivated"`
 	ExceptionAlert           *NotificationSceneTemplatePatch `json:"exception_alert"`
 }
 
@@ -197,11 +233,17 @@ func NotificationCenterDefaultSetting() NotificationCenterSetting {
 				ReceiveIDType: FeishuReceiveIDTypeChatID,
 				Recipients:    []string{},
 			},
+			Discord: DiscordNotificationChannelSetting{
+				Enabled:    false,
+				Recipients: []string{},
+			},
 		},
 		Scenes: NotificationSceneSetting{
 			WalletRechargeSuccess:    true,
 			OrderPaidSuccess:         true,
 			ManualFulfillmentPending: true,
+			ProcurementFailed:        true,
+			ProductAutoDeactivated:   true,
 			ExceptionAlert:           true,
 		},
 		Templates: NotificationTemplatesSetting{
@@ -247,6 +289,34 @@ func NotificationCenterDefaultSetting() NotificationCenterSetting {
 					Body:  "Customer: {{customer_label}}\nEmail: {{customer_email}}\nOrder No: {{order_no}}\nOrder Status: {{order_status}}\nPending Items:\n{{fulfillment_items_summary}}\nDelivery Summary: {{delivery_summary}}",
 				},
 			},
+			ProcurementFailed: NotificationSceneTemplate{
+				ZHCN: NotificationLocalizedTemplate{
+					Title: "上游采购下单失败告警",
+					Body:  "本地订单号：{{local_order_no}}\n采购单ID：#{{procurement_order_id}}\n上游连接：{{connection_name}}\n商品明细：{{items_summary}}\n订单金额：{{order_amount}} {{currency}}\n失败原因：{{error}}",
+				},
+				ZHTW: NotificationLocalizedTemplate{
+					Title: "上游採購下單失敗告警",
+					Body:  "本地訂單號：{{local_order_no}}\n採購單ID：#{{procurement_order_id}}\n上游連接：{{connection_name}}\n商品明細：{{items_summary}}\n訂單金額：{{order_amount}} {{currency}}\n失敗原因：{{error}}",
+				},
+				ENUS: NotificationLocalizedTemplate{
+					Title: "Upstream Procurement Failed",
+					Body:  "Local Order No: {{local_order_no}}\nProcurement ID: #{{procurement_order_id}}\nConnection: {{connection_name}}\nItems: {{items_summary}}\nOrder Amount: {{order_amount}} {{currency}}\nReason: {{error}}",
+				},
+			},
+			ProductAutoDeactivated: NotificationSceneTemplate{
+				ZHCN: NotificationLocalizedTemplate{
+					Title: "商品自动下架通知",
+					Body:  "商品：{{product_title}} (#{{product_id}})\n上游连接：{{connection_name}}\n下架范围：{{deactivated_scope}}\n下架原因：{{reason}}\n规格与价格明细：\n{{sku_summary}}",
+				},
+				ZHTW: NotificationLocalizedTemplate{
+					Title: "商品自動下架通知",
+					Body:  "商品：{{product_title}} (#{{product_id}})\n上游連接：{{connection_name}}\n下架範圍：{{deactivated_scope}}\n下架原因：{{reason}}\n規格與價格明細：\n{{sku_summary}}",
+				},
+				ENUS: NotificationLocalizedTemplate{
+					Title: "Product Auto-Deactivated",
+					Body:  "Product: {{product_title}} (#{{product_id}})\nConnection: {{connection_name}}\nScope: {{deactivated_scope}}\nReason: {{reason}}\nSKU & Pricing Details:\n{{sku_summary}}",
+				},
+			},
 			ExceptionAlert: NotificationSceneTemplate{
 				ZHCN: NotificationLocalizedTemplate{
 					Title: "系统异常告警",
@@ -279,6 +349,8 @@ func NormalizeNotificationCenterSetting(setting NotificationCenterSetting) Notif
 	setting.Channels.Feishu.AppSecret = strings.TrimSpace(setting.Channels.Feishu.AppSecret)
 	setting.Channels.Feishu.ReceiveIDType = normalizeFeishuReceiveIDType(setting.Channels.Feishu.ReceiveIDType)
 	setting.Channels.Feishu.Recipients = normalizeFeishuRecipients(setting.Channels.Feishu.Recipients, setting.Channels.Feishu.ReceiveIDType)
+	setting.Channels.Discord.BotToken = NormalizeDiscordBotToken(setting.Channels.Discord.BotToken)
+	setting.Channels.Discord.Recipients = normalizeDiscordRecipients(setting.Channels.Discord.Recipients)
 	setting.DedupeTTLSeconds = normalizeNotificationDedupeTTL(setting.DedupeTTLSeconds)
 	setting.InventoryAlertIntervalSeconds = NormalizeNotificationInventoryAlertInterval(setting.InventoryAlertIntervalSeconds)
 	setting.PaymentOrderAlertIntervalSeconds = NormalizeNotificationPaymentOrderAlertInterval(setting.PaymentOrderAlertIntervalSeconds)
@@ -303,6 +375,9 @@ func ValidateNotificationCenterSetting(setting NotificationCenterSetting) error 
 	}
 	if normalized.Channels.Feishu.Enabled && len(normalized.Channels.Feishu.Recipients) == 0 {
 		return fmt.Errorf("%w: 飞书渠道已启用但未配置接收人ID", ErrNotificationConfigInvalid)
+	}
+	if normalized.Channels.Discord.Enabled && len(normalized.Channels.Discord.Recipients) == 0 {
+		return fmt.Errorf("%w: Discord 渠道已启用但未配置 Webhook 地址或频道ID", ErrNotificationConfigInvalid)
 	}
 	if normalized.Channels.Email.Enabled {
 		for _, recipient := range normalized.Channels.Email.Recipients {
@@ -334,6 +409,20 @@ func ValidateNotificationCenterSetting(setting NotificationCenterSetting) error 
 					return fmt.Errorf("%w: 飞书接收邮箱格式不合法", ErrNotificationConfigInvalid)
 				}
 			}
+		}
+	}
+	if normalized.Channels.Discord.Enabled {
+		for _, recipient := range normalized.Channels.Discord.Recipients {
+			if IsDiscordWebhookURL(recipient) {
+				continue
+			}
+			if IsDiscordChannelID(recipient) {
+				if normalized.Channels.Discord.BotToken == "" {
+					return fmt.Errorf("%w: Discord 使用频道ID接收时必须配置 Bot Token", ErrNotificationConfigInvalid)
+				}
+				continue
+			}
+			return fmt.Errorf("%w: Discord 接收目标格式不合法，请填写频道 Webhook URL 或数字频道ID", ErrNotificationConfigInvalid)
 		}
 	}
 
@@ -373,17 +462,26 @@ func NotificationCenterSettingToMap(setting NotificationCenterSetting) map[strin
 				"receive_id_type": normalized.Channels.Feishu.ReceiveIDType,
 				"recipients":      settingsvalue.CloneStringSlice(normalized.Channels.Feishu.Recipients),
 			},
+			"discord": map[string]interface{}{
+				"enabled":    normalized.Channels.Discord.Enabled,
+				"bot_token":  normalized.Channels.Discord.BotToken,
+				"recipients": settingsvalue.CloneStringSlice(normalized.Channels.Discord.Recipients),
+			},
 		},
 		"scenes": map[string]interface{}{
 			"wallet_recharge_success":    normalized.Scenes.WalletRechargeSuccess,
 			"order_paid_success":         normalized.Scenes.OrderPaidSuccess,
 			"manual_fulfillment_pending": normalized.Scenes.ManualFulfillmentPending,
+			"procurement_failed":         normalized.Scenes.ProcurementFailed,
+			"product_auto_deactivated":   normalized.Scenes.ProductAutoDeactivated,
 			"exception_alert":            normalized.Scenes.ExceptionAlert,
 		},
 		"templates": map[string]interface{}{
 			"wallet_recharge_success":    notificationSceneTemplateToMap(normalized.Templates.WalletRechargeSuccess),
 			"order_paid_success":         notificationSceneTemplateToMap(normalized.Templates.OrderPaidSuccess),
 			"manual_fulfillment_pending": notificationSceneTemplateToMap(normalized.Templates.ManualFulfillmentPending),
+			"procurement_failed":         notificationSceneTemplateToMap(normalized.Templates.ProcurementFailed),
+			"product_auto_deactivated":   notificationSceneTemplateToMap(normalized.Templates.ProductAutoDeactivated),
 			"exception_alert":            notificationSceneTemplateToMap(normalized.Templates.ExceptionAlert),
 		},
 		"dedupe_ttl_seconds":                         normalized.DedupeTTLSeconds,
@@ -402,12 +500,14 @@ func MaskNotificationCenterSettingForAdmin(setting NotificationCenterSetting) js
 	if channels == nil {
 		return result
 	}
-	feishu := settingsvalue.ToStringAnyMap(channels["feishu"])
-	if feishu == nil {
-		return result
+	if feishu := settingsvalue.ToStringAnyMap(channels["feishu"]); feishu != nil {
+		feishu["app_secret"] = ""
+		feishu["has_app_secret"] = normalized.Channels.Feishu.AppSecret != ""
 	}
-	feishu["app_secret"] = ""
-	feishu["has_app_secret"] = normalized.Channels.Feishu.AppSecret != ""
+	if discord := settingsvalue.ToStringAnyMap(channels["discord"]); discord != nil {
+		discord["bot_token"] = ""
+		discord["has_bot_token"] = normalized.Channels.Discord.BotToken != ""
+	}
 	return result
 }
 
@@ -468,6 +568,19 @@ func ApplyNotificationCenterSettingPatch(current NotificationCenterSetting, patc
 				next.Channels.Feishu.Recipients = settingsvalue.CloneStringSlice(*patch.Channels.Feishu.Recipients)
 			}
 		}
+		if patch.Channels.Discord != nil {
+			if patch.Channels.Discord.Enabled != nil {
+				next.Channels.Discord.Enabled = *patch.Channels.Discord.Enabled
+			}
+			if patch.Channels.Discord.BotToken != nil {
+				if botToken := NormalizeDiscordBotToken(*patch.Channels.Discord.BotToken); botToken != "" {
+					next.Channels.Discord.BotToken = botToken
+				}
+			}
+			if patch.Channels.Discord.Recipients != nil {
+				next.Channels.Discord.Recipients = settingsvalue.CloneStringSlice(*patch.Channels.Discord.Recipients)
+			}
+		}
 	}
 	if patch.Scenes != nil {
 		if patch.Scenes.WalletRechargeSuccess != nil {
@@ -478,6 +591,12 @@ func ApplyNotificationCenterSettingPatch(current NotificationCenterSetting, patc
 		}
 		if patch.Scenes.ManualFulfillmentPending != nil {
 			next.Scenes.ManualFulfillmentPending = *patch.Scenes.ManualFulfillmentPending
+		}
+		if patch.Scenes.ProcurementFailed != nil {
+			next.Scenes.ProcurementFailed = *patch.Scenes.ProcurementFailed
+		}
+		if patch.Scenes.ProductAutoDeactivated != nil {
+			next.Scenes.ProductAutoDeactivated = *patch.Scenes.ProductAutoDeactivated
 		}
 		if patch.Scenes.ExceptionAlert != nil {
 			next.Scenes.ExceptionAlert = *patch.Scenes.ExceptionAlert
@@ -492,6 +611,12 @@ func ApplyNotificationCenterSettingPatch(current NotificationCenterSetting, patc
 		}
 		if patch.Templates.ManualFulfillmentPending != nil {
 			applyNotificationSceneTemplatePatch(&next.Templates.ManualFulfillmentPending, patch.Templates.ManualFulfillmentPending)
+		}
+		if patch.Templates.ProcurementFailed != nil {
+			applyNotificationSceneTemplatePatch(&next.Templates.ProcurementFailed, patch.Templates.ProcurementFailed)
+		}
+		if patch.Templates.ProductAutoDeactivated != nil {
+			applyNotificationSceneTemplatePatch(&next.Templates.ProductAutoDeactivated, patch.Templates.ProductAutoDeactivated)
 		}
 		if patch.Templates.ExceptionAlert != nil {
 			applyNotificationSceneTemplatePatch(&next.Templates.ExceptionAlert, patch.Templates.ExceptionAlert)
@@ -514,6 +639,10 @@ func (s NotificationSceneSetting) IsSceneEnabled(eventType string) bool {
 		return s.OrderPaidSuccess
 	case constants.NotificationEventManualFulfillmentPending:
 		return s.ManualFulfillmentPending
+	case constants.NotificationEventProcurementFailed:
+		return s.ProcurementFailed
+	case constants.NotificationEventProductAutoDeactivated:
+		return s.ProductAutoDeactivated
 	case constants.NotificationEventExceptionAlert, constants.NotificationEventExceptionAlertCheck:
 		return s.ExceptionAlert
 	default:
@@ -530,6 +659,10 @@ func (s NotificationTemplatesSetting) TemplateByEvent(eventType string) Notifica
 		return s.OrderPaidSuccess
 	case constants.NotificationEventManualFulfillmentPending:
 		return s.ManualFulfillmentPending
+	case constants.NotificationEventProcurementFailed:
+		return s.ProcurementFailed
+	case constants.NotificationEventProductAutoDeactivated:
+		return s.ProductAutoDeactivated
 	case constants.NotificationEventExceptionAlert, constants.NotificationEventExceptionAlertCheck:
 		return s.ExceptionAlert
 	default:
@@ -579,12 +712,19 @@ func DecodeNotificationCenterSetting(raw jsonmap.JSON, fallback NotificationCent
 			next.Channels.Feishu.ReceiveIDType = settingsvalue.ReadString(feishuMap, "receive_id_type", next.Channels.Feishu.ReceiveIDType)
 			next.Channels.Feishu.Recipients = settingsvalue.ReadStringList(feishuMap, "recipients", next.Channels.Feishu.Recipients)
 		}
+		if discordMap := settingsvalue.ToStringAnyMap(channelsMap["discord"]); discordMap != nil {
+			next.Channels.Discord.Enabled = settingsvalue.ReadBool(discordMap, "enabled", next.Channels.Discord.Enabled)
+			next.Channels.Discord.BotToken = settingsvalue.ReadString(discordMap, "bot_token", next.Channels.Discord.BotToken)
+			next.Channels.Discord.Recipients = settingsvalue.ReadStringList(discordMap, "recipients", next.Channels.Discord.Recipients)
+		}
 	}
 
 	if scenesMap := settingsvalue.ToStringAnyMap(raw["scenes"]); scenesMap != nil {
 		next.Scenes.WalletRechargeSuccess = settingsvalue.ReadBool(scenesMap, "wallet_recharge_success", next.Scenes.WalletRechargeSuccess)
 		next.Scenes.OrderPaidSuccess = settingsvalue.ReadBool(scenesMap, "order_paid_success", next.Scenes.OrderPaidSuccess)
 		next.Scenes.ManualFulfillmentPending = settingsvalue.ReadBool(scenesMap, "manual_fulfillment_pending", next.Scenes.ManualFulfillmentPending)
+		next.Scenes.ProcurementFailed = settingsvalue.ReadBool(scenesMap, "procurement_failed", next.Scenes.ProcurementFailed)
+		next.Scenes.ProductAutoDeactivated = settingsvalue.ReadBool(scenesMap, "product_auto_deactivated", next.Scenes.ProductAutoDeactivated)
 		next.Scenes.ExceptionAlert = settingsvalue.ReadBool(scenesMap, "exception_alert", next.Scenes.ExceptionAlert)
 	}
 
@@ -598,6 +738,12 @@ func DecodeNotificationCenterSetting(raw jsonmap.JSON, fallback NotificationCent
 		if sceneMap := settingsvalue.ToStringAnyMap(templatesMap["manual_fulfillment_pending"]); sceneMap != nil {
 			next.Templates.ManualFulfillmentPending = notificationSceneTemplateFromMap(sceneMap, next.Templates.ManualFulfillmentPending)
 		}
+		if sceneMap := settingsvalue.ToStringAnyMap(templatesMap["procurement_failed"]); sceneMap != nil {
+			next.Templates.ProcurementFailed = notificationSceneTemplateFromMap(sceneMap, next.Templates.ProcurementFailed)
+		}
+		if sceneMap := settingsvalue.ToStringAnyMap(templatesMap["product_auto_deactivated"]); sceneMap != nil {
+			next.Templates.ProductAutoDeactivated = notificationSceneTemplateFromMap(sceneMap, next.Templates.ProductAutoDeactivated)
+		}
 		if sceneMap := settingsvalue.ToStringAnyMap(templatesMap["exception_alert"]); sceneMap != nil {
 			next.Templates.ExceptionAlert = notificationSceneTemplateFromMap(sceneMap, next.Templates.ExceptionAlert)
 		}
@@ -606,6 +752,7 @@ func DecodeNotificationCenterSetting(raw jsonmap.JSON, fallback NotificationCent
 		next.Channels.Email.Enabled = false
 		next.Channels.Telegram.Enabled = false
 		next.Channels.Feishu.Enabled = false
+		next.Channels.Discord.Enabled = false
 	}
 
 	return next
@@ -653,6 +800,8 @@ func normalizeNotificationTemplates(templates NotificationTemplatesSetting) Noti
 	templates.WalletRechargeSuccess = normalizeNotificationSceneTemplate(templates.WalletRechargeSuccess)
 	templates.OrderPaidSuccess = normalizeNotificationSceneTemplate(templates.OrderPaidSuccess)
 	templates.ManualFulfillmentPending = normalizeNotificationSceneTemplate(templates.ManualFulfillmentPending)
+	templates.ProcurementFailed = normalizeNotificationSceneTemplate(templates.ProcurementFailed)
+	templates.ProductAutoDeactivated = normalizeNotificationSceneTemplate(templates.ProductAutoDeactivated)
 	templates.ExceptionAlert = normalizeNotificationSceneTemplate(templates.ExceptionAlert)
 	return templates
 }
@@ -733,6 +882,58 @@ func normalizeFeishuReceiveIDType(value string) string {
 
 func normalizeFeishuRecipients(items []string, receiveIDType string) []string {
 	return normalizeNotificationStringList(items, receiveIDType == FeishuReceiveIDTypeEmail)
+}
+
+func normalizeDiscordRecipients(items []string) []string {
+	return normalizeNotificationStringList(items, false)
+}
+
+// NormalizeDiscordBotToken 归一化 Discord Bot Token（兼容用户粘贴带 "Bot " 前缀的写法）。
+func NormalizeDiscordBotToken(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if len(trimmed) >= 4 && strings.EqualFold(trimmed[:4], "bot ") {
+		trimmed = strings.TrimSpace(trimmed[4:])
+	}
+	return trimmed
+}
+
+// IsDiscordWebhookURL 校验是否为受信任的 Discord 官方频道 Webhook URL。
+func IsDiscordWebhookURL(raw string) bool {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return false
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil || !strings.EqualFold(parsed.Scheme, "https") || parsed.User != nil {
+		return false
+	}
+	host := strings.ToLower(parsed.Hostname())
+	if _, ok := discordAllowedHosts[host]; !ok {
+		return false
+	}
+	return discordWebhookPathPattern.MatchString(parsed.Path)
+}
+
+// IsDiscordChannelID 校验是否为 Discord 数字频道 ID（Snowflake）。
+func IsDiscordChannelID(raw string) bool {
+	return discordChannelIDPattern.MatchString(strings.TrimSpace(raw))
+}
+
+// RedactDiscordRecipient 对 Discord Webhook URL 脱敏后再写入通知日志，避免泄露 Webhook Token。
+func RedactDiscordRecipient(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if !IsDiscordWebhookURL(trimmed) {
+		return trimmed
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil {
+		return trimmed
+	}
+	submatches := discordWebhookPathPattern.FindStringSubmatch(parsed.Path)
+	if len(submatches) != 3 {
+		return trimmed
+	}
+	return fmt.Sprintf("%s://%s/api/webhooks/%s/***", strings.ToLower(parsed.Scheme), strings.ToLower(parsed.Host), submatches[1])
 }
 
 func normalizeNotificationStringList(items []string, lower bool) []string {

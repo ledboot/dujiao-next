@@ -8,6 +8,7 @@ import (
 	categorydomain "github.com/dujiao-next/internal/modules/catalog/category/domain"
 	settingsintegration "github.com/dujiao-next/internal/modules/settings/schema/integration"
 	siteconnectiondomain "github.com/dujiao-next/internal/modules/siteconnection/domain"
+	"github.com/dujiao-next/internal/shared/jsonmap"
 	"github.com/dujiao-next/internal/upstream"
 )
 
@@ -31,4 +32,33 @@ type CategoryCreator interface {
 type SettingsProvider interface {
 	GetUpstreamSyncConfig(fallbackInterval string) (settingsintegration.UpstreamSyncConfig, error)
 	GetUpstreamSyncInterval(fallbackInterval string) (time.Duration, error)
+}
+
+// DeactivatedSKUAlertItem 描述因上游状态或成本倒挂自动下架的单个规格明细。
+type DeactivatedSKUAlertItem struct {
+	SKUID          uint
+	SKUCode        string
+	SpecValuesJSON jsonmap.JSON
+	LocalCost      string
+	LocalPrice     string
+	ReasonCode     string
+}
+
+// ProductDeactivatedAlertInput 描述商品或规格自动下架通知上下文。
+type ProductDeactivatedAlertInput struct {
+	MappingID          uint
+	LocalProductID     uint
+	UpstreamProductID  uint
+	ConnectionID       uint
+	ConnectionName     string
+	ProductTitleJSON   jsonmap.JSON
+	Currency           string
+	ProductDeactivated bool
+	ReasonCode         string
+	SKUItems           []DeactivatedSKUAlertItem
+}
+
+// DeactivationNotifier 在商品或规格发生自动下架时投递管理员通知。
+type DeactivationNotifier interface {
+	NotifyProductDeactivated(input ProductDeactivatedAlertInput) error
 }

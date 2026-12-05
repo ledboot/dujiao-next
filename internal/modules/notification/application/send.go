@@ -120,6 +120,30 @@ func (s *Service) SendTest(ctx context.Context, input contract.TestSendInput) er
 			sendErr:   sendErr,
 		})
 		return sendErr
+	case constants.NotificationChannelDiscord:
+		sendErr := contract.ErrSendFailed
+		gatewayCtx, cancel := detachOutboundRequestContext(ctx)
+		defer cancel()
+		if s.discordSender != nil {
+			sendErr = s.discordSender.SendMessage(
+				gatewayCtx,
+				setting.Channels.Discord.BotToken,
+				target,
+				format.ComposeDiscordMessage(title, body),
+			)
+		}
+		s.recordSendAttempt(notificationSendAttempt{
+			eventType: scene,
+			channel:   channel,
+			recipient: settingsmessaging.RedactDiscordRecipient(target),
+			locale:    locale,
+			title:     title,
+			body:      body,
+			variables: variables,
+			isTest:    true,
+			sendErr:   sendErr,
+		})
+		return sendErr
 	default:
 		return contract.ErrConfigInvalid
 	}
@@ -138,7 +162,7 @@ func (s *Service) dispatchSingleEvent(ctx context.Context, setting settingsmessa
 
 	locale := format.ResolveLocale(payload.Locale, setting.DefaultLocale)
 	template := setting.Templates.TemplateByEvent(payload.EventType).ResolveLocaleTemplate(locale)
-	variables := format.BuildTemplateVariables(payload)
+	variables := format.BuildTemplateVariablesForLocale(payload, locale)
 	title := format.RenderTemplate(template.Title, variables)
 	body := format.RenderTemplate(template.Body, variables)
 	if strings.TrimSpace(body) == "" {
@@ -252,6 +276,47 @@ func (s *Service) dispatchSingleEvent(ctx context.Context, setting settingsmessa
 					"biz_type", payload.BizType,
 					"biz_id", payload.BizID,
 					"recipient", recipient,
+					"error", sendErr,
+				)
+				if firstErr == nil {
+					firstErr = sendErr
+				}
+			}
+		}
+	}
+	if setting.Channels.Discord.Enabled && len(setting.Channels.Discord.Recipients) > 0 {
+		message := format.ComposeDiscordMessage(title, body)
+		for _, recipient := range setting.Channels.Discord.Recipients {
+			var sendErr error
+			if s.discordSender == nil {
+				sendErr = contract.ErrSendFailed
+			} else {
+				sendErr = s.discordSender.SendMessage(
+					ctx,
+					setting.Channels.Discord.BotToken,
+					recipient,
+					message,
+				)
+			}
+			redactedRecipient := settingsmessaging.RedactDiscordRecipient(recipient)
+			s.recordSendAttempt(notificationSendAttempt{
+				eventType: payload.EventType,
+				bizType:   payload.BizType,
+				bizID:     payload.BizID,
+				channel:   constants.NotificationChannelDiscord,
+				recipient: redactedRecipient,
+				locale:    locale,
+				title:     title,
+				body:      body,
+				variables: variables,
+				sendErr:   sendErr,
+			})
+			if sendErr != nil {
+				logger.Warnw("notification_discord_send_failed",
+					"event_type", payload.EventType,
+					"biz_type", payload.BizType,
+					"biz_id", payload.BizID,
+					"recipient", redactedRecipient,
 					"error", sendErr,
 				)
 				if firstErr == nil {
