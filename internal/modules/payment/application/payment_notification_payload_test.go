@@ -651,6 +651,34 @@ func TestBuildInventoryAlertDispatchPayloadsIncludesSummaryAndIgnoreRules(t *tes
 	if got := fmt.Sprintf("%v", outOfStockPayload.Data["affected_items_count"]); got != "1" {
 		t.Fatalf("affected_items_count want 1 got %s", got)
 	}
+
+	setting.LowStockAlertEnabled = false
+	onlyOutPayloads := notificationformat.BuildInventoryAlertDispatchPayloads(
+		setting,
+		dashboardSetting,
+		queue.NotificationDispatchPayload{EventType: constants.NotificationEventExceptionAlertCheck},
+		[]dashboard.InventoryAlertRow{
+			{ProductID: 1, SKUID: 11, AlertType: constants.NotificationAlertTypeLowStockProducts, AvailableStock: 3},
+			{ProductID: 3, SKUID: 31, AlertType: constants.NotificationAlertTypeOutOfStockProducts, AvailableStock: 0},
+		},
+	)
+	if len(onlyOutPayloads) != 1 || fmt.Sprintf("%v", onlyOutPayloads[0].Data["alert_type_key"]) != constants.NotificationAlertTypeOutOfStockProducts {
+		t.Fatalf("expected only out_of_stock_products payload when low_stock_alert_enabled=false, got %#v", onlyOutPayloads)
+	}
+
+	setting.OutOfStockAlertEnabled = false
+	nonePayloads := notificationformat.BuildInventoryAlertDispatchPayloads(
+		setting,
+		dashboardSetting,
+		queue.NotificationDispatchPayload{EventType: constants.NotificationEventExceptionAlertCheck},
+		[]dashboard.InventoryAlertRow{
+			{ProductID: 1, SKUID: 11, AlertType: constants.NotificationAlertTypeLowStockProducts, AvailableStock: 3},
+			{ProductID: 3, SKUID: 31, AlertType: constants.NotificationAlertTypeOutOfStockProducts, AvailableStock: 0},
+		},
+	)
+	if len(nonePayloads) != 0 {
+		t.Fatalf("expected 0 payloads when both inventory alert switches are false, got %#v", nonePayloads)
+	}
 }
 
 func TestBuildNotificationTestVariablesIncludesSceneSpecificSamples(t *testing.T) {

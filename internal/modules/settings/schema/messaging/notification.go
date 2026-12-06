@@ -134,6 +134,8 @@ type NotificationCenterSetting struct {
 	Templates                        NotificationTemplatesSetting `json:"templates"`
 	DedupeTTLSeconds                 int                          `json:"dedupe_ttl_seconds"`
 	InventoryAlertIntervalSeconds    int                          `json:"inventory_alert_interval_seconds"`
+	LowStockAlertEnabled             bool                         `json:"low_stock_alert_enabled"`
+	OutOfStockAlertEnabled           bool                         `json:"out_of_stock_alert_enabled"`
 	PaymentOrderAlertIntervalSeconds int                          `json:"payment_order_alert_interval_seconds"`
 	PaymentOrderAlertCheckSeconds    int                          `json:"payment_order_alert_check_interval_seconds"`
 	IgnoredProductIDs                []uint                       `json:"ignored_product_ids"`
@@ -147,6 +149,8 @@ type NotificationCenterSettingPatch struct {
 	Templates                        *NotificationTemplatesPatch `json:"templates"`
 	DedupeTTLSeconds                 *int                        `json:"dedupe_ttl_seconds"`
 	InventoryAlertIntervalSeconds    *int                        `json:"inventory_alert_interval_seconds"`
+	LowStockAlertEnabled             *bool                       `json:"low_stock_alert_enabled"`
+	OutOfStockAlertEnabled           *bool                       `json:"out_of_stock_alert_enabled"`
 	PaymentOrderAlertIntervalSeconds *int                        `json:"payment_order_alert_interval_seconds"`
 	PaymentOrderAlertCheckSeconds    *int                        `json:"payment_order_alert_check_interval_seconds"`
 	IgnoredProductIDs                *[]uint                     `json:"ignored_product_ids"`
@@ -334,6 +338,8 @@ func NotificationCenterDefaultSetting() NotificationCenterSetting {
 		},
 		DedupeTTLSeconds:                 300,
 		InventoryAlertIntervalSeconds:    notificationInventoryAlertIntervalDefaultSeconds,
+		LowStockAlertEnabled:             true,
+		OutOfStockAlertEnabled:           true,
 		PaymentOrderAlertIntervalSeconds: notificationPaymentOrderAlertIntervalDefaultSeconds,
 		PaymentOrderAlertCheckSeconds:    notificationPaymentOrderAlertCheckDefaultSeconds,
 		IgnoredProductIDs:                []uint{},
@@ -486,6 +492,8 @@ func NotificationCenterSettingToMap(setting NotificationCenterSetting) map[strin
 		},
 		"dedupe_ttl_seconds":                         normalized.DedupeTTLSeconds,
 		"inventory_alert_interval_seconds":           normalized.InventoryAlertIntervalSeconds,
+		"low_stock_alert_enabled":                    normalized.LowStockAlertEnabled,
+		"out_of_stock_alert_enabled":                 normalized.OutOfStockAlertEnabled,
 		"payment_order_alert_interval_seconds":       normalized.PaymentOrderAlertIntervalSeconds,
 		"payment_order_alert_check_interval_seconds": normalized.PaymentOrderAlertCheckSeconds,
 		"ignored_product_ids":                        settingsvalue.CloneUintSlice(normalized.IgnoredProductIDs),
@@ -522,6 +530,12 @@ func ApplyNotificationCenterSettingPatch(current NotificationCenterSetting, patc
 	}
 	if patch.InventoryAlertIntervalSeconds != nil {
 		next.InventoryAlertIntervalSeconds = *patch.InventoryAlertIntervalSeconds
+	}
+	if patch.LowStockAlertEnabled != nil {
+		next.LowStockAlertEnabled = *patch.LowStockAlertEnabled
+	}
+	if patch.OutOfStockAlertEnabled != nil {
+		next.OutOfStockAlertEnabled = *patch.OutOfStockAlertEnabled
 	}
 	if patch.PaymentOrderAlertIntervalSeconds != nil {
 		next.PaymentOrderAlertIntervalSeconds = *patch.PaymentOrderAlertIntervalSeconds
@@ -692,6 +706,8 @@ func DecodeNotificationCenterSetting(raw jsonmap.JSON, fallback NotificationCent
 	next.DefaultLocale = settingsvalue.ReadString(raw, "default_locale", next.DefaultLocale)
 	next.DedupeTTLSeconds = settingsvalue.ReadInt(raw, "dedupe_ttl_seconds", next.DedupeTTLSeconds)
 	next.InventoryAlertIntervalSeconds = settingsvalue.ReadInt(raw, "inventory_alert_interval_seconds", next.InventoryAlertIntervalSeconds)
+	next.LowStockAlertEnabled = settingsvalue.ReadBool(raw, "low_stock_alert_enabled", next.LowStockAlertEnabled)
+	next.OutOfStockAlertEnabled = settingsvalue.ReadBool(raw, "out_of_stock_alert_enabled", next.OutOfStockAlertEnabled)
 	next.PaymentOrderAlertIntervalSeconds = settingsvalue.ReadInt(raw, "payment_order_alert_interval_seconds", settingsvalue.ReadInt(raw, "payment_failed_alert_interval_seconds", next.PaymentOrderAlertIntervalSeconds))
 	next.PaymentOrderAlertCheckSeconds = settingsvalue.ReadInt(raw, "payment_order_alert_check_interval_seconds", next.PaymentOrderAlertCheckSeconds)
 	next.IgnoredProductIDs = settingsvalue.ReadUintList(raw, "ignored_product_ids", next.IgnoredProductIDs)

@@ -24,6 +24,8 @@ interface NotificationData {
   default_locale: string
   dedupe_ttl_seconds: number
   inventory_alert_interval_seconds: number
+  low_stock_alert_enabled: boolean
+  out_of_stock_alert_enabled: boolean
   payment_order_alert_interval_seconds: number
   payment_order_alert_check_interval_seconds: number
   ignored_product_ids_text: string
@@ -105,6 +107,8 @@ const form = reactive({
   default_locale: 'zh-CN',
   dedupe_ttl_seconds: 300,
   inventory_alert_interval_seconds: 1800,
+  low_stock_alert_enabled: true,
+  out_of_stock_alert_enabled: true,
   payment_order_alert_interval_seconds: 1800,
   payment_order_alert_check_interval_seconds: 86400,
   ignored_product_ids_text: '',
@@ -154,6 +158,8 @@ const syncFromProps = () => {
   form.default_locale = props.data.default_locale
   form.dedupe_ttl_seconds = props.data.dedupe_ttl_seconds
   form.inventory_alert_interval_seconds = props.data.inventory_alert_interval_seconds
+  form.low_stock_alert_enabled = props.data.low_stock_alert_enabled
+  form.out_of_stock_alert_enabled = props.data.out_of_stock_alert_enabled
   form.payment_order_alert_interval_seconds = props.data.payment_order_alert_interval_seconds
   form.payment_order_alert_check_interval_seconds = props.data.payment_order_alert_check_interval_seconds
   form.ignored_product_ids_text = props.data.ignored_product_ids_text
@@ -295,6 +301,8 @@ const save = async () => {
       default_locale: form.default_locale,
       dedupe_ttl_seconds: Number(form.dedupe_ttl_seconds),
       inventory_alert_interval_seconds: Number(form.inventory_alert_interval_seconds),
+      low_stock_alert_enabled: form.low_stock_alert_enabled,
+      out_of_stock_alert_enabled: form.out_of_stock_alert_enabled,
       payment_order_alert_interval_seconds: Number(form.payment_order_alert_interval_seconds),
       payment_order_alert_check_interval_seconds: Number(form.payment_order_alert_check_interval_seconds),
       ignored_product_ids: splitNumericIDs(form.ignored_product_ids_text),
@@ -374,6 +382,16 @@ defineExpose({ save, submitting })
 
         <div class="rounded-xl border border-border bg-muted/20 p-4">
           <h3 class="text-sm font-semibold">{{ t('admin.settings.notification.inventory.title') }}</h3>
+          <div class="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div class="flex items-center gap-2 text-sm">
+              <Switch v-model="form.low_stock_alert_enabled" />
+              <Label class="text-sm">{{ t('admin.settings.notification.inventory.lowStockEnabled') }}</Label>
+            </div>
+            <div class="flex items-center gap-2 text-sm">
+              <Switch v-model="form.out_of_stock_alert_enabled" />
+              <Label class="text-sm">{{ t('admin.settings.notification.inventory.outOfStockEnabled') }}</Label>
+            </div>
+          </div>
           <div class="mt-4 grid grid-cols-1 gap-6 md:grid-cols-2">
             <div class="space-y-2">
               <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.notification.inventory.intervalSeconds') }}</label>

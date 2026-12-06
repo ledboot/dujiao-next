@@ -140,3 +140,33 @@ func TestValidateNotificationCenterDiscordConfiguration(t *testing.T) {
 		})
 	}
 }
+
+func TestInventoryAlertSwitchesDefaultTrueAndSupportPatch(t *testing.T) {
+	def := NotificationCenterDefaultSetting()
+	if !def.LowStockAlertEnabled || !def.OutOfStockAlertEnabled {
+		t.Fatalf("expected inventory alert switches default true, got low=%v out=%v", def.LowStockAlertEnabled, def.OutOfStockAlertEnabled)
+	}
+
+	// Legacy raw map without switch keys should decode to true.
+	decodedLegacy := DecodeNotificationCenterSetting(jsonmap.JSON{"default_locale": "zh-CN"}, def)
+	if !decodedLegacy.LowStockAlertEnabled || !decodedLegacy.OutOfStockAlertEnabled {
+		t.Fatalf("expected legacy decode to keep switches true, got low=%v out=%v", decodedLegacy.LowStockAlertEnabled, decodedLegacy.OutOfStockAlertEnabled)
+	}
+
+	disable := false
+	patched, err := ApplyNotificationCenterSettingPatch(def, NotificationCenterSettingPatch{
+		LowStockAlertEnabled:   &disable,
+		OutOfStockAlertEnabled: &disable,
+	})
+	if err != nil {
+		t.Fatalf("ApplyNotificationCenterSettingPatch failed: %v", err)
+	}
+	if patched.LowStockAlertEnabled || patched.OutOfStockAlertEnabled {
+		t.Fatalf("expected switches false after patch, got low=%v out=%v", patched.LowStockAlertEnabled, patched.OutOfStockAlertEnabled)
+	}
+
+	roundTrip := DecodeNotificationCenterSetting(jsonmap.JSON(NotificationCenterSettingToMap(patched)), def)
+	if roundTrip.LowStockAlertEnabled || roundTrip.OutOfStockAlertEnabled {
+		t.Fatalf("expected roundTrip switches false, got low=%v out=%v", roundTrip.LowStockAlertEnabled, roundTrip.OutOfStockAlertEnabled)
+	}
+}

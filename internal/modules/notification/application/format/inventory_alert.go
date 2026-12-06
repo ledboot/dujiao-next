@@ -20,6 +20,9 @@ func BuildInventoryAlertDispatchPayloads(
 	payload queue.NotificationDispatchPayload,
 	rows []dashboard.InventoryAlertRow,
 ) []queue.NotificationDispatchPayload {
+	if !setting.LowStockAlertEnabled && !setting.OutOfStockAlertEnabled {
+		return nil
+	}
 	filtered := filterInventoryAlertRows(rows, setting.IgnoredProductIDs)
 	if len(filtered) == 0 {
 		return nil
@@ -40,6 +43,12 @@ func BuildInventoryAlertDispatchPayloads(
 
 	result := make([]queue.NotificationDispatchPayload, 0, 2)
 	for _, alertType := range []string{constants.NotificationAlertTypeOutOfStockProducts, constants.NotificationAlertTypeLowStockProducts} {
+		if alertType == constants.NotificationAlertTypeOutOfStockProducts && !setting.OutOfStockAlertEnabled {
+			continue
+		}
+		if alertType == constants.NotificationAlertTypeLowStockProducts && !setting.LowStockAlertEnabled {
+			continue
+		}
 		group := groups[alertType]
 		if len(group) == 0 {
 			continue
