@@ -77,18 +77,6 @@ func ComposePlainTextMessage(title, body string) string {
 	return title + "\n\n" + body
 }
 
-func ComposeDiscordMessage(title, body string) string {
-	title = strings.TrimSpace(title)
-	body = strings.TrimSpace(body)
-	if title == "" {
-		return body
-	}
-	if body == "" {
-		return "**" + title + "**"
-	}
-	return "**" + title + "**\n\n" + body
-}
-
 func enrichProcurementFailedVariables(data map[string]interface{}, locale string) {
 	if toString(data["connection_name"]) == "" {
 		if connID := toString(data["connection_id"]); connID != "" && connID != "0" {

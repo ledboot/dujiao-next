@@ -129,7 +129,13 @@ func (s *Service) SendTest(ctx context.Context, input contract.TestSendInput) er
 				gatewayCtx,
 				setting.Channels.Discord.BotToken,
 				target,
-				format.ComposeDiscordMessage(title, body),
+				contract.DiscordMessage{
+					EventType:  scene,
+					AlertLevel: format.PickMessage(variables["alert_level"], ""),
+					Locale:     locale,
+					Title:      title,
+					Body:       body,
+				},
 			)
 		}
 		s.recordSendAttempt(notificationSendAttempt{
@@ -285,7 +291,13 @@ func (s *Service) dispatchSingleEvent(ctx context.Context, setting settingsmessa
 		}
 	}
 	if setting.Channels.Discord.Enabled && len(setting.Channels.Discord.Recipients) > 0 {
-		message := format.ComposeDiscordMessage(title, body)
+		discordMsg := contract.DiscordMessage{
+			EventType:  payload.EventType,
+			AlertLevel: format.PickMessage(variables["alert_level"], ""),
+			Locale:     locale,
+			Title:      title,
+			Body:       body,
+		}
 		for _, recipient := range setting.Channels.Discord.Recipients {
 			var sendErr error
 			if s.discordSender == nil {
@@ -295,7 +307,7 @@ func (s *Service) dispatchSingleEvent(ctx context.Context, setting settingsmessa
 					ctx,
 					setting.Channels.Discord.BotToken,
 					recipient,
-					message,
+					discordMsg,
 				)
 			}
 			redactedRecipient := settingsmessaging.RedactDiscordRecipient(recipient)

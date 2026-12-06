@@ -65,14 +65,14 @@ func (s *notificationFeishuStub) SendMessage(_ context.Context, appID, appSecret
 type notificationDiscordCall struct {
 	botToken string
 	target   string
-	message  string
+	message  contract.DiscordMessage
 }
 
 type notificationDiscordStub struct {
 	calls []notificationDiscordCall
 }
 
-func (s *notificationDiscordStub) SendMessage(_ context.Context, botToken, target, message string) error {
+func (s *notificationDiscordStub) SendMessage(_ context.Context, botToken, target string, message contract.DiscordMessage) error {
 	s.calls = append(s.calls, notificationDiscordCall{
 		botToken: botToken,
 		target:   target,
@@ -317,10 +317,12 @@ func TestServiceDispatchSingleEventSendsDiscordAndRedactsWebhookInLogs(t *testin
 	if len(discordSender.calls) != 2 {
 		t.Fatalf("expected 2 discord calls, got %d", len(discordSender.calls))
 	}
-	if !strings.Contains(discordSender.calls[0].message, "**商品自动下架通知**") ||
-		!strings.Contains(discordSender.calls[0].message, "Claude Pro (#34)") ||
-		!strings.Contains(discordSender.calls[0].message, "拿货成本 135.00 CNY > 本地售价 120.00 CNY") {
-		t.Fatalf("unexpected rendered discord message: %q", discordSender.calls[0].message)
+	gotMsg := discordSender.calls[0].message
+	if gotMsg.EventType != constants.NotificationEventProductAutoDeactivated ||
+		gotMsg.Title != "商品自动下架通知" ||
+		!strings.Contains(gotMsg.Body, "Claude Pro (#34)") ||
+		!strings.Contains(gotMsg.Body, "拿货成本 135.00 CNY > 本地售价 120.00 CNY") {
+		t.Fatalf("unexpected rendered discord card message: %+v", gotMsg)
 	}
 
 	items, total, listErr := logService.ListForAdmin(contract.LogListFilter{Page: 1, PageSize: 10})

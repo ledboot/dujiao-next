@@ -59,8 +59,17 @@ type FeishuSender interface {
 	SendMessage(ctx context.Context, appID, appSecret, receiveIDType, receiveID, message string) error
 }
 
+// DiscordMessage 描述待转换为 Discord Embed 卡片的通知载荷。
+type DiscordMessage struct {
+	EventType  string
+	AlertLevel string
+	Locale     string
+	Title      string
+	Body       string
+}
+
 type DiscordSender interface {
-	SendMessage(ctx context.Context, botToken, target, message string) error
+	SendMessage(ctx context.Context, botToken, target string, message DiscordMessage) error
 }
 
 type LogRepository interface {
