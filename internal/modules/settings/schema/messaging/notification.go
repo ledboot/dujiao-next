@@ -264,15 +264,15 @@ func NotificationCenterDefaultSetting() NotificationCenterSetting {
 			OrderPaidSuccess: NotificationSceneTemplate{
 				ZHCN: NotificationLocalizedTemplate{
 					Title: "订单支付成功通知",
-					Body:  "购买人：{{customer_label}}\n邮箱：{{customer_email}}\n订单号：{{order_no}}\n订单金额：{{amount}} {{currency}}\n支付渠道：{{payment_channel}}\n商品明细：\n{{items_summary}}\n交付摘要：{{delivery_summary}}",
+					Body:  "购买人：{{customer_label}}\n邮箱：{{customer_email}}\n订单号：{{order_no}}\n订单金额：{{amount}} {{currency}}\n采购成本：{{cost_amount}} {{currency}}\n订单利润：{{profit_amount}} {{currency}}\n支付渠道：{{payment_channel}}\n订单时间：{{order_time}}\n商品明细：\n{{items_summary}}\n交付摘要：{{delivery_summary}}",
 				},
 				ZHTW: NotificationLocalizedTemplate{
 					Title: "訂單支付成功通知",
-					Body:  "購買人：{{customer_label}}\n郵箱：{{customer_email}}\n訂單號：{{order_no}}\n訂單金額：{{amount}} {{currency}}\n支付渠道：{{payment_channel}}\n商品明細：\n{{items_summary}}\n交付摘要：{{delivery_summary}}",
+					Body:  "購買人：{{customer_label}}\n郵箱：{{customer_email}}\n訂單號：{{order_no}}\n訂單金額：{{amount}} {{currency}}\n採購成本：{{cost_amount}} {{currency}}\n訂單利潤：{{profit_amount}} {{currency}}\n支付渠道：{{payment_channel}}\n訂單時間：{{order_time}}\n商品明細：\n{{items_summary}}\n交付摘要：{{delivery_summary}}",
 				},
 				ENUS: NotificationLocalizedTemplate{
 					Title: "Order Payment Succeeded",
-					Body:  "Customer: {{customer_label}}\nEmail: {{customer_email}}\nOrder No: {{order_no}}\nAmount: {{amount}} {{currency}}\nChannel: {{payment_channel}}\nItems:\n{{items_summary}}\nDelivery Summary: {{delivery_summary}}",
+					Body:  "Customer: {{customer_label}}\nEmail: {{customer_email}}\nOrder No: {{order_no}}\nAmount: {{amount}} {{currency}}\nProcurement Cost: {{cost_amount}} {{currency}}\nProfit: {{profit_amount}} {{currency}}\nChannel: {{payment_channel}}\nOrder Time: {{order_time}}\nItems:\n{{items_summary}}\nDelivery Summary: {{delivery_summary}}",
 				},
 			},
 			ManualFulfillmentPending: NotificationSceneTemplate{

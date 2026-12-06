@@ -3,6 +3,7 @@ package application
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
 
@@ -15,6 +16,7 @@ import (
 	notificationformat "github.com/dujiao-next/internal/modules/notification/application/format"
 	settingsmessaging "github.com/dujiao-next/internal/modules/settings/schema/messaging"
 	"github.com/dujiao-next/internal/shared/jsonmap"
+	"github.com/dujiao-next/internal/shared/money"
 
 	"github.com/shopspring/decimal"
 )
@@ -27,12 +29,51 @@ func (s *PaymentService) buildOrderNotificationPayload(order *orderdomain.Order,
 	itemsSummary, fulfillmentItemsSummary, counts := notificationformat.BuildOrderItemSummaries(order.Items, locale)
 	providerType, channelType, paymentChannel := notificationPaymentChannel(order, payment)
 
+	totalCost := decimal.Zero
+	totalItemRevenue := decimal.Zero
+	for _, item := range order.Items {
+		qty := item.Quantity
+		if qty <= 0 {
+			qty = 1
+		}
+		totalCost = totalCost.Add(item.CostPrice.Decimal.Mul(decimal.NewFromInt(int64(qty))))
+		totalItemRevenue = totalItemRevenue.Add(item.TotalPrice.Decimal.Sub(item.CouponDiscount.Decimal))
+	}
+	totalCost = totalCost.Round(2)
+	revenueBasis := order.TotalAmount.Decimal.Sub(order.TaxAmount.Decimal).Round(2)
+	if len(order.Items) > 0 && (!totalItemRevenue.IsZero() || order.TotalAmount.Decimal.IsZero()) {
+		revenueBasis = totalItemRevenue.Round(2)
+	}
+	profit := revenueBasis.Sub(totalCost).Round(2)
+	costAmount := money.FromDecimal(totalCost).String()
+	profitAmount := money.FromDecimal(profit).String()
+	if profit.GreaterThan(decimal.Zero) {
+		profitAmount = "+" + profitAmount
+	}
+
+	const timeLayout = "2006-01-02 15:04:05"
+	nowFormatted := time.Now().In(time.Local).Format(timeLayout)
+	orderTime := nowFormatted
+	if !order.CreatedAt.IsZero() {
+		orderTime = order.CreatedAt.In(time.Local).Format(timeLayout)
+	} else if order.PaidAt != nil && !order.PaidAt.IsZero() {
+		orderTime = order.PaidAt.In(time.Local).Format(timeLayout)
+	}
+	paidTime := orderTime
+	if order.PaidAt != nil && !order.PaidAt.IsZero() {
+		paidTime = order.PaidAt.In(time.Local).Format(timeLayout)
+	}
+
 	payload := jsonmap.JSON{
 		"order_id":                  fmt.Sprintf("%d", order.ID),
 		"order_no":                  strings.TrimSpace(order.OrderNo),
 		"user_id":                   fmt.Sprintf("%d", order.UserID),
 		"guest_email":               strings.TrimSpace(order.GuestEmail),
 		"amount":                    order.TotalAmount.String(),
+		"cost_amount":               costAmount,
+		"profit_amount":             profitAmount,
+		"order_time":                orderTime,
+		"paid_at":                   paidTime,
 		"currency":                  strings.ToUpper(strings.TrimSpace(order.Currency)),
 		"order_status":              strings.TrimSpace(order.Status),
 		"customer_email":            customerEmail,

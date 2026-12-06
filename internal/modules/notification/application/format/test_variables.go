@@ -3,6 +3,7 @@ package format
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/dujiao-next/internal/constants"
 )
@@ -40,12 +41,17 @@ func BuildTestVariables(scene, locale string) map[string]interface{} {
 			"payment_channel": "epay/alipay",
 		}
 	case constants.NotificationEventOrderPaidSuccess:
+		nowText := time.Now().In(time.Local).Format("2006-01-02 15:04:05")
 		return map[string]interface{}{
 			"customer_label":            localizedNotificationText(locale, "张三 <zhangsan@example.com>", "張三 <zhangsan@example.com>", "Alex Zhang <zhangsan@example.com>"),
 			"customer_email":            "zhangsan@example.com",
 			"order_no":                  "DJ202603230001",
 			"amount":                    "299.00",
-			"currency":                  "USD",
+			"cost_amount":               "240.00",
+			"profit_amount":             "+59.00",
+			"order_time":                nowText,
+			"paid_at":                   nowText,
+			"currency":                  "CNY",
 			"payment_channel":           "epay/alipay",
 			"items_summary":             buildNotificationTestOrderItems(locale),
 			"fulfillment_items_summary": buildNotificationTestFulfillmentItems(locale),

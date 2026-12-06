@@ -309,6 +309,44 @@ func TestBuildOrderNotificationPayloadFallsBackToChildrenItems(t *testing.T) {
 	}
 }
 
+func TestBuildOrderNotificationPayloadComputesCostProfitAndOrderTime(t *testing.T) {
+	svc := &PaymentService{}
+	createdAt := time.Date(2026, 12, 6, 12, 30, 15, 0, time.Local)
+	paidAt := time.Date(2026, 12, 6, 12, 30, 42, 0, time.Local)
+	order := &orderdomain.Order{
+		ID:          3001,
+		OrderNo:     "DJ20261206123015",
+		Currency:    "cny",
+		Status:      constants.OrderStatusPaid,
+		TotalAmount: money.FromDecimal(decimal.NewFromInt(135)),
+		CreatedAt:   createdAt,
+		PaidAt:      &paidAt,
+		Items: []orderdomain.OrderItem{
+			{
+				TotalPrice:      money.FromDecimal(decimal.NewFromInt(145)),
+				CouponDiscount:  money.FromDecimal(decimal.NewFromInt(10)),
+				CostPrice:       money.FromDecimal(decimal.NewFromInt(108)),
+				Quantity:        1,
+				FulfillmentType: constants.FulfillmentTypeUpstream,
+			},
+		},
+	}
+
+	payload := svc.buildOrderNotificationPayload(order, nil)
+	if got := fmt.Sprintf("%v", payload["cost_amount"]); got != "108.00" {
+		t.Fatalf("cost_amount = %q, want 108.00", got)
+	}
+	if got := fmt.Sprintf("%v", payload["profit_amount"]); got != "+27.00" {
+		t.Fatalf("profit_amount = %q, want +27.00", got)
+	}
+	if got := fmt.Sprintf("%v", payload["order_time"]); got != "2026-12-06 12:30:15" {
+		t.Fatalf("order_time = %q, want 2026-12-06 12:30:15", got)
+	}
+	if got := fmt.Sprintf("%v", payload["paid_at"]); got != "2026-12-06 12:30:42" {
+		t.Fatalf("paid_at = %q, want 2026-12-06 12:30:42", got)
+	}
+}
+
 func TestBuildManualFulfillmentNotificationPayloadUsesGuestEmailAndPendingItems(t *testing.T) {
 	svc := &PaymentService{}
 	order := &orderdomain.Order{
@@ -622,6 +660,15 @@ func TestBuildNotificationTestVariablesIncludesSceneSpecificSamples(t *testing.T
 	}
 	if got := fmt.Sprintf("%v", orderVars["payment_channel"]); got != "epay/alipay" {
 		t.Fatalf("payment_channel want epay/alipay got %s", got)
+	}
+	if got := fmt.Sprintf("%v", orderVars["cost_amount"]); got != "240.00" {
+		t.Fatalf("cost_amount want 240.00 got %s", got)
+	}
+	if got := fmt.Sprintf("%v", orderVars["profit_amount"]); got != "+59.00" {
+		t.Fatalf("profit_amount want +59.00 got %s", got)
+	}
+	if strings.TrimSpace(fmt.Sprintf("%v", orderVars["order_time"])) == "" {
+		t.Fatal("order_time must be populated in test variables")
 	}
 
 	alertVars := notificationformat.BuildTestVariables(constants.NotificationEventExceptionAlert, constants.LocaleEnUS)

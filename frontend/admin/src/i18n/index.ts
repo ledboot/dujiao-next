@@ -3530,7 +3530,7 @@ const messages = {
             title: '模板配置（按当前语言编辑）',
             titlePlaceholder: '通知标题，支持变量',
             bodyPlaceholder: '通知正文，支持多行与变量',
-            variableHint: '可用变量示例：{\'{{customer_label}}\'} {\'{{customer_email}}\'} {\'{{order_no}}\'} {\'{{local_order_no}}\'} {\'{{payment_channel}}\'} {\'{{items_summary}}\'} {\'{{product_title}}\'} {\'{{reason}}\'} {\'{{sku_summary}}\'} {\'{{error}}\'} {\'{{alert_type}}\'} {\'{{affected_items_summary}}\'}',
+            variableHint: '可用变量示例：{\'{{customer_label}}\'} {\'{{customer_email}}\'} {\'{{order_no}}\'} {\'{{cost_amount}}\'} {\'{{profit_amount}}\'} {\'{{order_time}}\'} {\'{{local_order_no}}\'} {\'{{payment_channel}}\'} {\'{{items_summary}}\'} {\'{{product_title}}\'} {\'{{reason}}\'} {\'{{sku_summary}}\'} {\'{{error}}\'} {\'{{alert_type}}\'}',
           },
         },
         dashboard: {
@@ -8271,7 +8271,7 @@ const messages = {
             title: '模板配置（依目前語言編輯）',
             titlePlaceholder: '通知標題，支援變數',
             bodyPlaceholder: '通知內容，支援多行與變數',
-            variableHint: '可用變數示例：{\'{{customer_label}}\'} {\'{{customer_email}}\'} {\'{{order_no}}\'} {\'{{local_order_no}}\'} {\'{{payment_channel}}\'} {\'{{items_summary}}\'} {\'{{product_title}}\'} {\'{{reason}}\'} {\'{{sku_summary}}\'} {\'{{error}}\'} {\'{{alert_type}}\'} {\'{{affected_items_summary}}\'}',
+            variableHint: '可用變數示例：{\'{{customer_label}}\'} {\'{{customer_email}}\'} {\'{{order_no}}\'} {\'{{cost_amount}}\'} {\'{{profit_amount}}\'} {\'{{order_time}}\'} {\'{{local_order_no}}\'} {\'{{payment_channel}}\'} {\'{{items_summary}}\'} {\'{{product_title}}\'} {\'{{reason}}\'} {\'{{sku_summary}}\'} {\'{{error}}\'} {\'{{alert_type}}\'}',
           },
         },
         dashboard: {
@@ -13012,7 +13012,7 @@ const messages = {
             title: 'Templates (edit in current language)',
             titlePlaceholder: 'Notification title, variables supported',
             bodyPlaceholder: 'Notification body, multiline and variables supported',
-            variableHint: 'Example variables: {\'{{customer_label}}\'} {\'{{customer_email}}\'} {\'{{order_no}}\'} {\'{{local_order_no}}\'} {\'{{payment_channel}}\'} {\'{{items_summary}}\'} {\'{{product_title}}\'} {\'{{reason}}\'} {\'{{sku_summary}}\'} {\'{{error}}\'} {\'{{alert_type}}\'} {\'{{affected_items_summary}}\'}',
+            variableHint: 'Example variables: {\'{{customer_label}}\'} {\'{{customer_email}}\'} {\'{{order_no}}\'} {\'{{cost_amount}}\'} {\'{{profit_amount}}\'} {\'{{order_time}}\'} {\'{{local_order_no}}\'} {\'{{payment_channel}}\'} {\'{{items_summary}}\'} {\'{{product_title}}\'} {\'{{reason}}\'} {\'{{sku_summary}}\'} {\'{{error}}\'} {\'{{alert_type}}\'}',
           },
         },
         dashboard: {
