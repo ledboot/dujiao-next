@@ -22,6 +22,7 @@ import (
 	notificationasyncqueue "github.com/dujiao-next/internal/modules/notification/infrastructure/asyncqueue"
 	notificationdiscord "github.com/dujiao-next/internal/modules/notification/infrastructure/discord"
 	notificationfeishu "github.com/dujiao-next/internal/modules/notification/infrastructure/feishu"
+	notificationprocurement "github.com/dujiao-next/internal/modules/notification/infrastructure/procurementreader"
 	paymentapp "github.com/dujiao-next/internal/modules/payment/application"
 	paymentqueue "github.com/dujiao-next/internal/modules/payment/infrastructure/queueadapter"
 	procurementapp "github.com/dujiao-next/internal/modules/procurement/application"
@@ -60,6 +61,9 @@ func (c *Container) initIntegrationServices() {
 		notificationfeishu.New(),
 		notificationdiscord.New(),
 	)
+	if c.ProcurementOrderRepo != nil {
+		c.NotificationService.SetProcurementReader(notificationprocurement.New(c.ProcurementOrderRepo))
+	}
 	c.ApiCredentialService = apicredentialapp.NewService(c.ApiCredentialRepo)
 	c.SiteConnectionService = siteconnectionapp.NewService(c.SiteConnectionRepo, c.Config.App.SecretKey, "uploads")
 	mediaCore := contentapp.NewMediaService(

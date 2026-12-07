@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/dujiao-next/internal/constants"
 	"github.com/dujiao-next/internal/modules/notification/application/format"
@@ -12,14 +13,23 @@ import (
 
 // Service 通知中心服务。
 type Service struct {
-	settingService contract.SettingsReader
-	emailService   contract.EmailSender
-	queueClient    contract.DispatchQueue
-	dashboardSvc   contract.DashboardAlertReader
-	logService     *LogService
-	telegramSender contract.TelegramSender
-	feishuSender   contract.FeishuSender
-	discordSender  contract.DiscordSender
+	settingService    contract.SettingsReader
+	emailService      contract.EmailSender
+	queueClient       contract.DispatchQueue
+	dashboardSvc      contract.DashboardAlertReader
+	logService        *LogService
+	telegramSender    contract.TelegramSender
+	feishuSender      contract.FeishuSender
+	discordSender     contract.DiscordSender
+	procurementReader contract.ProcurementOrderReader
+}
+
+// SetProcurementReader 注入采购单查询接口，用于在订单支付成功通知中补齐上游采购订单号。
+func (s *Service) SetProcurementReader(reader contract.ProcurementOrderReader) {
+	if s == nil {
+		return
+	}
+	s.procurementReader = reader
 }
 
 // NewService 创建通知中心服务。
@@ -62,6 +72,11 @@ func (s *Service) Enqueue(input contract.EnqueueInput) error {
 		Locale:    strings.TrimSpace(input.Locale),
 		Force:     input.Force,
 		Data:      format.JSONToMap(input.Data),
+	}
+	if eventType == constants.NotificationEventOrderPaidSuccess && shouldAwaitOrderPaidProcurement(payload.Data) {
+		if delayedQueue, ok := s.queueClient.(contract.DelayedDispatchQueue); ok && delayedQueue != nil {
+			return delayedQueue.EnqueueNotificationDispatchAfter(payload, 5, 2*time.Second)
+		}
 	}
 	return s.queueClient.EnqueueNotificationDispatch(payload, 5)
 }

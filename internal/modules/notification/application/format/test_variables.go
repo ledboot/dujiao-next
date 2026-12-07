@@ -46,6 +46,8 @@ func BuildTestVariables(scene, locale string) map[string]interface{} {
 			"customer_label":            localizedNotificationText(locale, "张三 <zhangsan@example.com>", "張三 <zhangsan@example.com>", "Alex Zhang <zhangsan@example.com>"),
 			"customer_email":            "zhangsan@example.com",
 			"order_no":                  "DJ202603230001",
+			"upstream_order_no":         "DJ202603230099",
+			"procurement_order_id":      "#18",
 			"amount":                    "299.00",
 			"cost_amount":               "240.00",
 			"profit_amount":             "+59.00",

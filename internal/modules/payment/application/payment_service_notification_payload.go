@@ -64,29 +64,52 @@ func (s *PaymentService) buildOrderNotificationPayload(order *orderdomain.Order,
 		paidTime = order.PaidAt.In(time.Local).Format(timeLayout)
 	}
 
+	localOrderIDParts := make([]string, 0, 1+len(order.Children))
+	if order.ID > 0 {
+		localOrderIDParts = append(localOrderIDParts, fmt.Sprintf("%d", order.ID))
+	}
+	expectedProcurementCount := 0
+	if len(order.Children) > 0 {
+		for _, child := range order.Children {
+			if child.ID > 0 {
+				localOrderIDParts = append(localOrderIDParts, fmt.Sprintf("%d", child.ID))
+			}
+			for _, item := range child.Items {
+				if notificationformat.NormalizeFulfillmentType(item.FulfillmentType) == constants.FulfillmentTypeUpstream {
+					expectedProcurementCount++
+					break
+				}
+			}
+		}
+	} else if counts.Upstream > 0 {
+		expectedProcurementCount = 1
+	}
+
 	payload := jsonmap.JSON{
-		"order_id":                  fmt.Sprintf("%d", order.ID),
-		"order_no":                  strings.TrimSpace(order.OrderNo),
-		"user_id":                   fmt.Sprintf("%d", order.UserID),
-		"guest_email":               strings.TrimSpace(order.GuestEmail),
-		"amount":                    order.TotalAmount.String(),
-		"cost_amount":               costAmount,
-		"profit_amount":             profitAmount,
-		"order_time":                orderTime,
-		"paid_at":                   paidTime,
-		"currency":                  strings.ToUpper(strings.TrimSpace(order.Currency)),
-		"order_status":              strings.TrimSpace(order.Status),
-		"customer_email":            customerEmail,
-		"customer_label":            customerLabel,
-		"customer_type":             customerType,
-		"items_summary":             itemsSummary,
-		"fulfillment_items_summary": fulfillmentItemsSummary,
-		"delivery_summary":          notificationformat.BuildDeliverySummary(locale, counts),
-		"item_count":                fmt.Sprintf("%d", counts.Total),
-		"auto_item_count":           fmt.Sprintf("%d", counts.Auto),
-		"manual_item_count":         fmt.Sprintf("%d", counts.Manual),
-		"upstream_item_count":       fmt.Sprintf("%d", counts.Upstream),
-		"payment_channel":           paymentChannel,
+		"order_id":                   fmt.Sprintf("%d", order.ID),
+		"order_no":                   strings.TrimSpace(order.OrderNo),
+		"local_order_ids":            strings.Join(localOrderIDParts, ","),
+		"expected_procurement_count": fmt.Sprintf("%d", expectedProcurementCount),
+		"user_id":                    fmt.Sprintf("%d", order.UserID),
+		"guest_email":                strings.TrimSpace(order.GuestEmail),
+		"amount":                     order.TotalAmount.String(),
+		"cost_amount":                costAmount,
+		"profit_amount":              profitAmount,
+		"order_time":                 orderTime,
+		"paid_at":                    paidTime,
+		"currency":                   strings.ToUpper(strings.TrimSpace(order.Currency)),
+		"order_status":               strings.TrimSpace(order.Status),
+		"customer_email":             customerEmail,
+		"customer_label":             customerLabel,
+		"customer_type":              customerType,
+		"items_summary":              itemsSummary,
+		"fulfillment_items_summary":  fulfillmentItemsSummary,
+		"delivery_summary":           notificationformat.BuildDeliverySummary(locale, counts),
+		"item_count":                 fmt.Sprintf("%d", counts.Total),
+		"auto_item_count":            fmt.Sprintf("%d", counts.Auto),
+		"manual_item_count":          fmt.Sprintf("%d", counts.Manual),
+		"upstream_item_count":        fmt.Sprintf("%d", counts.Upstream),
+		"payment_channel":            paymentChannel,
 	}
 	if payment != nil {
 		payload["payment_id"] = fmt.Sprintf("%d", payment.ID)

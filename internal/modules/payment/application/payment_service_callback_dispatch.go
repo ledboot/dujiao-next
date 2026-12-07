@@ -49,6 +49,10 @@ func (s *PaymentService) enqueueOrderPaidAsync(order *orderdomain.Order, payment
 			)
 		}
 	}
+	if s.queue != nil && s.queue.Enabled() {
+		// 先创建采购单并入队提交任务，便于支付成功通知延迟读取上游采购订单号
+		s.enqueueProcurementAsync(order, log)
+	}
 	s.enqueueOrderPaidNotificationAsync(order, payment, log)
 	s.enqueueOrderPaidBotNotifyAsync(order, log)
 
@@ -83,8 +87,6 @@ func (s *PaymentService) enqueueOrderPaidAsync(order *orderdomain.Order, payment
 				}
 			}
 		}
-		// 上游采购：为包含上游交付类型的订单创建采购单
-		s.enqueueProcurementAsync(order, log)
 		// B 侧：订单支付成功后检查是否需要回调下游
 		s.enqueueDownstreamCallbackAsync(order, log)
 		return
@@ -101,8 +103,6 @@ func (s *PaymentService) enqueueOrderPaidAsync(order *orderdomain.Order, payment
 			)
 		}
 	}
-	// 上游采购：为包含上游交付类型的订单创建采购单
-	s.enqueueProcurementAsync(order, log)
 	// B 侧：订单支付成功后检查是否需要回调下游
 	s.enqueueDownstreamCallbackAsync(order, log)
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dujiao-next/internal/constants"
 	"github.com/dujiao-next/internal/modules/notification/contract"
@@ -331,5 +332,137 @@ func TestServiceDispatchSingleEventSendsDiscordAndRedactsWebhookInLogs(t *testin
 	}
 	if items[0].Recipient != "https://discord.com/api/webhooks/123456789012345678/***" {
 		t.Fatalf("webhook token must be redacted in logs, got %q", items[0].Recipient)
+	}
+}
+
+type delayedDispatchQueueStub struct {
+	calls []struct {
+		payload queue.NotificationDispatchPayload
+		delay   time.Duration
+	}
+}
+
+func (q *delayedDispatchQueueStub) EnqueueNotificationDispatch(payload queue.NotificationDispatchPayload, maxRetry int) error {
+	return q.EnqueueNotificationDispatchAfter(payload, maxRetry, 0)
+}
+
+func (q *delayedDispatchQueueStub) EnqueueNotificationDispatchAfter(payload queue.NotificationDispatchPayload, _ int, delay time.Duration) error {
+	q.calls = append(q.calls, struct {
+		payload queue.NotificationDispatchPayload
+		delay   time.Duration
+	}{payload: payload, delay: delay})
+	return nil
+}
+
+type procurementReaderStub struct {
+	items []contract.ProcurementOrderSummary
+}
+
+func (r *procurementReaderStub) ListByLocalOrderIDs(_ []uint) ([]contract.ProcurementOrderSummary, error) {
+	return r.items, nil
+}
+
+func TestOrderPaidNotificationAwaitsAndRendersUpstreamOrderNoOnlyWhenUpstream(t *testing.T) {
+	logService := NewLogService(&notificationLogRepositoryStub{})
+	discordSender := &notificationDiscordStub{}
+	queueStub := &delayedDispatchQueueStub{}
+	procStub := &procurementReaderStub{
+		items: []contract.ProcurementOrderSummary{
+			{ID: 53, LocalOrderID: 327, LocalOrderNo: "DJ20261207161729352109-01", Status: constants.ProcurementStatusPending},
+		},
+	}
+
+	setting := settingsmessaging.NotificationCenterDefaultSetting()
+	setting.DefaultLocale = constants.LocaleZhCN
+	setting.Channels.Discord = settingsmessaging.DiscordNotificationChannelSetting{
+		Enabled:    true,
+		Recipients: []string{"https://discord.com/api/webhooks/123456789012345678/secretTokenOK"},
+	}
+
+	service := NewService(notificationSettingsStub{notification: setting}, nil, queueStub, nil, logService, nil, nil, discordSender)
+	service.SetProcurementReader(procStub)
+
+	upstreamPayload := queue.NotificationDispatchPayload{
+		EventType: constants.NotificationEventOrderPaidSuccess,
+		BizType:   constants.NotificationBizTypeOrder,
+		BizID:     326,
+		Locale:    constants.LocaleZhCN,
+		Force:     true,
+		Data: map[string]interface{}{
+			"customer_label":             "761618485 <761618485@qq.com>",
+			"customer_email":             "761618485@qq.com",
+			"order_no":                   "DJ20261207161729352109",
+			"local_order_ids":            "326,327",
+			"expected_procurement_count": "1",
+			"upstream_item_count":        "1",
+			"amount":                     "125.00",
+			"cost_amount":                "112.00",
+			"profit_amount":              "+13.00",
+			"currency":                   "CNY",
+			"payment_channel":            "502v2/alipay",
+			"order_time":                 "2026-12-07 16:17:29",
+			"items_summary":              "1. ChatGPT Plus 官方直充（1个月） / DEFAULT x1 [上游交付]",
+			"delivery_summary":           "共1项，自动交付0项，人工交付0项，上游交付1项",
+		},
+	}
+
+	// Attempt 0: procurement is still pending -> re-enqueued with delay, no Discord send yet.
+	if err := service.dispatchSingleEvent(context.Background(), setting, upstreamPayload); err != nil {
+		t.Fatalf("dispatch pending upstream order failed: %v", err)
+	}
+	if len(discordSender.calls) != 0 {
+		t.Fatalf("expected 0 discord sends while procurement pending, got %d", len(discordSender.calls))
+	}
+	if len(queueStub.calls) != 1 || queueStub.calls[0].delay != 2*time.Second {
+		t.Fatalf("expected 1 delayed requeue (2s), got %+v", queueStub.calls)
+	}
+
+	// Attempt 1: upstream submission accepted with upstream_order_no -> sends Discord card with upstream_order_no.
+	procStub.items[0].Status = constants.ProcurementStatusAccepted
+	procStub.items[0].UpstreamOrderNo = "DJ20261207161757473481"
+	if err := service.dispatchSingleEvent(context.Background(), setting, queueStub.calls[0].payload); err != nil {
+		t.Fatalf("dispatch settled upstream order failed: %v", err)
+	}
+	if len(discordSender.calls) != 1 {
+		t.Fatalf("expected 1 discord send after procurement settled, got %d", len(discordSender.calls))
+	}
+	upstreamBody := discordSender.calls[0].message.Body
+	if !strings.Contains(upstreamBody, "上游采购订单号：DJ20261207161757473481") {
+		t.Fatalf("expected upstream order no in body, got:\n%s", upstreamBody)
+	}
+
+	// Non-upstream order: sends immediately and completely omits the upstream order no line.
+	localPayload := queue.NotificationDispatchPayload{
+		EventType: constants.NotificationEventOrderPaidSuccess,
+		BizType:   constants.NotificationBizTypeOrder,
+		BizID:     400,
+		Locale:    constants.LocaleZhCN,
+		Force:     true,
+		Data: map[string]interface{}{
+			"customer_label":             "本地用户 <local@example.com>",
+			"customer_email":             "local@example.com",
+			"order_no":                   "DJ20261207163000000001",
+			"local_order_ids":            "400",
+			"expected_procurement_count": "0",
+			"upstream_item_count":        "0",
+			"amount":                     "50.00",
+			"cost_amount":                "20.00",
+			"profit_amount":              "+30.00",
+			"currency":                   "CNY",
+			"payment_channel":            "epay/alipay",
+			"order_time":                 "2026-12-07 16:30:00",
+			"items_summary":              "1. 本地卡密 x1 [自动交付]",
+			"delivery_summary":           "共1项，自动交付1项，人工交付0项，上游交付0项",
+		},
+	}
+	if err := service.dispatchSingleEvent(context.Background(), setting, localPayload); err != nil {
+		t.Fatalf("dispatch local order failed: %v", err)
+	}
+	if len(discordSender.calls) != 2 {
+		t.Fatalf("expected 2nd discord send for local order, got %d", len(discordSender.calls))
+	}
+	localBody := discordSender.calls[1].message.Body
+	if strings.Contains(localBody, "上游采购订单号") {
+		t.Fatalf("non-upstream order body must omit upstream order no line, got:\n%s", localBody)
 	}
 }

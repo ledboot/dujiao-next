@@ -761,3 +761,52 @@ func TestResolveInventoryAlertTypeKey(t *testing.T) {
 		})
 	}
 }
+
+func TestBuildOrderNotificationPayloadTracksUpstreamChildOrders(t *testing.T) {
+	svc := &PaymentService{}
+	order := &orderdomain.Order{
+		ID:          326,
+		OrderNo:     "DJ20261207161729352109",
+		TotalAmount: money.FromDecimal(decimal.RequireFromString("125.00")),
+		Currency:    "CNY",
+		Children: []orderdomain.Order{
+			{
+				ID:      327,
+				OrderNo: "DJ20261207161729352109-01",
+				Items: []orderdomain.OrderItem{
+					{
+						TitleJSON:       jsonmap.JSON{"zh-CN": "ChatGPT Plus"},
+						Quantity:        1,
+						TotalPrice:      money.FromDecimal(decimal.RequireFromString("100.00")),
+						CostPrice:       money.FromDecimal(decimal.RequireFromString("80.00")),
+						FulfillmentType: constants.FulfillmentTypeUpstream,
+					},
+				},
+			},
+			{
+				ID:      328,
+				OrderNo: "DJ20261207161729352109-02",
+				Items: []orderdomain.OrderItem{
+					{
+						TitleJSON:       jsonmap.JSON{"zh-CN": "本地卡密"},
+						Quantity:        1,
+						TotalPrice:      money.FromDecimal(decimal.RequireFromString("25.00")),
+						CostPrice:       money.FromDecimal(decimal.RequireFromString("10.00")),
+						FulfillmentType: constants.FulfillmentTypeAuto,
+					},
+				},
+			},
+		},
+	}
+
+	payload := svc.buildOrderNotificationPayload(order, nil)
+	if got := fmt.Sprintf("%v", payload["local_order_ids"]); got != "326,327,328" {
+		t.Fatalf("local_order_ids want 326,327,328 got %q", got)
+	}
+	if got := fmt.Sprintf("%v", payload["expected_procurement_count"]); got != "1" {
+		t.Fatalf("expected_procurement_count want 1 got %q", got)
+	}
+	if got := fmt.Sprintf("%v", payload["upstream_item_count"]); got != "1" {
+		t.Fatalf("upstream_item_count want 1 got %q", got)
+	}
+}

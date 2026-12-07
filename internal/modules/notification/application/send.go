@@ -3,7 +3,10 @@ package application
 import (
 	"context"
 	"fmt"
+	"sort"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/dujiao-next/internal/constants"
 	"github.com/dujiao-next/internal/logger"
@@ -156,6 +159,17 @@ func (s *Service) SendTest(ctx context.Context, input contract.TestSendInput) er
 }
 
 func (s *Service) dispatchSingleEvent(ctx context.Context, setting settingsmessaging.NotificationCenterSetting, payload queue.NotificationDispatchPayload) error {
+	locale := format.ResolveLocale(payload.Locale, setting.DefaultLocale)
+	if strings.EqualFold(strings.TrimSpace(payload.EventType), constants.NotificationEventOrderPaidSuccess) {
+		requeued, err := s.resolveOrderPaidProcurement(&payload, locale)
+		if err != nil {
+			return err
+		}
+		if requeued {
+			return nil
+		}
+	}
+
 	if !payload.Force {
 		ok, err := acquireNotificationDedupe(ctx, setting.DedupeTTLSeconds, payload)
 		if err != nil {
@@ -166,7 +180,6 @@ func (s *Service) dispatchSingleEvent(ctx context.Context, setting settingsmessa
 		}
 	}
 
-	locale := format.ResolveLocale(payload.Locale, setting.DefaultLocale)
 	template := setting.Templates.TemplateByEvent(payload.EventType).ResolveLocaleTemplate(locale)
 	variables := format.BuildTemplateVariablesForLocale(payload, locale)
 	title := format.RenderTemplate(template.Title, variables)
@@ -401,4 +414,177 @@ func notificationVariablesToJSON(data map[string]interface{}) jsonmap.JSON {
 		result[key] = value
 	}
 	return result
+}
+
+var orderPaidProcurementWaitDelays = []time.Duration{
+	2 * time.Second,
+	2 * time.Second,
+	3 * time.Second,
+	3 * time.Second,
+	4 * time.Second,
+}
+
+func shouldAwaitOrderPaidProcurement(data map[string]interface{}) bool {
+	if len(data) == 0 {
+		return false
+	}
+	if format.PickMessage(data["upstream_order_no"], "") != "" {
+		return false
+	}
+	return expectedOrderProcurementCount(data) > 0
+}
+
+func expectedOrderProcurementCount(data map[string]interface{}) int {
+	if count := parsePositiveNotificationInt(data["expected_procurement_count"]); count > 0 {
+		return count
+	}
+	if parsePositiveNotificationInt(data["upstream_item_count"]) > 0 {
+		return 1
+	}
+	return 0
+}
+
+func parsePositiveNotificationInt(raw interface{}) int {
+	text := format.PickMessage(raw, "")
+	if text == "" {
+		return 0
+	}
+	val, err := strconv.Atoi(text)
+	if err != nil || val <= 0 {
+		return 0
+	}
+	return val
+}
+
+func parseNotificationLocalOrderIDs(raw interface{}, fallbackBizID uint) []uint {
+	seen := make(map[uint]struct{})
+	result := make([]uint, 0, 2)
+	addID := func(id uint) {
+		if id == 0 {
+			return
+		}
+		if _, exists := seen[id]; exists {
+			return
+		}
+		seen[id] = struct{}{}
+		result = append(result, id)
+	}
+
+	for _, part := range strings.Split(format.PickMessage(raw, ""), ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		if parsed, err := strconv.ParseUint(part, 10, 64); err == nil && parsed > 0 {
+			addID(uint(parsed))
+		}
+	}
+	if len(result) == 0 && fallbackBizID > 0 {
+		addID(fallbackBizID)
+	}
+	return result
+}
+
+func (s *Service) resolveOrderPaidProcurement(payload *queue.NotificationDispatchPayload, locale string) (bool, error) {
+	if s == nil || s.procurementReader == nil || payload == nil {
+		return false, nil
+	}
+	if !shouldAwaitOrderPaidProcurement(payload.Data) {
+		return false, nil
+	}
+	expectedCount := expectedOrderProcurementCount(payload.Data)
+	localOrderIDs := parseNotificationLocalOrderIDs(payload.Data["local_order_ids"], payload.BizID)
+	if len(localOrderIDs) == 0 {
+		return false, nil
+	}
+
+	procs, err := s.procurementReader.ListByLocalOrderIDs(localOrderIDs)
+	if err != nil {
+		logger.Warnw("notification_lookup_order_procurements_failed",
+			"order_id", payload.BizID,
+			"local_order_ids", localOrderIDs,
+			"error", err,
+		)
+	}
+
+	sort.Slice(procs, func(i, j int) bool {
+		return procs[i].ID < procs[j].ID
+	})
+
+	allSettled := err == nil && len(procs) >= expectedCount
+	for _, item := range procs {
+		status := strings.ToLower(strings.TrimSpace(item.Status))
+		if strings.TrimSpace(item.UpstreamOrderNo) == "" && (status == "" || status == constants.ProcurementStatusPending) {
+			allSettled = false
+			break
+		}
+	}
+
+	if !allSettled {
+		waitAttempt := parsePositiveNotificationInt(payload.Data["_proc_wait_attempt"])
+		if waitAttempt < len(orderPaidProcurementWaitDelays) {
+			if delayedQueue, ok := s.queueClient.(contract.DelayedDispatchQueue); ok && delayedQueue != nil {
+				nextData := format.CloneVariables(payload.Data)
+				if nextData == nil {
+					nextData = map[string]interface{}{}
+				}
+				nextData["_proc_wait_attempt"] = fmt.Sprintf("%d", waitAttempt+1)
+				nextPayload := *payload
+				nextPayload.Data = nextData
+				if enqueueErr := delayedQueue.EnqueueNotificationDispatchAfter(nextPayload, 5, orderPaidProcurementWaitDelays[waitAttempt]); enqueueErr == nil {
+					return true, nil
+				} else {
+					logger.Warnw("notification_requeue_order_paid_procurement_failed",
+						"order_id", payload.BizID,
+						"attempt", waitAttempt+1,
+						"error", enqueueErr,
+					)
+				}
+			}
+		}
+	}
+
+	if len(procs) == 0 {
+		return false, nil
+	}
+
+	upstreamOrderNos := make([]string, 0, len(procs))
+	procurementIDs := make([]string, 0, len(procs))
+	for _, item := range procs {
+		procurementIDs = append(procurementIDs, fmt.Sprintf("#%d", item.ID))
+		if upstreamNo := strings.TrimSpace(item.UpstreamOrderNo); upstreamNo != "" {
+			upstreamOrderNos = append(upstreamOrderNos, upstreamNo)
+			continue
+		}
+		status := strings.ToLower(strings.TrimSpace(item.Status))
+		failed := status == constants.ProcurementStatusFailed || status == constants.ProcurementStatusRejected
+		upstreamOrderNos = append(upstreamOrderNos, formatProcurementOrderFallback(locale, item.ID, failed))
+	}
+
+	if payload.Data == nil {
+		payload.Data = map[string]interface{}{}
+	}
+	payload.Data["upstream_order_no"] = strings.Join(upstreamOrderNos, ", ")
+	payload.Data["procurement_order_id"] = strings.Join(procurementIDs, ", ")
+	return false, nil
+}
+
+func formatProcurementOrderFallback(locale string, procurementID uint, failed bool) string {
+	switch locale {
+	case constants.LocaleZhTW:
+		if failed {
+			return fmt.Sprintf("#%d（下單失敗）", procurementID)
+		}
+		return fmt.Sprintf("#%d（提交中）", procurementID)
+	case constants.LocaleEnUS:
+		if failed {
+			return fmt.Sprintf("#%d (Failed)", procurementID)
+		}
+		return fmt.Sprintf("#%d (Submitting)", procurementID)
+	default:
+		if failed {
+			return fmt.Sprintf("#%d（下单失败）", procurementID)
+		}
+		return fmt.Sprintf("#%d（提交中）", procurementID)
+	}
 }

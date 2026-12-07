@@ -40,21 +40,56 @@ func BuildTemplateVariablesForLocale(payload queue.NotificationDispatchPayload, 
 }
 
 func RenderTemplate(tmpl string, variables map[string]interface{}) string {
-	tmpl = strings.TrimSpace(tmpl)
+	tmpl = strings.TrimSpace(strings.ReplaceAll(tmpl, "\r\n", "\n"))
 	if tmpl == "" {
 		return ""
 	}
-	return notificationTemplateVariablePattern.ReplaceAllStringFunc(tmpl, func(matched string) string {
-		submatch := notificationTemplateVariablePattern.FindStringSubmatch(matched)
-		if len(submatch) != 2 {
-			return matched
+	rawLines := strings.Split(tmpl, "\n")
+	renderedLines := make([]string, 0, len(rawLines))
+	for _, rawLine := range rawLines {
+		renderedLine := notificationTemplateVariablePattern.ReplaceAllStringFunc(rawLine, func(matched string) string {
+			submatch := notificationTemplateVariablePattern.FindStringSubmatch(matched)
+			if len(submatch) != 2 {
+				return matched
+			}
+			value, ok := variables[strings.TrimSpace(submatch[1])]
+			if !ok || value == nil {
+				return ""
+			}
+			return strings.TrimSpace(fmt.Sprintf("%v", value))
+		})
+		if shouldOmitEmptyRenderedTemplateLine(rawLine, renderedLine) {
+			continue
 		}
-		value, ok := variables[strings.TrimSpace(submatch[1])]
-		if !ok {
-			return ""
-		}
-		return strings.TrimSpace(fmt.Sprintf("%v", value))
-	})
+		renderedLines = append(renderedLines, renderedLine)
+	}
+	return strings.TrimSpace(strings.Join(renderedLines, "\n"))
+}
+
+func shouldOmitEmptyRenderedTemplateLine(rawLine, renderedLine string) bool {
+	if !notificationTemplateVariablePattern.MatchString(rawLine) {
+		return false
+	}
+	if strings.TrimSpace(renderedLine) == "" {
+		return true
+	}
+	rawVal, hasColon := extractTemplateLineValueAfterColon(rawLine)
+	if !hasColon || !notificationTemplateVariablePattern.MatchString(rawVal) {
+		return false
+	}
+	renderedVal, ok := extractTemplateLineValueAfterColon(renderedLine)
+	return ok && strings.TrimSpace(renderedVal) == ""
+}
+
+func extractTemplateLineValueAfterColon(line string) (string, bool) {
+	trimmed := strings.TrimSpace(line)
+	if idx := strings.Index(trimmed, "："); idx > 0 {
+		return trimmed[idx+len("："):], true
+	}
+	if idx := strings.IndexByte(trimmed, ':'); idx > 0 {
+		return trimmed[idx+1:], true
+	}
+	return "", false
 }
 
 func ResolveLocale(locale, fallback string) string {

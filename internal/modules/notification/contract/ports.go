@@ -45,6 +45,24 @@ type DispatchQueue interface {
 	EnqueueNotificationDispatch(payload queue.NotificationDispatchPayload, maxRetry int) error
 }
 
+type DelayedDispatchQueue interface {
+	DispatchQueue
+	EnqueueNotificationDispatchAfter(payload queue.NotificationDispatchPayload, maxRetry int, delay time.Duration) error
+}
+
+// ProcurementOrderSummary 描述订单关联的上游采购单摘要。
+type ProcurementOrderSummary struct {
+	ID              uint
+	LocalOrderID    uint
+	LocalOrderNo    string
+	UpstreamOrderNo string
+	Status          string
+}
+
+type ProcurementOrderReader interface {
+	ListByLocalOrderIDs(localOrderIDs []uint) ([]ProcurementOrderSummary, error)
+}
+
 type DashboardAlertReader interface {
 	LoadDashboardAlertSetting() settingsstorefront.DashboardAlertSetting
 	GetInventoryAlertItems(ctx context.Context, lowStockThreshold int64) ([]dashboardcontract.InventoryAlertRow, error)
