@@ -62,3 +62,8 @@ type BotFulfillmentNotifier interface {
 type FailureNotifier interface {
 	NotifyFailure(order *procurementdomain.Order, message string) error
 }
+
+// SuccessNotifier 在采购单重试/补投成功被上游接单时推送通知。
+type SuccessNotifier interface {
+	NotifySuccess(order *procurementdomain.Order, upstreamOrderNo, upstreamAmount, upstreamCurrency string) error
+}

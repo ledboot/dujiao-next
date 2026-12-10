@@ -81,6 +81,7 @@ const notificationData = reactive({
     order_paid_success: true,
     manual_fulfillment_pending: true,
     procurement_failed: true,
+    procurement_succeeded: true,
     product_auto_deactivated: true,
     exception_alert: true,
   },
@@ -89,6 +90,7 @@ const notificationData = reactive({
     order_paid_success: createNotificationSceneTemplate(),
     manual_fulfillment_pending: createNotificationSceneTemplate(),
     procurement_failed: createNotificationSceneTemplate(),
+    procurement_succeeded: createNotificationSceneTemplate(),
     product_auto_deactivated: createNotificationSceneTemplate(),
     exception_alert: createNotificationSceneTemplate(),
   },
@@ -172,6 +174,7 @@ const testScenes = computed(() => [
   { value: 'order_paid_success', label: t('admin.settings.notification.scenes.orderPaidSuccess') },
   { value: 'manual_fulfillment_pending', label: t('admin.settings.notification.scenes.manualFulfillmentPending') },
   { value: 'procurement_failed', label: t('admin.settings.notification.scenes.procurementFailed') },
+  { value: 'procurement_succeeded', label: t('admin.settings.notification.scenes.procurementSucceeded') },
   { value: 'product_auto_deactivated', label: t('admin.settings.notification.scenes.productAutoDeactivated') },
   { value: 'exception_alert', label: t('admin.settings.notification.scenes.exceptionAlert') },
 ])
@@ -226,6 +229,7 @@ const fetchSettings = async () => {
     notificationData.scenes.order_paid_success = !!notifScenes?.order_paid_success
     notificationData.scenes.manual_fulfillment_pending = !!notifScenes?.manual_fulfillment_pending
     notificationData.scenes.procurement_failed = notifScenes?.procurement_failed === undefined ? true : !!notifScenes.procurement_failed
+    notificationData.scenes.procurement_succeeded = notifScenes?.procurement_succeeded === undefined ? true : !!notifScenes.procurement_succeeded
     notificationData.scenes.product_auto_deactivated = notifScenes?.product_auto_deactivated === undefined ? true : !!notifScenes.product_auto_deactivated
     notificationData.scenes.exception_alert = !!notifScenes?.exception_alert
 
@@ -234,6 +238,7 @@ const fetchSettings = async () => {
     notificationData.templates.order_paid_success = normalizeNotificationSceneTemplate(notifTemplates?.order_paid_success)
     notificationData.templates.manual_fulfillment_pending = normalizeNotificationSceneTemplate(notifTemplates?.manual_fulfillment_pending)
     notificationData.templates.procurement_failed = normalizeNotificationSceneTemplate(notifTemplates?.procurement_failed)
+    notificationData.templates.procurement_succeeded = normalizeNotificationSceneTemplate(notifTemplates?.procurement_succeeded)
     notificationData.templates.product_auto_deactivated = normalizeNotificationSceneTemplate(notifTemplates?.product_auto_deactivated)
     notificationData.templates.exception_alert = normalizeNotificationSceneTemplate(notifTemplates?.exception_alert)
     syncTestTarget(true)
@@ -306,6 +311,7 @@ const notificationSceneLabel = (value: string) => {
     order_paid_success: 'admin.settings.notification.scenes.orderPaidSuccess',
     manual_fulfillment_pending: 'admin.settings.notification.scenes.manualFulfillmentPending',
     procurement_failed: 'admin.settings.notification.scenes.procurementFailed',
+    procurement_succeeded: 'admin.settings.notification.scenes.procurementSucceeded',
     product_auto_deactivated: 'admin.settings.notification.scenes.productAutoDeactivated',
     exception_alert: 'admin.settings.notification.scenes.exceptionAlert',
   }

@@ -79,6 +79,20 @@ func BuildTestVariables(scene, locale string) map[string]interface{} {
 			"error":                localizedNotificationText(locale, "上游账户余额不足 (insufficient_balance)", "上游帳戶餘額不足 (insufficient_balance)", "Upstream balance insufficient (insufficient_balance)"),
 			"message":              localizedNotificationText(locale, "上游账户余额不足 (insufficient_balance)", "上游帳戶餘額不足 (insufficient_balance)", "Upstream balance insufficient (insufficient_balance)"),
 		}
+	case constants.NotificationEventProcurementSucceeded:
+		nowText := time.Now().In(time.Local).Format("2006-01-02 15:04:05")
+		return map[string]interface{}{
+			"local_order_no":       "DJ20261210113452398656-01",
+			"procurement_order_id": "57",
+			"upstream_order_no":    "DJ20261210113759053672",
+			"connection_name":      localizedNotificationText(locale, "主力上游货源站", "主力上游貨源站", "Primary Upstream"),
+			"items_summary":        localizedNotificationText(locale, "Claude Pro / 美区成品号 x1", "Claude Pro / 美區成品號 x1", "Claude Pro / US Account x1"),
+			"order_amount":         "370.00",
+			"cost_amount":          "280.00",
+			"profit_amount":        "+90.00",
+			"currency":             "CNY",
+			"order_time":           nowText,
+		}
 	case constants.NotificationEventProductAutoDeactivated:
 		return map[string]interface{}{
 			"product_id":        "34",

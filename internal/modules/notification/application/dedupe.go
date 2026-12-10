@@ -22,6 +22,7 @@ func isNotificationEventSupported(eventType string) bool {
 		constants.NotificationEventOrderPaidSuccess,
 		constants.NotificationEventManualFulfillmentPending,
 		constants.NotificationEventProcurementFailed,
+		constants.NotificationEventProcurementSucceeded,
 		constants.NotificationEventProductAutoDeactivated,
 		constants.NotificationEventExceptionAlert,
 		constants.NotificationEventExceptionAlertCheck:

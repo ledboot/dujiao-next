@@ -13,7 +13,9 @@ import (
 	mappingdomain "github.com/dujiao-next/internal/modules/catalog/mapping/domain"
 
 	"github.com/dujiao-next/internal/constants"
+	notificationcontract "github.com/dujiao-next/internal/modules/notification/contract"
 	procurementcontract "github.com/dujiao-next/internal/modules/procurement/contract"
+	procurementnotification "github.com/dujiao-next/internal/modules/procurement/infrastructure/notificationadapter"
 	siteconnectionapp "github.com/dujiao-next/internal/modules/siteconnection/application"
 )
 
@@ -475,5 +477,103 @@ func TestSubmitToUpstream_StatusChangedDuringRequest_KeepsStatusAndRecordsUpstre
 					concurrent, updated.Status, updated.UpstreamOrderID, updated.UpstreamOrderNo)
 			}
 		})
+	}
+}
+
+type recordingNotificationEnqueuer struct {
+	inputs []notificationcontract.EnqueueInput
+}
+
+func (r *recordingNotificationEnqueuer) Enqueue(input notificationcontract.EnqueueInput) error {
+	r.inputs = append(r.inputs, input)
+	return nil
+}
+
+func TestSubmitToUpstream_RetrySuccessNotifiesWhileInitialSuccessDoesNot(t *testing.T) {
+	db := setupProcurementTestDB(t)
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB.SetMaxOpenConns(1)
+
+	pm := &mappingdomain.Mapping{ConnectionID: 1, LocalProductID: 1, UpstreamProductID: 101, IsActive: true}
+	if err := db.Create(pm).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&mappingdomain.SKUMapping{ProductMappingID: pm.ID, LocalSKUID: 1, UpstreamSKUID: 201, UpstreamIsActive: true}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	attempt := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempt++
+		w.Header().Set("Content-Type", "application/json")
+		switch attempt {
+		case 1:
+			// First-time immediate success for order 1 -> should NOT emit procurement_succeeded
+			json.NewEncoder(w).Encode(map[string]any{"ok": true, "order_id": 1001, "order_no": "UP-FIRST-1001", "amount": "280.00", "currency": "CNY"})
+		case 2:
+			// Order 2 fails first time (non-retryable) -> triggers procurement_failed
+			json.NewEncoder(w).Encode(map[string]any{"ok": false, "error_code": "insufficient_balance", "error_message": "insufficient_balance"})
+		default:
+			// Order 2 succeeds after RetryManual -> MUST emit procurement_succeeded
+			json.NewEncoder(w).Encode(map[string]any{"ok": true, "order_id": 1002, "order_no": "UP-RETRY-1002", "amount": "280.00", "currency": "CNY"})
+		}
+	}))
+	defer server.Close()
+
+	connSvc := newTestSiteConnectionService(db, "test-key", t.TempDir())
+	conn, err := connSvc.Create(siteconnectionapp.CreateInput{
+		Name: "aileaderme", BaseURL: server.URL,
+		ApiKey: "key", ApiSecret: "secret", Protocol: constants.ConnectionProtocolDujiaoNext,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	recorder := &recordingNotificationEnqueuer{}
+	svc := newTestProcurementServiceWithNotifications(db, connSvc, procurementnotification.New(recorder))
+
+	// Case 1: First-time immediate success
+	firstOrder := createProcTestOrder(t, db, "PROC-FIRST-OK", constants.OrderStatusPaid, constants.FulfillmentTypeUpstream)
+	firstProc := createTestProcurementOrder(t, db, conn.ID, firstOrder.ID, firstOrder.OrderNo, constants.ProcurementStatusPending)
+	if err := svc.SubmitToUpstream(firstProc.ID); err != nil {
+		t.Fatalf("first SubmitToUpstream: %v", err)
+	}
+	if len(recorder.inputs) != 0 {
+		t.Fatalf("expected 0 notifications on first-time immediate success, got %+v", recorder.inputs)
+	}
+
+	// Case 2: Fail -> RetryManual -> Success
+	retryOrder := createProcTestOrder(t, db, "PROC-RETRY-OK", constants.OrderStatusPaid, constants.FulfillmentTypeUpstream)
+	retryProc := createTestProcurementOrder(t, db, conn.ID, retryOrder.ID, retryOrder.OrderNo, constants.ProcurementStatusPending)
+	if err := svc.SubmitToUpstream(retryProc.ID); err == nil {
+		t.Fatal("expected initial SubmitToUpstream to return rejection error")
+	}
+	if err := svc.RetryManual(retryProc.ID); err != nil {
+		t.Fatalf("RetryManual: %v", err)
+	}
+	if err := svc.SubmitToUpstream(retryProc.ID); err != nil {
+		t.Fatalf("retried SubmitToUpstream: %v", err)
+	}
+
+	var succeeded *notificationcontract.EnqueueInput
+	for i := range recorder.inputs {
+		if recorder.inputs[i].EventType == constants.NotificationEventProcurementSucceeded {
+			succeeded = &recorder.inputs[i]
+		}
+	}
+	if succeeded == nil {
+		t.Fatalf("expected procurement_succeeded notification after RetryManual success, got %+v", recorder.inputs)
+	}
+	if !succeeded.Force {
+		t.Fatalf("expected Force=true on procurement_succeeded notification")
+	}
+	if got := succeeded.Data["upstream_order_no"]; got != "UP-RETRY-1002" {
+		t.Fatalf("upstream_order_no want UP-RETRY-1002 got %v", got)
+	}
+	if got := succeeded.Data["connection_name"]; got != "aileaderme" {
+		t.Fatalf("connection_name want aileaderme got %v", got)
 	}
 }

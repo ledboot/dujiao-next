@@ -373,6 +373,7 @@ const (
 	NotificationEventOrderPaidSuccess         = "order_paid_success"
 	NotificationEventManualFulfillmentPending = "manual_fulfillment_pending"
 	NotificationEventProcurementFailed        = "procurement_failed"
+	NotificationEventProcurementSucceeded     = "procurement_succeeded"
 	NotificationEventProductAutoDeactivated   = "product_auto_deactivated"
 	NotificationEventExceptionAlert           = "exception_alert"
 	NotificationEventExceptionAlertCheck      = "exception_alert_check"

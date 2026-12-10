@@ -466,3 +466,63 @@ func TestOrderPaidNotificationAwaitsAndRendersUpstreamOrderNoOnlyWhenUpstream(t 
 		t.Fatalf("non-upstream order body must omit upstream order no line, got:\n%s", localBody)
 	}
 }
+
+func TestProcurementSucceededRendersGreenDiscordCard(t *testing.T) {
+	logService := NewLogService(&notificationLogRepositoryStub{})
+	discordSender := &notificationDiscordStub{}
+	setting := settingsmessaging.NotificationCenterDefaultSetting()
+	setting.DefaultLocale = constants.LocaleZhCN
+	setting.Channels.Discord = settingsmessaging.DiscordNotificationChannelSetting{
+		Enabled:    true,
+		Recipients: []string{"https://discord.com/api/webhooks/123456789012345678/secretTokenOK"},
+	}
+
+	service := NewService(notificationSettingsStub{notification: setting}, nil, nil, nil, logService, nil, nil, discordSender)
+	err := service.dispatchSingleEvent(context.Background(), setting, queue.NotificationDispatchPayload{
+		EventType: constants.NotificationEventProcurementSucceeded,
+		BizType:   constants.NotificationBizTypeProcurement,
+		BizID:     57,
+		Locale:    constants.LocaleZhCN,
+		Force:     true,
+		Data: map[string]interface{}{
+			"procurement_order_id": uint(57),
+			"local_order_no":       "DJ20261210113452398656-01",
+			"upstream_order_no":    "DJ20261210113759053672",
+			"connection_name":      "aileaderme",
+			"order_amount":         "370.00",
+			"cost_amount":          "280.00",
+			"profit_amount":        "+90.00",
+			"currency":             "CNY",
+			"order_time":           "2026-12-10 11:37:59",
+			"items_raw": []map[string]interface{}{
+				{
+					"title_json":        map[string]interface{}{"zh-CN": "Claude 成品号续费"},
+					"sku_snapshot_json": map[string]interface{}{"spec_values": map[string]interface{}{"zh-CN": "Claude Pro 美区"}},
+					"quantity":          1,
+				},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("dispatch procurement_succeeded failed: %v", err)
+	}
+	if len(discordSender.calls) != 1 {
+		t.Fatalf("expected 1 discord call, got %d", len(discordSender.calls))
+	}
+	msg := discordSender.calls[0].message
+	if msg.EventType != constants.NotificationEventProcurementSucceeded || msg.Title != "上游采购重新下单成功通知" {
+		t.Fatalf("unexpected discord message header: %+v", msg)
+	}
+	for _, want := range []string{
+		"本地订单号：DJ20261210113452398656-01",
+		"采购单ID：#57",
+		"上游采购订单号：DJ20261210113759053672",
+		"采购成本：280.00 CNY",
+		"订单利润：+90.00 CNY",
+		"Claude 成品号续费 / Claude Pro 美区 x1",
+	} {
+		if !strings.Contains(msg.Body, want) {
+			t.Fatalf("discord body missing %q, got:\n%s", want, msg.Body)
+		}
+	}
+}

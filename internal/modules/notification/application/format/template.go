@@ -33,6 +33,8 @@ func BuildTemplateVariablesForLocale(payload queue.NotificationDispatchPayload, 
 	switch eventType {
 	case constants.NotificationEventProcurementFailed:
 		enrichProcurementFailedVariables(data, locale)
+	case constants.NotificationEventProcurementSucceeded:
+		enrichProcurementSucceededVariables(data, locale)
 	case constants.NotificationEventProductAutoDeactivated:
 		enrichProductDeactivatedVariables(data, locale)
 	}
@@ -130,6 +132,22 @@ func enrichProcurementFailedVariables(data map[string]interface{}, locale string
 	data["error"] = localizeProcurementErrorMessage(rawErr, locale)
 	if toString(data["message"]) == "" {
 		data["message"] = toString(data["error"])
+	}
+}
+
+func enrichProcurementSucceededVariables(data map[string]interface{}, locale string) {
+	if toString(data["connection_name"]) == "" {
+		if connID := toString(data["connection_id"]); connID != "" && connID != "0" {
+			data["connection_name"] = "#" + connID
+		} else {
+			data["connection_name"] = "-"
+		}
+	}
+	if toString(data["items_summary"]) == "" {
+		data["items_summary"] = buildProcurementItemsSummaryFromRaw(data["items_raw"], locale)
+	}
+	if toString(data["order_time"]) == "" {
+		data["order_time"] = toString(data["occurred_at"])
 	}
 }
 

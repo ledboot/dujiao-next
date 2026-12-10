@@ -139,6 +139,26 @@ func (s *Service) SubmitToUpstream(procurementOrderID uint) error {
 		"upstream_order_no", resp.OrderNo,
 	)
 
+	// 重试/补投成功（或延迟建单成功，此时支付成功通知已按失败/提交中发出）时推送重新下单成功卡片。
+	isRetryOrDelayedAccept := procOrder.Status != constants.ProcurementStatusPending ||
+		procOrder.RetryCount > 0 ||
+		strings.TrimSpace(procOrder.DownstreamOrderNo) != "" ||
+		(!procOrder.CreatedAt.IsZero() && (procOrder.UpdatedAt.Sub(procOrder.CreatedAt) >= time.Second || now.Sub(procOrder.CreatedAt) > 20*time.Second))
+	if isRetryOrDelayedAccept && s.notifications != nil {
+		if successNotifier, ok := s.notifications.(procurementcontract.SuccessNotifier); ok {
+			acceptedOrder := *procOrder
+			acceptedOrder.Status = constants.ProcurementStatusAccepted
+			acceptedOrder.UpstreamOrderID = resp.OrderID
+			acceptedOrder.UpstreamOrderNo = resp.OrderNo
+			acceptedOrder.UpstreamCurrency = resp.Currency
+			acceptedOrder.UpdatedAt = now
+			if acceptedOrder.LocalOrder == nil {
+				acceptedOrder.LocalOrder = localOrder
+			}
+			_ = successNotifier.NotifySuccess(&acceptedOrder, resp.OrderNo, resp.Amount, resp.Currency)
+		}
+	}
+
 	// 更新本地订单状态为 fulfilling。
 	// shortcut: 本地订单写入不做比较后再写，回调恰好落在上一步与这一步之间时仍可能回退为 fulfilling；
 	// 窗口仅两条语句，需要时给订单仓储加带前置状态的更新。

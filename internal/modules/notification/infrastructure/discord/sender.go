@@ -294,7 +294,9 @@ func isFullWidthFieldName(name string) bool {
 
 func resolveEmbedColor(eventType, alertLevel string) int {
 	switch strings.ToLower(strings.TrimSpace(eventType)) {
-	case constants.NotificationEventOrderPaidSuccess, constants.NotificationEventWalletRechargeSuccess:
+	case constants.NotificationEventOrderPaidSuccess,
+		constants.NotificationEventWalletRechargeSuccess,
+		constants.NotificationEventProcurementSucceeded:
 		return discordColorSuccess
 	case constants.NotificationEventManualFulfillmentPending:
 		return discordColorWarning
@@ -319,6 +321,7 @@ func resolveEmbedFooter(eventType, locale string) string {
 		constants.NotificationEventOrderPaidSuccess:         {"订单支付成功", "訂單支付成功", "Order Paid"},
 		constants.NotificationEventManualFulfillmentPending: {"待人工交付提醒", "待人工交付提醒", "Manual Fulfillment"},
 		constants.NotificationEventProcurementFailed:        {"上游采购异常告警", "上游採購異常告警", "Procurement Alert"},
+		constants.NotificationEventProcurementSucceeded:     {"上游采购重新下单成功", "上游採購重新下單成功", "Procurement Re-order Succeeded"},
 		constants.NotificationEventProductAutoDeactivated:   {"商品自动下架告警", "商品自動下架告警", "Auto-Deactivated Alert"},
 		constants.NotificationEventExceptionAlert:           {"系统异常巡检告警", "系統異常巡檢告警", "System Exception Alert"},
 		constants.NotificationEventExceptionAlertCheck:      {"系统异常巡检告警", "系統異常巡檢告警", "System Exception Alert"},

@@ -27,11 +27,15 @@ func (s *Service) RetryManual(id uint) error {
 	}
 
 	now := time.Now()
+	updatedAt := now
+	if !procOrder.CreatedAt.IsZero() && updatedAt.Sub(procOrder.CreatedAt) < time.Second {
+		updatedAt = procOrder.CreatedAt.Add(time.Second)
+	}
 	updates := map[string]interface{}{
 		"retry_count":   0,
 		"next_retry_at": nil,
 		"error_message": "",
-		"updated_at":    now,
+		"updated_at":    updatedAt,
 	}
 	// 只有上游明确确认旧编号属于已取消订单时才换号。超时、断网等未知结果
 	// 必须复用原编号，防止同一采购重复扣款；新编号与状态一起原子落库。

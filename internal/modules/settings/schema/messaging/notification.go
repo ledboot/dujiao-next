@@ -99,6 +99,7 @@ type NotificationSceneSetting struct {
 	OrderPaidSuccess         bool `json:"order_paid_success"`
 	ManualFulfillmentPending bool `json:"manual_fulfillment_pending"`
 	ProcurementFailed        bool `json:"procurement_failed"`
+	ProcurementSucceeded     bool `json:"procurement_succeeded"`
 	ProductAutoDeactivated   bool `json:"product_auto_deactivated"`
 	ExceptionAlert           bool `json:"exception_alert"`
 }
@@ -122,6 +123,7 @@ type NotificationTemplatesSetting struct {
 	OrderPaidSuccess         NotificationSceneTemplate `json:"order_paid_success"`
 	ManualFulfillmentPending NotificationSceneTemplate `json:"manual_fulfillment_pending"`
 	ProcurementFailed        NotificationSceneTemplate `json:"procurement_failed"`
+	ProcurementSucceeded     NotificationSceneTemplate `json:"procurement_succeeded"`
 	ProductAutoDeactivated   NotificationSceneTemplate `json:"product_auto_deactivated"`
 	ExceptionAlert           NotificationSceneTemplate `json:"exception_alert"`
 }
@@ -192,6 +194,7 @@ type NotificationScenePatch struct {
 	OrderPaidSuccess         *bool `json:"order_paid_success"`
 	ManualFulfillmentPending *bool `json:"manual_fulfillment_pending"`
 	ProcurementFailed        *bool `json:"procurement_failed"`
+	ProcurementSucceeded     *bool `json:"procurement_succeeded"`
 	ProductAutoDeactivated   *bool `json:"product_auto_deactivated"`
 	ExceptionAlert           *bool `json:"exception_alert"`
 }
@@ -202,6 +205,7 @@ type NotificationTemplatesPatch struct {
 	OrderPaidSuccess         *NotificationSceneTemplatePatch `json:"order_paid_success"`
 	ManualFulfillmentPending *NotificationSceneTemplatePatch `json:"manual_fulfillment_pending"`
 	ProcurementFailed        *NotificationSceneTemplatePatch `json:"procurement_failed"`
+	ProcurementSucceeded     *NotificationSceneTemplatePatch `json:"procurement_succeeded"`
 	ProductAutoDeactivated   *NotificationSceneTemplatePatch `json:"product_auto_deactivated"`
 	ExceptionAlert           *NotificationSceneTemplatePatch `json:"exception_alert"`
 }
@@ -247,6 +251,7 @@ func NotificationCenterDefaultSetting() NotificationCenterSetting {
 			OrderPaidSuccess:         true,
 			ManualFulfillmentPending: true,
 			ProcurementFailed:        true,
+			ProcurementSucceeded:     true,
 			ProductAutoDeactivated:   true,
 			ExceptionAlert:           true,
 		},
@@ -305,6 +310,20 @@ func NotificationCenterDefaultSetting() NotificationCenterSetting {
 				ENUS: NotificationLocalizedTemplate{
 					Title: "Upstream Procurement Failed",
 					Body:  "Local Order No: {{local_order_no}}\nProcurement ID: #{{procurement_order_id}}\nConnection: {{connection_name}}\nItems: {{items_summary}}\nOrder Amount: {{order_amount}} {{currency}}\nReason: {{error}}",
+				},
+			},
+			ProcurementSucceeded: NotificationSceneTemplate{
+				ZHCN: NotificationLocalizedTemplate{
+					Title: "上游采购重新下单成功通知",
+					Body:  "本地订单号：{{local_order_no}}\n采购单ID：#{{procurement_order_id}}\n上游采购订单号：{{upstream_order_no}}\n上游连接：{{connection_name}}\n订单金额：{{order_amount}} {{currency}}\n采购成本：{{cost_amount}} {{currency}}\n订单利润：{{profit_amount}} {{currency}}\n下单时间：{{order_time}}\n商品明细：\n{{items_summary}}",
+				},
+				ZHTW: NotificationLocalizedTemplate{
+					Title: "上游採購重新下單成功通知",
+					Body:  "本地訂單號：{{local_order_no}}\n採購單ID：#{{procurement_order_id}}\n上游採購訂單號：{{upstream_order_no}}\n上游連接：{{connection_name}}\n訂單金額：{{order_amount}} {{currency}}\n採購成本：{{cost_amount}} {{currency}}\n訂單利潤：{{profit_amount}} {{currency}}\n下單時間：{{order_time}}\n商品明細：\n{{items_summary}}",
+				},
+				ENUS: NotificationLocalizedTemplate{
+					Title: "Upstream Procurement Re-order Succeeded",
+					Body:  "Local Order No: {{local_order_no}}\nProcurement ID: #{{procurement_order_id}}\nUpstream Order No: {{upstream_order_no}}\nConnection: {{connection_name}}\nOrder Amount: {{order_amount}} {{currency}}\nProcurement Cost: {{cost_amount}} {{currency}}\nProfit: {{profit_amount}} {{currency}}\nOrder Time: {{order_time}}\nItems:\n{{items_summary}}",
 				},
 			},
 			ProductAutoDeactivated: NotificationSceneTemplate{
@@ -479,6 +498,7 @@ func NotificationCenterSettingToMap(setting NotificationCenterSetting) map[strin
 			"order_paid_success":         normalized.Scenes.OrderPaidSuccess,
 			"manual_fulfillment_pending": normalized.Scenes.ManualFulfillmentPending,
 			"procurement_failed":         normalized.Scenes.ProcurementFailed,
+			"procurement_succeeded":      normalized.Scenes.ProcurementSucceeded,
 			"product_auto_deactivated":   normalized.Scenes.ProductAutoDeactivated,
 			"exception_alert":            normalized.Scenes.ExceptionAlert,
 		},
@@ -487,6 +507,7 @@ func NotificationCenterSettingToMap(setting NotificationCenterSetting) map[strin
 			"order_paid_success":         notificationSceneTemplateToMap(normalized.Templates.OrderPaidSuccess),
 			"manual_fulfillment_pending": notificationSceneTemplateToMap(normalized.Templates.ManualFulfillmentPending),
 			"procurement_failed":         notificationSceneTemplateToMap(normalized.Templates.ProcurementFailed),
+			"procurement_succeeded":      notificationSceneTemplateToMap(normalized.Templates.ProcurementSucceeded),
 			"product_auto_deactivated":   notificationSceneTemplateToMap(normalized.Templates.ProductAutoDeactivated),
 			"exception_alert":            notificationSceneTemplateToMap(normalized.Templates.ExceptionAlert),
 		},
@@ -609,6 +630,9 @@ func ApplyNotificationCenterSettingPatch(current NotificationCenterSetting, patc
 		if patch.Scenes.ProcurementFailed != nil {
 			next.Scenes.ProcurementFailed = *patch.Scenes.ProcurementFailed
 		}
+		if patch.Scenes.ProcurementSucceeded != nil {
+			next.Scenes.ProcurementSucceeded = *patch.Scenes.ProcurementSucceeded
+		}
 		if patch.Scenes.ProductAutoDeactivated != nil {
 			next.Scenes.ProductAutoDeactivated = *patch.Scenes.ProductAutoDeactivated
 		}
@@ -628,6 +652,9 @@ func ApplyNotificationCenterSettingPatch(current NotificationCenterSetting, patc
 		}
 		if patch.Templates.ProcurementFailed != nil {
 			applyNotificationSceneTemplatePatch(&next.Templates.ProcurementFailed, patch.Templates.ProcurementFailed)
+		}
+		if patch.Templates.ProcurementSucceeded != nil {
+			applyNotificationSceneTemplatePatch(&next.Templates.ProcurementSucceeded, patch.Templates.ProcurementSucceeded)
 		}
 		if patch.Templates.ProductAutoDeactivated != nil {
 			applyNotificationSceneTemplatePatch(&next.Templates.ProductAutoDeactivated, patch.Templates.ProductAutoDeactivated)
@@ -655,6 +682,8 @@ func (s NotificationSceneSetting) IsSceneEnabled(eventType string) bool {
 		return s.ManualFulfillmentPending
 	case constants.NotificationEventProcurementFailed:
 		return s.ProcurementFailed
+	case constants.NotificationEventProcurementSucceeded:
+		return s.ProcurementSucceeded
 	case constants.NotificationEventProductAutoDeactivated:
 		return s.ProductAutoDeactivated
 	case constants.NotificationEventExceptionAlert, constants.NotificationEventExceptionAlertCheck:
@@ -675,6 +704,8 @@ func (s NotificationTemplatesSetting) TemplateByEvent(eventType string) Notifica
 		return s.ManualFulfillmentPending
 	case constants.NotificationEventProcurementFailed:
 		return s.ProcurementFailed
+	case constants.NotificationEventProcurementSucceeded:
+		return s.ProcurementSucceeded
 	case constants.NotificationEventProductAutoDeactivated:
 		return s.ProductAutoDeactivated
 	case constants.NotificationEventExceptionAlert, constants.NotificationEventExceptionAlertCheck:
@@ -740,6 +771,7 @@ func DecodeNotificationCenterSetting(raw jsonmap.JSON, fallback NotificationCent
 		next.Scenes.OrderPaidSuccess = settingsvalue.ReadBool(scenesMap, "order_paid_success", next.Scenes.OrderPaidSuccess)
 		next.Scenes.ManualFulfillmentPending = settingsvalue.ReadBool(scenesMap, "manual_fulfillment_pending", next.Scenes.ManualFulfillmentPending)
 		next.Scenes.ProcurementFailed = settingsvalue.ReadBool(scenesMap, "procurement_failed", next.Scenes.ProcurementFailed)
+		next.Scenes.ProcurementSucceeded = settingsvalue.ReadBool(scenesMap, "procurement_succeeded", next.Scenes.ProcurementSucceeded)
 		next.Scenes.ProductAutoDeactivated = settingsvalue.ReadBool(scenesMap, "product_auto_deactivated", next.Scenes.ProductAutoDeactivated)
 		next.Scenes.ExceptionAlert = settingsvalue.ReadBool(scenesMap, "exception_alert", next.Scenes.ExceptionAlert)
 	}
@@ -756,6 +788,9 @@ func DecodeNotificationCenterSetting(raw jsonmap.JSON, fallback NotificationCent
 		}
 		if sceneMap := settingsvalue.ToStringAnyMap(templatesMap["procurement_failed"]); sceneMap != nil {
 			next.Templates.ProcurementFailed = notificationSceneTemplateFromMap(sceneMap, next.Templates.ProcurementFailed)
+		}
+		if sceneMap := settingsvalue.ToStringAnyMap(templatesMap["procurement_succeeded"]); sceneMap != nil {
+			next.Templates.ProcurementSucceeded = notificationSceneTemplateFromMap(sceneMap, next.Templates.ProcurementSucceeded)
 		}
 		if sceneMap := settingsvalue.ToStringAnyMap(templatesMap["product_auto_deactivated"]); sceneMap != nil {
 			next.Templates.ProductAutoDeactivated = notificationSceneTemplateFromMap(sceneMap, next.Templates.ProductAutoDeactivated)
@@ -817,6 +852,7 @@ func normalizeNotificationTemplates(templates NotificationTemplatesSetting) Noti
 	templates.OrderPaidSuccess = normalizeNotificationSceneTemplate(templates.OrderPaidSuccess)
 	templates.ManualFulfillmentPending = normalizeNotificationSceneTemplate(templates.ManualFulfillmentPending)
 	templates.ProcurementFailed = normalizeNotificationSceneTemplate(templates.ProcurementFailed)
+	templates.ProcurementSucceeded = normalizeNotificationSceneTemplate(templates.ProcurementSucceeded)
 	templates.ProductAutoDeactivated = normalizeNotificationSceneTemplate(templates.ProductAutoDeactivated)
 	templates.ExceptionAlert = normalizeNotificationSceneTemplate(templates.ExceptionAlert)
 	return templates
