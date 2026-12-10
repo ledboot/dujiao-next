@@ -4,25 +4,29 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 	"unicode/utf8"
 
 	"github.com/dujiao-next/internal/constants"
 	"github.com/dujiao-next/internal/modules/notification/contract"
 )
 
-func TestSenderSendsStructuredEmbedCardViaWebhook(t *testing.T) {
+func TestSenderSendsMarkdownQuoteViaWebhook(t *testing.T) {
 	var gotPath, gotAuth, gotUA string
-	var gotPayload discordMessagePayload
+	var rawBody map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotPath = r.URL.Path
 		gotAuth = r.Header.Get("Authorization")
 		gotUA = r.Header.Get("User-Agent")
-		if err := json.NewDecoder(r.Body).Decode(&gotPayload); err != nil {
+		data, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Fatalf("read request body: %v", err)
+		}
+		if err := json.Unmarshal(data, &rawBody); err != nil {
 			t.Fatalf("decode request: %v", err)
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -30,9 +34,6 @@ func TestSenderSendsStructuredEmbedCardViaWebhook(t *testing.T) {
 	defer srv.Close()
 
 	sender := newSenderForTest(srv.Client(), srv.URL)
-	fixedTime := time.Date(2026, 12, 6, 3, 40, 0, 0, time.UTC)
-	sender.nowFunc = func() time.Time { return fixedTime }
-
 	webhookURL := srv.URL + "/api/webhooks/123456789012345678/demo-token"
 	err := sender.SendMessage(context.Background(), "", "  "+webhookURL+"  ", contract.DiscordMessage{
 		EventType: constants.NotificationEventProcurementFailed,
@@ -49,7 +50,7 @@ func TestSenderSendsStructuredEmbedCardViaWebhook(t *testing.T) {
 		}, "\n"),
 	})
 	if err != nil {
-		t.Fatalf("send webhook card: %v", err)
+		t.Fatalf("send webhook message: %v", err)
 	}
 	if gotPath != "/api/webhooks/123456789012345678/demo-token" {
 		t.Fatalf("unexpected webhook path: %q", gotPath)
@@ -60,34 +61,27 @@ func TestSenderSendsStructuredEmbedCardViaWebhook(t *testing.T) {
 	if !strings.HasPrefix(gotUA, "DiscordBot") {
 		t.Fatalf("unexpected user agent: %q", gotUA)
 	}
-	if gotPayload.Content != "@here" {
-		t.Fatalf("expected @here mention extracted to top-level content, got %q", gotPayload.Content)
+	if _, hasEmbeds := rawBody["embeds"]; hasEmbeds {
+		t.Fatalf("expected plain markdown message without embeds, got embeds=%#v", rawBody["embeds"])
 	}
-	if len(gotPayload.Embeds) != 1 {
-		t.Fatalf("expected 1 embed card, got %d", len(gotPayload.Embeds))
-	}
-	embed := gotPayload.Embeds[0]
-	if embed.Title != "上游采购下单失败告警" || embed.Color != discordColorError {
-		t.Fatalf("unexpected embed title/color: %+v", embed)
-	}
-	if embed.Timestamp != "2026-12-06T03:40:00Z" || embed.Footer == nil || embed.Footer.Text != "上游采购异常告警" {
-		t.Fatalf("unexpected embed footer/timestamp: %+v", embed)
-	}
-	if len(embed.Fields) != 5 {
-		t.Fatalf("expected 5 parsed fields, got %d: %+v", len(embed.Fields), embed.Fields)
-	}
-	if !embed.Fields[0].Inline || embed.Fields[0].Name != "本地订单号" || embed.Fields[0].Value != "DJ202612050001" {
-		t.Fatalf("unexpected first field: %+v", embed.Fields[0])
-	}
-	if embed.Fields[3].Inline || embed.Fields[3].Name != "商品明细" || embed.Fields[3].Value != "1. Claude Pro / 美区成品号 x1" {
-		t.Fatalf("expected full-width items field with list line preserved, got %+v", embed.Fields[3])
-	}
-	if embed.Fields[4].Inline || embed.Fields[4].Name != "失败原因" {
-		t.Fatalf("expected full-width reason field, got %+v", embed.Fields[4])
+	content, _ := rawBody["content"].(string)
+	want := strings.Join([]string{
+		"@here",
+		">>> ### 🔴 上游采购下单失败告警",
+		"**本地订单号**：DJ202612050001",
+		"**采购单ID**：#18",
+		"**上游连接**：主力上游货源站",
+		"**商品明细**：",
+		"1. Claude Pro / 美区成品号 x1",
+		"**失败原因**：上游账户余额不足 (insufficient_balance)",
+		"-# 上游采购异常告警",
+	}, "\n")
+	if content != want {
+		t.Fatalf("unexpected markdown content:\ngot:\n%s\n\nwant:\n%s", content, want)
 	}
 }
 
-func TestSenderSendsViaBotTokenAndEnforcesEmbedLimits(t *testing.T) {
+func TestSenderSendsViaBotTokenAndEnforcesContentLimit(t *testing.T) {
 	var gotPath, gotAuth string
 	var gotPayload discordMessagePayload
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -105,10 +99,10 @@ func TestSenderSendsViaBotTokenAndEnforcesEmbedLimits(t *testing.T) {
 		EventType: constants.NotificationEventOrderPaidSuccess,
 		Locale:    constants.LocaleEnUS,
 		Title:     "Order Payment Succeeded",
-		Body:      longParagraph,
+		Body:      "Order No: DJ202612100001\n" + longParagraph,
 	})
 	if err != nil {
-		t.Fatalf("send bot embed message: %v", err)
+		t.Fatalf("send bot message: %v", err)
 	}
 	if gotPath != "/api/v10/channels/1234567890123456789/messages" {
 		t.Fatalf("unexpected bot API path: %q", gotPath)
@@ -116,15 +110,30 @@ func TestSenderSendsViaBotTokenAndEnforcesEmbedLimits(t *testing.T) {
 	if gotAuth != "Bot my-token" {
 		t.Fatalf("unexpected Authorization header: %q", gotAuth)
 	}
-	if len(gotPayload.Embeds) != 1 {
-		t.Fatalf("expected 1 embed, got %d", len(gotPayload.Embeds))
+	if !strings.HasPrefix(gotPayload.Content, ">>> ### 🟢 Order Payment Succeeded\n**Order No**: DJ202612100001\n") {
+		t.Fatalf("unexpected content prefix: %q", gotPayload.Content[:min(120, len(gotPayload.Content))])
 	}
-	embed := gotPayload.Embeds[0]
-	if embed.Color != discordColorSuccess {
-		t.Fatalf("expected success color, got %x", embed.Color)
+	if utf8.RuneCountInString(gotPayload.Content) != discordMaxContentRunes || !strings.HasSuffix(gotPayload.Content, "...") {
+		t.Fatalf("expected content truncated to %d runes, got %d", discordMaxContentRunes, utf8.RuneCountInString(gotPayload.Content))
 	}
-	if utf8.RuneCountInString(embed.Description) != discordMaxEmbedDescRunes || !strings.HasSuffix(embed.Description, "...") {
-		t.Fatalf("expected description truncated to %d runes, got %d", discordMaxEmbedDescRunes, utf8.RuneCountInString(embed.Description))
+}
+
+func TestSenderFormatsProcurementSucceededMarkdownQuote(t *testing.T) {
+	payload := buildDiscordMarkdownPayload(contract.DiscordMessage{
+		EventType: constants.NotificationEventProcurementSucceeded,
+		Locale:    constants.LocaleZhCN,
+		Title:     "上游采购重新下单成功通知",
+		Body:      "本地订单号：DJ20261210-01\n采购单ID：#57\n上游采购订单号：UP20261210001",
+	})
+	want := strings.Join([]string{
+		">>> ### 🟢 上游采购重新下单成功通知",
+		"**本地订单号**：DJ20261210-01",
+		"**采购单ID**：#57",
+		"**上游采购订单号**：UP20261210001",
+		"-# 上游采购重新下单成功",
+	}, "\n")
+	if payload.Content != want {
+		t.Fatalf("unexpected procurement_succeeded payload:\ngot:\n%s\n\nwant:\n%s", payload.Content, want)
 	}
 }
 

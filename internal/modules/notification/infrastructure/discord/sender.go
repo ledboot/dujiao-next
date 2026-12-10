@@ -19,23 +19,16 @@ import (
 )
 
 const (
-	discordAPIBaseURL          = "https://discord.com/api/v10"
-	discordRequestTimeout      = 10 * time.Second
-	discordMaxContentRunes     = 2000
-	discordMaxEmbedTitleRunes  = 256
-	discordMaxEmbedDescRunes   = 4096
-	discordMaxEmbedFields      = 25
-	discordMaxFieldNameRunes   = 256
-	discordMaxFieldValueRunes  = 1024
-	discordMaxEmbedTotalRunes  = 5800
-	discordMaxInlineValueRunes = 36
-	discordUserAgent           = "DiscordBot (https://github.com/dujiao-next, 1.0)"
+	discordAPIBaseURL      = "https://discord.com/api/v10"
+	discordRequestTimeout  = 10 * time.Second
+	discordMaxContentRunes = 2000
+	discordUserAgent       = "DiscordBot (https://github.com/dujiao-next, 1.0)"
 
-	discordColorSuccess = 0x10B981 // 绿：支付成功 / 充值成功
-	discordColorWarning = 0xF59E0B // 黄：待人工交付 / 一般预警
-	discordColorOrange  = 0xF97316 // 橙：商品或规格自动下架
-	discordColorError   = 0xEF4444 // 红：上游采购失败 / 严重异常
-	discordColorDefault = 0x5865F2 // 蓝紫：默认通知
+	discordBadgeSuccess = "🟢" // 绿：支付成功 / 充值成功 / 采购重试成功
+	discordBadgeWarning = "🟡" // 黄：待人工交付 / 一般预警
+	discordBadgeOrange  = "🟠" // 橙：商品或规格自动下架
+	discordBadgeError   = "🔴" // 红：上游采购失败 / 严重异常
+	discordBadgeDefault = "🔵" // 蓝：默认通知
 )
 
 var (
@@ -44,36 +37,15 @@ var (
 	discordMentionPattern    = regexp.MustCompile(`(@everyone|@here|<@[!&]?\d+>)`)
 )
 
-type discordEmbedFooter struct {
-	Text string `json:"text"`
-}
-
-type discordEmbedField struct {
-	Name   string `json:"name"`
-	Value  string `json:"value"`
-	Inline bool   `json:"inline,omitempty"`
-}
-
-type discordEmbed struct {
-	Title       string              `json:"title,omitempty"`
-	Description string              `json:"description,omitempty"`
-	Color       int                 `json:"color"`
-	Fields      []discordEmbedField `json:"fields,omitempty"`
-	Footer      *discordEmbedFooter `json:"footer,omitempty"`
-	Timestamp   string              `json:"timestamp,omitempty"`
-}
-
 type discordMessagePayload struct {
-	Content string         `json:"content,omitempty"`
-	Embeds  []discordEmbed `json:"embeds"`
+	Content string `json:"content"`
 }
 
-// Sender 通过 Discord 官方频道 Webhook 或 Bot API 发送 Embed 消息卡片通知。
+// Sender 通过 Discord 官方频道 Webhook 或 Bot API 发送 Markdown 引用样式的纯文本通知。
 type Sender struct {
 	httpClient             *http.Client
 	apiBaseURL             string
 	allowCustomWebhookHost bool
-	nowFunc                func() time.Time
 }
 
 var _ contract.DiscordSender = (*Sender)(nil)
@@ -83,7 +55,6 @@ func New() *Sender {
 	return &Sender{
 		httpClient: &http.Client{Timeout: discordRequestTimeout},
 		apiBaseURL: discordAPIBaseURL,
-		nowFunc:    time.Now,
 	}
 }
 
@@ -98,11 +69,10 @@ func newSenderForTest(client *http.Client, apiBaseURL string) *Sender {
 		httpClient:             client,
 		apiBaseURL:             strings.TrimRight(strings.TrimSpace(apiBaseURL), "/"),
 		allowCustomWebhookHost: true,
-		nowFunc:                time.Now,
 	}
 }
 
-// SendMessage 向 Discord 频道 Webhook URL 或指定频道 ID 发送 Embed 消息卡片。
+// SendMessage 向 Discord 频道 Webhook URL 或指定频道 ID 发送纯文本 Markdown 引用样式通知。
 func (s *Sender) SendMessage(ctx context.Context, botToken, target string, message contract.DiscordMessage) error {
 	if s == nil || s.httpClient == nil {
 		return contract.ErrConfigInvalid
@@ -120,14 +90,10 @@ func (s *Sender) SendMessage(ctx context.Context, botToken, target string, messa
 		return err
 	}
 
-	now := time.Now()
-	if s.nowFunc != nil {
-		now = s.nowFunc()
-	}
-	wirePayload := buildDiscordCardPayload(message, now)
+	wirePayload := buildDiscordMarkdownPayload(message)
 	payload, err := json.Marshal(wirePayload)
 	if err != nil {
-		return fmt.Errorf("%w: encode discord embed message: %v", contract.ErrSendFailed, err)
+		return fmt.Errorf("%w: encode discord message: %v", contract.ErrSendFailed, err)
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
@@ -158,163 +124,126 @@ func (s *Sender) SendMessage(ctx context.Context, botToken, target string, messa
 	return nil
 }
 
-func buildDiscordCardPayload(msg contract.DiscordMessage, now time.Time) discordMessagePayload {
+func buildDiscordMarkdownPayload(msg contract.DiscordMessage) discordMessagePayload {
 	title := strings.TrimSpace(msg.Title)
 	body := strings.TrimSpace(strings.ReplaceAll(msg.Body, "\r\n", "\n"))
 	if title != "" && body == title {
 		body = ""
 	}
 
-	mentions := extractMentions(title + "\n" + body)
-	desc, fields := parseBodyIntoEmbedParts(body)
-	if title == "" && desc == "" && len(fields) == 0 {
-		desc = "-"
+	mentions := make([]string, 0)
+	seenMentions := make(map[string]struct{})
+	bodyLines := make([]string, 0)
+
+	if body != "" {
+		for _, rawLine := range strings.Split(body, "\n") {
+			trimmed := strings.TrimSpace(rawLine)
+			if trimmed == "" {
+				continue
+			}
+			if lineMentions, ok := extractStandaloneMentions(trimmed); ok {
+				for _, m := range lineMentions {
+					if _, exists := seenMentions[m]; exists {
+						continue
+					}
+					seenMentions[m] = struct{}{}
+					mentions = append(mentions, m)
+				}
+				continue
+			}
+			bodyLines = append(bodyLines, trimmed)
+		}
 	}
 
-	embed := discordEmbed{
-		Title:       truncateRunes(title, discordMaxEmbedTitleRunes),
-		Description: truncateRunes(desc, discordMaxEmbedDescRunes),
-		Color:       resolveEmbedColor(msg.EventType, msg.AlertLevel),
-		Fields:      fields,
-		Timestamp:   now.UTC().Format(time.RFC3339),
+	cardLines := make([]string, 0, len(bodyLines)+2)
+	if title != "" {
+		cardLines = append(cardLines, formatMarkdownTitle(title, msg.EventType, msg.AlertLevel))
 	}
-	if footerText := resolveEmbedFooter(msg.EventType, msg.Locale); footerText != "" {
-		embed.Footer = &discordEmbedFooter{Text: truncateRunes(footerText, 128)}
+	for _, line := range bodyLines {
+		if key, sep, val, ok := splitFieldHeader(line); ok {
+			if val != "" {
+				cardLines = append(cardLines, fmt.Sprintf("**%s**%s%s", key, sep, val))
+			} else {
+				cardLines = append(cardLines, fmt.Sprintf("**%s**%s", key, strings.TrimRight(sep, " ")))
+			}
+			continue
+		}
+		cardLines = append(cardLines, line)
 	}
-	enforceEmbedTotalLimit(&embed)
+	if footerText := resolveFooter(msg.EventType, msg.Locale); footerText != "" {
+		cardLines = append(cardLines, "-# "+footerText)
+	}
+	if len(cardLines) == 0 {
+		cardLines = append(cardLines, "-")
+	}
+
+	content := ">>> " + strings.Join(cardLines, "\n")
+	if len(mentions) > 0 {
+		content = strings.Join(mentions, " ") + "\n" + content
+	}
 
 	return discordMessagePayload{
-		Content: truncateRunes(mentions, discordMaxContentRunes),
-		Embeds:  []discordEmbed{embed},
+		Content: truncateRunes(content, discordMaxContentRunes),
 	}
 }
 
-type parsedBodySection struct {
-	name  string
-	lines []string
+func formatMarkdownTitle(title, eventType, alertLevel string) string {
+	for _, prefix := range []string{
+		discordBadgeSuccess, discordBadgeWarning, discordBadgeOrange, discordBadgeError, discordBadgeDefault,
+		"✅", "⚠️", "❌",
+	} {
+		if strings.HasPrefix(title, prefix) {
+			return "### " + title
+		}
+	}
+	return fmt.Sprintf("### %s %s", resolveStatusBadge(eventType, alertLevel), title)
 }
 
-func parseBodyIntoEmbedParts(body string) (string, []discordEmbedField) {
-	if strings.TrimSpace(body) == "" {
-		return "", nil
-	}
-	rawLines := strings.Split(body, "\n")
-	preamble := make([]string, 0)
-	sections := make([]parsedBodySection, 0)
-
-	for _, rawLine := range rawLines {
-		trimmed := strings.TrimSpace(rawLine)
-		if trimmed == "" {
-			continue
-		}
-		if key, val, ok := splitFieldHeader(trimmed); ok {
-			sec := parsedBodySection{name: key}
-			if val != "" {
-				sec.lines = append(sec.lines, val)
-			}
-			sections = append(sections, sec)
-			continue
-		}
-		if len(sections) == 0 {
-			preamble = append(preamble, trimmed)
-		} else {
-			last := &sections[len(sections)-1]
-			last.lines = append(last.lines, trimmed)
-		}
-	}
-
-	if len(sections) == 0 {
-		return strings.Join(preamble, "\n"), nil
-	}
-
-	fields := make([]discordEmbedField, 0, len(sections))
-	for _, sec := range sections {
-		val := strings.TrimSpace(strings.Join(sec.lines, "\n"))
-		if val == "" {
-			continue
-		}
-		if len(fields) >= discordMaxEmbedFields {
-			last := &fields[len(fields)-1]
-			combined := last.Value + "\n" + sec.name + ": " + val
-			last.Value = truncateRunes(combined, discordMaxFieldValueRunes)
-			last.Inline = false
-			continue
-		}
-		inline := len(sec.lines) == 1 &&
-			utf8.RuneCountInString(val) <= discordMaxInlineValueRunes &&
-			!isFullWidthFieldName(sec.name)
-		fields = append(fields, discordEmbedField{
-			Name:   truncateRunes(sec.name, discordMaxFieldNameRunes),
-			Value:  truncateRunes(val, discordMaxFieldValueRunes),
-			Inline: inline,
-		})
-	}
-
-	desc := strings.TrimSpace(strings.Join(preamble, "\n"))
-	if len(fields) == 0 && desc == "" {
-		return body, nil
-	}
-	return desc, fields
-}
-
-func splitFieldHeader(line string) (string, string, bool) {
+func splitFieldHeader(line string) (string, string, string, bool) {
 	if discordListPrefixPattern.MatchString(line) {
-		return "", "", false
+		return "", "", "", false
 	}
 	if idx := strings.Index(line, "："); idx > 0 {
 		key := strings.TrimSpace(line[:idx])
 		val := strings.TrimSpace(line[idx+len("："):])
 		keyRunes := utf8.RuneCountInString(key)
-		if keyRunes >= 1 && keyRunes <= 24 && !strings.ContainsAny(key, "/\\") {
-			return key, val, true
+		if keyRunes >= 1 && keyRunes <= 24 && !strings.ContainsAny(key, "/\\*") {
+			return key, "：", val, true
 		}
 	}
 	if idx := strings.IndexByte(line, ':'); idx > 0 {
 		key := strings.TrimSpace(line[:idx])
 		rest := line[idx+1:]
 		if (rest == "" || strings.HasPrefix(rest, " ")) && discordASCIIKeyPattern.MatchString(key) {
-			return key, strings.TrimSpace(rest), true
+			return key, ": ", strings.TrimSpace(rest), true
 		}
 	}
-	return "", "", false
+	return "", "", "", false
 }
 
-func isFullWidthFieldName(name string) bool {
-	lower := strings.ToLower(strings.TrimSpace(name))
-	for _, kw := range []string{
-		"明细", "明細", "详情", "詳情", "摘要", "原因", "待处理商品", "待處理商品",
-		"details", "reason", "summary", "items",
-	} {
-		if strings.Contains(lower, kw) {
-			return true
-		}
-	}
-	return false
-}
-
-func resolveEmbedColor(eventType, alertLevel string) int {
+func resolveStatusBadge(eventType, alertLevel string) string {
 	switch strings.ToLower(strings.TrimSpace(eventType)) {
 	case constants.NotificationEventOrderPaidSuccess,
 		constants.NotificationEventWalletRechargeSuccess,
 		constants.NotificationEventProcurementSucceeded:
-		return discordColorSuccess
+		return discordBadgeSuccess
 	case constants.NotificationEventManualFulfillmentPending:
-		return discordColorWarning
+		return discordBadgeWarning
 	case constants.NotificationEventProductAutoDeactivated:
-		return discordColorOrange
+		return discordBadgeOrange
 	case constants.NotificationEventProcurementFailed:
-		return discordColorError
+		return discordBadgeError
 	case constants.NotificationEventExceptionAlert, constants.NotificationEventExceptionAlertCheck:
 		if strings.EqualFold(strings.TrimSpace(alertLevel), "error") {
-			return discordColorError
+			return discordBadgeError
 		}
-		return discordColorWarning
+		return discordBadgeWarning
 	default:
-		return discordColorDefault
+		return discordBadgeDefault
 	}
 }
 
-func resolveEmbedFooter(eventType, locale string) string {
+func resolveFooter(eventType, locale string) string {
 	type label struct{ zhCN, zhTW, enUS string }
 	labels := map[string]label{
 		constants.NotificationEventWalletRechargeSuccess:    {"用户充值通知", "用戶儲值通知", "Wallet Recharge"},
@@ -340,47 +269,15 @@ func resolveEmbedFooter(eventType, locale string) string {
 	}
 }
 
-func extractMentions(text string) string {
-	matches := discordMentionPattern.FindAllString(text, -1)
+func extractStandaloneMentions(line string) ([]string, bool) {
+	matches := discordMentionPattern.FindAllString(line, -1)
 	if len(matches) == 0 {
-		return ""
+		return nil, false
 	}
-	seen := make(map[string]struct{}, len(matches))
-	unique := make([]string, 0, len(matches))
-	for _, m := range matches {
-		if _, ok := seen[m]; ok {
-			continue
-		}
-		seen[m] = struct{}{}
-		unique = append(unique, m)
+	if strings.TrimSpace(discordMentionPattern.ReplaceAllString(line, "")) != "" {
+		return nil, false
 	}
-	return strings.Join(unique, " ")
-}
-
-func enforceEmbedTotalLimit(embed *discordEmbed) {
-	if embed == nil {
-		return
-	}
-	total := utf8.RuneCountInString(embed.Title) + utf8.RuneCountInString(embed.Description)
-	if embed.Footer != nil {
-		total += utf8.RuneCountInString(embed.Footer.Text)
-	}
-	kept := make([]discordEmbedField, 0, len(embed.Fields))
-	for _, f := range embed.Fields {
-		fieldLen := utf8.RuneCountInString(f.Name) + utf8.RuneCountInString(f.Value)
-		if total+fieldLen <= discordMaxEmbedTotalRunes {
-			kept = append(kept, f)
-			total += fieldLen
-			continue
-		}
-		remaining := discordMaxEmbedTotalRunes - total - utf8.RuneCountInString(f.Name)
-		if remaining > 16 {
-			f.Value = truncateRunes(f.Value, remaining)
-			kept = append(kept, f)
-		}
-		break
-	}
-	embed.Fields = kept
+	return matches, true
 }
 
 func (s *Sender) resolveEndpoint(botToken, target string) (string, string, error) {
