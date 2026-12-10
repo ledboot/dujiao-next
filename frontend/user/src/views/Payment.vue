@@ -96,6 +96,14 @@
             <div class="lg:col-span-2 space-y-4">
               <div v-if="showQRCode"
                 class="bg-secondary border rounded-2xl p-4 sm:p-6 flex flex-col items-center justify-center text-center">
+                <CryptoPaymentDetailsCard
+                  v-if="hasCryptoPaymentDetails"
+                  class="mb-5"
+                  :details="cryptoPaymentDetails"
+                  :wallet-address="cryptoWalletAddress"
+                  :copied="walletAddressCopied"
+                  @copy="handleCopyWalletAddress"
+                />
                 <div class="text-sm text-muted-foreground mb-4">{{ paymentGuideTitle }}</div>
                 <div class="w-full max-w-[280px] sm:max-w-[240px] aspect-square rounded-xl overflow-hidden bg-white p-2">
                   <img :src="qrImageUrl" alt="QR Code" class="w-full h-full object-contain" />
@@ -105,25 +113,6 @@
                 </div>
                 <Pay502AmountNotice v-if="showPay502AmountNotice" :amount="payableAmountDisplay" />
                 <CryptoPaymentNotice v-if="showQRCode && hasCryptoPaymentDetails" />
-                <div v-if="hasCryptoPaymentDetails" class="mt-4 w-full max-w-xl space-y-2 rounded-xl border bg-white/5 p-3 text-left">
-                  <div
-                    v-for="item in cryptoPaymentDetails"
-                    :key="item.key"
-                    class="flex flex-col gap-1 border-b pb-2 last:border-b-0 last:pb-0 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
-                  >
-                    <span class="shrink-0 text-xs text-muted-foreground">{{ item.label }}</span>
-                    <span class="min-w-0 text-sm font-semibold text-foreground break-all sm:text-right">
-                      {{ item.value }}
-                      <span v-if="item.detail" class="ml-1 font-normal text-muted-foreground">({{ item.detail }})</span>
-                    </span>
-                  </div>
-                  <div v-if="cryptoWalletAddress" class="flex flex-wrap items-center justify-end gap-2 pt-1">
-                    <Button variant="secondary" size="sm" @click="handleCopyWalletAddress">
-                      {{ t('payment.copyWalletAddress') }}
-                    </Button>
-                    <span v-if="walletAddressCopied" class="text-xs text-success">{{ t('payment.copied') }}</span>
-                  </div>
-                </div>
               </div>
 
               <div v-else class="bg-secondary border rounded-2xl p-6">
@@ -385,7 +374,33 @@
                 }}</div>
             </div>
 
-            <div v-if="showQRCode" class="mt-6 grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+            <div v-if="showQRCode && hasCryptoPaymentDetails" class="mt-6 bg-secondary border rounded-2xl p-4 sm:p-6 flex flex-col items-center text-center">
+              <CryptoPaymentDetailsCard
+                class="mb-5"
+                :details="cryptoPaymentDetails"
+                :wallet-address="cryptoWalletAddress"
+                :copied="walletAddressCopied"
+                @copy="handleCopyWalletAddress"
+              />
+              <div class="text-sm font-semibold text-foreground mb-1">{{ paymentGuideTitle }}</div>
+              <div class="text-xs text-muted-foreground mb-4">{{ paymentGuideTip }}</div>
+              <div class="w-full max-w-[240px] aspect-square rounded-xl overflow-hidden bg-white p-2 flex items-center justify-center">
+                <img :src="qrImageUrl" alt="QR Code" class="w-full h-full object-contain" />
+              </div>
+              <div v-if="qrUsingPayLinkFallback" class="mt-3 text-xs text-muted-foreground">
+                {{ t('payment.qrFallbackHint') }}
+              </div>
+              <Pay502AmountNotice v-if="showPay502AmountNotice" :amount="payableAmountDisplay" />
+              <CryptoPaymentNotice />
+              <div v-if="paymentResult.pay_url" class="mt-4 flex flex-wrap items-center justify-center gap-2">
+                <Button type="button" variant="outline" size="sm" class="font-semibold" :disabled="payLinkDisabled" @click="handleCopyPayLink">
+                  <Copy class="h-4 w-4" aria-hidden="true" />
+                  {{ t('payment.copyPayLink') }}
+                </Button>
+                <span v-if="copied" class="text-xs text-success">{{ t('payment.copied') }}</span>
+              </div>
+            </div>
+            <div v-else-if="showQRCode" class="mt-6 grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
               <div
                 class="bg-secondary border rounded-xl p-4 flex items-center justify-center">
                 <img :src="qrImageUrl" alt="QR Code" class="w-48 h-48 object-contain" />
@@ -397,26 +412,6 @@
                   {{ t('payment.qrFallbackHint') }}
                 </div>
                 <Pay502AmountNotice v-if="showPay502AmountNotice" :amount="payableAmountDisplay" />
-                <CryptoPaymentNotice v-if="showQRCode && hasCryptoPaymentDetails" />
-                <div v-if="hasCryptoPaymentDetails" class="space-y-2 rounded-xl border bg-white/5 p-3">
-                  <div
-                    v-for="item in cryptoPaymentDetails"
-                    :key="item.key"
-                    class="flex flex-col gap-1 border-b pb-2 last:border-b-0 last:pb-0"
-                  >
-                    <span class="text-xs text-muted-foreground">{{ item.label }}</span>
-                    <span class="min-w-0 font-semibold text-foreground break-all">
-                      {{ item.value }}
-                      <span v-if="item.detail" class="ml-1 font-normal text-muted-foreground">({{ item.detail }})</span>
-                    </span>
-                  </div>
-                  <div v-if="cryptoWalletAddress" class="flex flex-wrap items-center gap-2 pt-1">
-                    <Button variant="secondary" size="sm" class="font-bold" @click="handleCopyWalletAddress">
-                      {{ t('payment.copyWalletAddress') }}
-                    </Button>
-                    <span v-if="walletAddressCopied" class="text-xs text-success">{{ t('payment.copied') }}</span>
-                  </div>
-                </div>
                 <div v-if="paymentResult.pay_url" class="pt-2 flex flex-wrap items-center gap-2">
                   <Button type="button" variant="outline" size="sm" class="font-semibold" :disabled="payLinkDisabled" @click="handleCopyPayLink">
                     <Copy class="h-4 w-4" aria-hidden="true" />
@@ -493,6 +488,7 @@
 <script setup lang="ts">
 import { orderPaidAmount, orderPayableAmount, orderSubtotalAmount } from '../utils/orderAmounts'
 import Pay502AmountNotice from '@/components/payment/Pay502AmountNotice.vue'
+import CryptoPaymentDetailsCard from '@/components/payment/CryptoPaymentDetailsCard.vue'
 import CryptoPaymentNotice from '@/components/payment/CryptoPaymentNotice.vue'
 import { useI18n } from 'vue-i18n'
 import { Copy, ExternalLink } from 'lucide-vue-next'
