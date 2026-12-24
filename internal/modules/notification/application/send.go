@@ -52,6 +52,9 @@ func (s *Service) SendTest(ctx context.Context, input contract.TestSendInput) er
 	variables["message"] = format.PickMessage(variables["message"], "test message")
 	title := format.RenderTemplate(template.Title, variables)
 	body := format.RenderTemplate(template.Body, variables)
+	if scene == constants.NotificationEventOrderPaidSuccess {
+		body = format.AppendInvoiceSummaryIfMissing(template.Body, body, variables)
+	}
 	if strings.TrimSpace(body) == "" {
 		body = title
 	}
@@ -184,6 +187,9 @@ func (s *Service) dispatchSingleEvent(ctx context.Context, setting settingsmessa
 	variables := format.BuildTemplateVariablesForLocale(payload, locale)
 	title := format.RenderTemplate(template.Title, variables)
 	body := format.RenderTemplate(template.Body, variables)
+	if strings.EqualFold(strings.TrimSpace(payload.EventType), constants.NotificationEventOrderPaidSuccess) {
+		body = format.AppendInvoiceSummaryIfMissing(template.Body, body, variables)
+	}
 	if strings.TrimSpace(body) == "" {
 		body = title
 	}

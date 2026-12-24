@@ -42,6 +42,18 @@ func BuildTestVariables(scene, locale string) map[string]interface{} {
 		}
 	case constants.NotificationEventOrderPaidSuccess:
 		nowText := time.Now().In(time.Local).Format("2006-01-02 15:04:05")
+		invoiceTypeLabel := BuildOrderInvoiceTypeLabel("general", locale)
+		invoiceTitle := localizedNotificationText(locale, "示例科技有限公司", "示例科技有限公司", "Example Tech Ltd.")
+		invoiceTaxNo := "91310000MA1FL00000"
+		invoiceEmail := "billing@example.com"
+		invoiceTaxAmount := "8.97"
+		invoiceSummary := strings.Join([]string{
+			localizedNotificationText(locale, "开票类型："+invoiceTypeLabel, "開票類型："+invoiceTypeLabel, "Invoice Type: "+invoiceTypeLabel),
+			localizedNotificationText(locale, "开票抬头："+invoiceTitle, "開票抬頭："+invoiceTitle, "Invoice Title: "+invoiceTitle),
+			localizedNotificationText(locale, "开票税号："+invoiceTaxNo, "開票稅號："+invoiceTaxNo, "Tax ID: "+invoiceTaxNo),
+			localizedNotificationText(locale, "发票邮箱："+invoiceEmail, "發票郵箱："+invoiceEmail, "Invoice Email: "+invoiceEmail),
+			localizedNotificationText(locale, "开票税额："+invoiceTaxAmount+" CNY", "開票稅額："+invoiceTaxAmount+" CNY", "Invoice Tax: "+invoiceTaxAmount+" CNY"),
+		}, "\n")
 		return map[string]interface{}{
 			"customer_label":            localizedNotificationText(locale, "张三 <zhangsan@example.com>", "張三 <zhangsan@example.com>", "Alex Zhang <zhangsan@example.com>"),
 			"customer_email":            "zhangsan@example.com",
@@ -49,6 +61,7 @@ func BuildTestVariables(scene, locale string) map[string]interface{} {
 			"upstream_order_no":         "DJ202603230099",
 			"procurement_order_id":      "#18",
 			"amount":                    "299.00",
+			"order_amount":              "299.00",
 			"cost_amount":               "240.00",
 			"profit_amount":             "+59.00",
 			"order_time":                nowText,
@@ -58,6 +71,13 @@ func BuildTestVariables(scene, locale string) map[string]interface{} {
 			"items_summary":             buildNotificationTestOrderItems(locale),
 			"fulfillment_items_summary": buildNotificationTestFulfillmentItems(locale),
 			"delivery_summary":          BuildDeliverySummary(locale, OrderItemCounts{Total: 2, Auto: 1, Manual: 1}),
+			"invoice_requested":         "true",
+			"invoice_type":              invoiceTypeLabel,
+			"invoice_title":             invoiceTitle,
+			"invoice_tax_no":            invoiceTaxNo,
+			"invoice_email":             invoiceEmail,
+			"invoice_tax_amount":        invoiceTaxAmount,
+			"invoice_summary":           invoiceSummary,
 		}
 	case constants.NotificationEventManualFulfillmentPending:
 		return map[string]interface{}{

@@ -8,6 +8,8 @@ import (
 
 	"github.com/dujiao-next/internal/constants"
 	"github.com/dujiao-next/internal/shared/jsonmap"
+	"github.com/dujiao-next/internal/shared/money"
+	"github.com/shopspring/decimal"
 )
 
 type OrderItemCounts struct {
@@ -89,6 +91,95 @@ func BuildDeliverySummary(locale string, counts OrderItemCounts) string {
 		fmt.Sprintf("共%d項，自動交付%d項，人工交付%d項，上游交付%d項", counts.Total, counts.Auto, counts.Manual, counts.Upstream),
 		fmt.Sprintf("Total %d items, auto %d, manual %d, upstream %d", counts.Total, counts.Auto, counts.Manual, counts.Upstream),
 	)
+}
+
+func BuildOrderInvoiceTypeLabel(invoiceType, locale string) string {
+	switch orderdomain.NormalizeInvoiceType(invoiceType) {
+	case orderdomain.InvoiceTypeGeneral:
+		return localizedNotificationText(locale, "普票（3%）", "普票（3%）", "General (3%)")
+	case orderdomain.InvoiceTypeSpecial:
+		return localizedNotificationText(locale, "专票（5%）", "專票（5%）", "Special (5%)")
+	default:
+		return ""
+	}
+}
+
+func BuildOrderInvoiceSummary(order *orderdomain.Order, paymentTaxAmount decimal.Decimal, locale string) string {
+	if order == nil {
+		return ""
+	}
+	invoiceType := order.ResolvedInvoiceType()
+	if invoiceType == orderdomain.InvoiceTypeNone {
+		return ""
+	}
+	typeLabel := BuildOrderInvoiceTypeLabel(invoiceType, locale)
+	lines := make([]string, 0, 5)
+	lines = append(lines, localizedNotificationText(
+		locale,
+		"开票类型："+typeLabel,
+		"開票類型："+typeLabel,
+		"Invoice Type: "+typeLabel,
+	))
+	if title := strings.TrimSpace(order.InvoiceTitle); title != "" {
+		lines = append(lines, localizedNotificationText(
+			locale,
+			"开票抬头："+title,
+			"開票抬頭："+title,
+			"Invoice Title: "+title,
+		))
+	}
+	if taxNo := strings.TrimSpace(order.InvoiceTaxNo); taxNo != "" {
+		lines = append(lines, localizedNotificationText(
+			locale,
+			"开票税号："+taxNo,
+			"開票稅號："+taxNo,
+			"Tax ID: "+taxNo,
+		))
+	}
+	if email := strings.TrimSpace(order.InvoiceEmail); email != "" {
+		lines = append(lines, localizedNotificationText(
+			locale,
+			"发票邮箱："+email,
+			"發票郵箱："+email,
+			"Invoice Email: "+email,
+		))
+	}
+	totalTax := order.TaxAmount.Decimal
+	if paymentTaxAmount.GreaterThan(decimal.Zero) {
+		totalTax = totalTax.Add(paymentTaxAmount)
+	} else if order.PaymentTaxAmount.Decimal.GreaterThan(decimal.Zero) {
+		totalTax = totalTax.Add(order.PaymentTaxAmount.Decimal)
+	}
+	totalTax = totalTax.Round(2)
+	if totalTax.GreaterThan(decimal.Zero) {
+		taxText := money.FromDecimal(totalTax).String()
+		if currency := strings.ToUpper(strings.TrimSpace(order.Currency)); currency != "" {
+			taxText += " " + currency
+		}
+		lines = append(lines, localizedNotificationText(
+			locale,
+			"开票税额："+taxText,
+			"開票稅額："+taxText,
+			"Invoice Tax: "+taxText,
+		))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func AppendInvoiceSummaryIfMissing(templateBody, renderedBody string, variables map[string]interface{}) string {
+	summary := PickMessage(variables["invoice_summary"], "")
+	if summary == "" {
+		return renderedBody
+	}
+	for _, match := range notificationTemplateVariablePattern.FindAllStringSubmatch(templateBody, -1) {
+		if len(match) == 2 && strings.HasPrefix(strings.ToLower(strings.TrimSpace(match[1])), "invoice_") {
+			return renderedBody
+		}
+	}
+	if strings.TrimSpace(renderedBody) == "" {
+		return summary
+	}
+	return renderedBody + "\n" + summary
 }
 
 func notificationFulfillmentLabel(locale, fulfillmentType string) string {

@@ -85,6 +85,49 @@ func (s *PaymentService) buildOrderNotificationPayload(order *orderdomain.Order,
 		expectedProcurementCount = 1
 	}
 
+	paidAmount := order.TotalAmount.Decimal.Add(order.CustomerFeeAmount.Decimal).Add(order.PaymentTaxAmount.Decimal)
+	if payment != nil && payment.Amount.Decimal.GreaterThan(decimal.Zero) {
+		paymentCurrency := strings.ToUpper(strings.TrimSpace(payment.Currency))
+		orderCurrency := strings.ToUpper(strings.TrimSpace(order.Currency))
+		if paymentCurrency == "" || orderCurrency == "" || paymentCurrency == orderCurrency {
+			if strings.EqualFold(strings.TrimSpace(payment.ProviderType), constants.PaymentProviderWallet) {
+				paidAmount = payment.Amount.Decimal
+			} else {
+				paidAmount = order.WalletPaidAmount.Decimal.Add(payment.Amount.Decimal)
+			}
+		}
+	}
+	paidAmount = paidAmount.Round(2)
+
+	paymentTaxAmount := decimal.Zero
+	if payment != nil && payment.TaxAmount.Decimal.GreaterThan(decimal.Zero) {
+		paymentTaxAmount = payment.TaxAmount.Decimal
+	}
+	invoiceType := order.ResolvedInvoiceType()
+	invoiceTypeLabel := notificationformat.BuildOrderInvoiceTypeLabel(invoiceType, locale)
+	invoiceSummary := notificationformat.BuildOrderInvoiceSummary(order, paymentTaxAmount, locale)
+	invoiceTaxAmount := ""
+	invoiceTitle := ""
+	invoiceTaxNo := ""
+	invoiceEmail := ""
+	invoiceRequested := "false"
+	if invoiceType != orderdomain.InvoiceTypeNone {
+		invoiceRequested = "true"
+		invoiceTitle = strings.TrimSpace(order.InvoiceTitle)
+		invoiceTaxNo = strings.TrimSpace(order.InvoiceTaxNo)
+		invoiceEmail = strings.TrimSpace(order.InvoiceEmail)
+		invoiceTaxTotal := order.TaxAmount.Decimal
+		if paymentTaxAmount.GreaterThan(decimal.Zero) {
+			invoiceTaxTotal = invoiceTaxTotal.Add(paymentTaxAmount)
+		} else if order.PaymentTaxAmount.Decimal.GreaterThan(decimal.Zero) {
+			invoiceTaxTotal = invoiceTaxTotal.Add(order.PaymentTaxAmount.Decimal)
+		}
+		invoiceTaxTotal = invoiceTaxTotal.Round(2)
+		if invoiceTaxTotal.GreaterThan(decimal.Zero) {
+			invoiceTaxAmount = money.FromDecimal(invoiceTaxTotal).String()
+		}
+	}
+
 	payload := jsonmap.JSON{
 		"order_id":                   fmt.Sprintf("%d", order.ID),
 		"order_no":                   strings.TrimSpace(order.OrderNo),
@@ -92,7 +135,8 @@ func (s *PaymentService) buildOrderNotificationPayload(order *orderdomain.Order,
 		"expected_procurement_count": fmt.Sprintf("%d", expectedProcurementCount),
 		"user_id":                    fmt.Sprintf("%d", order.UserID),
 		"guest_email":                strings.TrimSpace(order.GuestEmail),
-		"amount":                     order.TotalAmount.String(),
+		"amount":                     money.FromDecimal(paidAmount).String(),
+		"order_amount":               order.TotalAmount.String(),
 		"cost_amount":                costAmount,
 		"profit_amount":              profitAmount,
 		"order_time":                 orderTime,
@@ -110,6 +154,13 @@ func (s *PaymentService) buildOrderNotificationPayload(order *orderdomain.Order,
 		"manual_item_count":          fmt.Sprintf("%d", counts.Manual),
 		"upstream_item_count":        fmt.Sprintf("%d", counts.Upstream),
 		"payment_channel":            paymentChannel,
+		"invoice_requested":          invoiceRequested,
+		"invoice_type":               invoiceTypeLabel,
+		"invoice_title":              invoiceTitle,
+		"invoice_tax_no":             invoiceTaxNo,
+		"invoice_email":              invoiceEmail,
+		"invoice_tax_amount":         invoiceTaxAmount,
+		"invoice_summary":            invoiceSummary,
 	}
 	if payment != nil {
 		payload["payment_id"] = fmt.Sprintf("%d", payment.ID)

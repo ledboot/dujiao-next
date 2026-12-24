@@ -526,3 +526,115 @@ func TestProcurementSucceededRendersGreenDiscordCard(t *testing.T) {
 		}
 	}
 }
+
+func TestOrderPaidDiscordIncludesInvoiceForDefaultAndLegacyTemplatesAndOmitsWithoutInvoice(t *testing.T) {
+	invoiceSummary := strings.Join([]string{
+		"开票类型：普票（3%）",
+		"开票抬头：重庆大学",
+		"开票税号：12100000400002697C",
+		"发票邮箱：17636239185@163.com",
+		"开票税额：3.94 CNY",
+	}, "\n")
+
+	t.Run("default template with invoice renders once", func(t *testing.T) {
+		logService := NewLogService(&notificationLogRepositoryStub{})
+		discordSender := &notificationDiscordStub{}
+		setting := settingsmessaging.NotificationCenterDefaultSetting()
+		setting.DefaultLocale = constants.LocaleZhCN
+		setting.Channels.Discord = settingsmessaging.DiscordNotificationChannelSetting{
+			Enabled:    true,
+			Recipients: []string{"https://discord.com/api/webhooks/123456789012345678/secretTokenOK"},
+		}
+		service := NewService(notificationSettingsStub{notification: setting}, nil, nil, nil, logService, nil, nil, discordSender)
+
+		err := service.dispatchSingleEvent(context.Background(), setting, queue.NotificationDispatchPayload{
+			EventType: constants.NotificationEventOrderPaidSuccess,
+			BizType:   constants.NotificationBizTypeOrder,
+			BizID:     358,
+			Locale:    constants.LocaleZhCN,
+			Force:     true,
+			Data: map[string]interface{}{
+				"order_no":        "DJ20261223214543026108",
+				"amount":          "135.19",
+				"currency":        "CNY",
+				"invoice_summary": invoiceSummary,
+			},
+		})
+		if err != nil {
+			t.Fatalf("dispatch failed: %v", err)
+		}
+		body := discordSender.calls[0].message.Body
+		if strings.Count(body, "开票抬头：重庆大学") != 1 {
+			t.Fatalf("expected invoice summary exactly once, got:\n%s", body)
+		}
+		if !strings.Contains(body, "订单金额：135.19 CNY") {
+			t.Fatalf("expected actual paid amount in body, got:\n%s", body)
+		}
+	})
+
+	t.Run("legacy saved template without invoice placeholder auto-appends", func(t *testing.T) {
+		logService := NewLogService(&notificationLogRepositoryStub{})
+		discordSender := &notificationDiscordStub{}
+		setting := settingsmessaging.NotificationCenterDefaultSetting()
+		setting.DefaultLocale = constants.LocaleZhCN
+		setting.Templates.OrderPaidSuccess.ZHCN.Body = "订单号：{{order_no}}\n订单金额：{{amount}} {{currency}}"
+		setting.Channels.Discord = settingsmessaging.DiscordNotificationChannelSetting{
+			Enabled:    true,
+			Recipients: []string{"https://discord.com/api/webhooks/123456789012345678/secretTokenOK"},
+		}
+		service := NewService(notificationSettingsStub{notification: setting}, nil, nil, nil, logService, nil, nil, discordSender)
+
+		err := service.dispatchSingleEvent(context.Background(), setting, queue.NotificationDispatchPayload{
+			EventType: constants.NotificationEventOrderPaidSuccess,
+			BizType:   constants.NotificationBizTypeOrder,
+			BizID:     358,
+			Locale:    constants.LocaleZhCN,
+			Force:     true,
+			Data: map[string]interface{}{
+				"order_no":        "DJ20261223214543026108",
+				"amount":          "135.19",
+				"currency":        "CNY",
+				"invoice_summary": invoiceSummary,
+			},
+		})
+		if err != nil {
+			t.Fatalf("dispatch failed: %v", err)
+		}
+		body := discordSender.calls[0].message.Body
+		if strings.Count(body, "开票抬头：重庆大学") != 1 || !strings.Contains(body, "开票税额：3.94 CNY") {
+			t.Fatalf("expected auto-appended invoice summary once, got:\n%s", body)
+		}
+	})
+
+	t.Run("default template without invoice omits invoice lines", func(t *testing.T) {
+		logService := NewLogService(&notificationLogRepositoryStub{})
+		discordSender := &notificationDiscordStub{}
+		setting := settingsmessaging.NotificationCenterDefaultSetting()
+		setting.DefaultLocale = constants.LocaleZhCN
+		setting.Channels.Discord = settingsmessaging.DiscordNotificationChannelSetting{
+			Enabled:    true,
+			Recipients: []string{"https://discord.com/api/webhooks/123456789012345678/secretTokenOK"},
+		}
+		service := NewService(notificationSettingsStub{notification: setting}, nil, nil, nil, logService, nil, nil, discordSender)
+
+		err := service.dispatchSingleEvent(context.Background(), setting, queue.NotificationDispatchPayload{
+			EventType: constants.NotificationEventOrderPaidSuccess,
+			BizType:   constants.NotificationBizTypeOrder,
+			BizID:     356,
+			Locale:    constants.LocaleZhCN,
+			Force:     true,
+			Data: map[string]interface{}{
+				"order_no": "DJ20261221122454115037",
+				"amount":   "126.88",
+				"currency": "CNY",
+			},
+		})
+		if err != nil {
+			t.Fatalf("dispatch failed: %v", err)
+		}
+		body := discordSender.calls[0].message.Body
+		if strings.Contains(body, "开票") || strings.Contains(body, "发票") {
+			t.Fatalf("expected no invoice lines when not requested, got:\n%s", body)
+		}
+	})
+}

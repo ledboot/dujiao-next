@@ -400,7 +400,7 @@ func TestNotificationCenterDefaultSettingIncludesRichOrderVariables(t *testing.T
 	setting := settingsmessaging.NotificationCenterDefaultSetting()
 
 	orderBody := setting.Templates.OrderPaidSuccess.ZHCN.Body
-	if !strings.Contains(orderBody, "{{customer_email}}") || !strings.Contains(orderBody, "{{items_summary}}") {
+	if !strings.Contains(orderBody, "{{customer_email}}") || !strings.Contains(orderBody, "{{items_summary}}") || !strings.Contains(orderBody, "{{invoice_summary}}") {
 		t.Fatalf("order paid template should include rich variables, got: %s", orderBody)
 	}
 
@@ -809,4 +809,129 @@ func TestBuildOrderNotificationPayloadTracksUpstreamChildOrders(t *testing.T) {
 	if got := fmt.Sprintf("%v", payload["upstream_item_count"]); got != "1" {
 		t.Fatalf("upstream_item_count want 1 got %q", got)
 	}
+}
+
+func TestBuildOrderNotificationPayloadUsesActualPaidAmountAndIncludesInvoiceDetails(t *testing.T) {
+	svc := &PaymentService{}
+
+	t.Run("online payment with invoice surcharge and payment tax", func(t *testing.T) {
+		order := &orderdomain.Order{
+			ID:               358,
+			OrderNo:          "DJ20261223214543026108",
+			Currency:         "CNY",
+			Status:           constants.OrderStatusDelivered,
+			TotalAmount:      money.FromDecimal(decimal.RequireFromString("128.75")),
+			TaxAmount:        money.FromDecimal(decimal.RequireFromString("3.75")),
+			OnlinePaidAmount: money.FromDecimal(decimal.RequireFromString("128.75")),
+			InvoiceRequested: true,
+			InvoiceType:      orderdomain.InvoiceTypeGeneral,
+			InvoiceTitle:     "重庆大学",
+			InvoiceTaxNo:     "12100000400002697C",
+			InvoiceEmail:     "17636239185@163.com",
+			Items: []orderdomain.OrderItem{
+				{
+					TitleJSON:       jsonmap.JSON{"zh-CN": "ChatGPT Plus 官方直充（1个月）"},
+					Quantity:        1,
+					TotalPrice:      money.FromDecimal(decimal.RequireFromString("125.00")),
+					CostPrice:       money.FromDecimal(decimal.RequireFromString("110.00")),
+					FulfillmentType: constants.FulfillmentTypeUpstream,
+				},
+			},
+		}
+		payment := &paymentdomain.Payment{
+			ID:           183,
+			ProviderType: "mola",
+			ChannelType:  "alipay",
+			Currency:     "CNY",
+			Amount:       money.FromDecimal(decimal.RequireFromString("135.19")),
+			FeeAmount:    money.FromDecimal(decimal.RequireFromString("6.25")),
+			TaxAmount:    money.FromDecimal(decimal.RequireFromString("0.19")),
+			FeePolicy:    constants.PaymentFeePolicyCustomerSurcharge,
+		}
+
+		payload := svc.buildOrderNotificationPayload(order, payment)
+		if got := fmt.Sprintf("%v", payload["amount"]); got != "135.19" {
+			t.Fatalf("amount want 135.19 got %q", got)
+		}
+		if got := fmt.Sprintf("%v", payload["order_amount"]); got != "128.75" {
+			t.Fatalf("order_amount want 128.75 got %q", got)
+		}
+		if got := fmt.Sprintf("%v", payload["profit_amount"]); got != "+15.00" {
+			t.Fatalf("profit_amount want +15.00 got %q", got)
+		}
+		if got := fmt.Sprintf("%v", payload["invoice_requested"]); got != "true" {
+			t.Fatalf("invoice_requested want true got %q", got)
+		}
+		if got := fmt.Sprintf("%v", payload["invoice_tax_amount"]); got != "3.94" {
+			t.Fatalf("invoice_tax_amount want 3.94 got %q", got)
+		}
+		summary := fmt.Sprintf("%v", payload["invoice_summary"])
+		for _, want := range []string{
+			"开票类型：普票（3%）",
+			"开票抬头：重庆大学",
+			"开票税号：12100000400002697C",
+			"发票邮箱：17636239185@163.com",
+			"开票税额：3.94 CNY",
+		} {
+			if !strings.Contains(summary, want) {
+				t.Fatalf("invoice_summary missing %q, got:\n%s", want, summary)
+			}
+		}
+	})
+
+	t.Run("mixed wallet and online payment with surcharge", func(t *testing.T) {
+		order := &orderdomain.Order{
+			ID:               336,
+			OrderNo:          "DJ20261210144954255512",
+			Currency:         "CNY",
+			TotalAmount:      money.FromDecimal(decimal.RequireFromString("125.00")),
+			WalletPaidAmount: money.FromDecimal(decimal.RequireFromString("120.00")),
+			OnlinePaidAmount: money.FromDecimal(decimal.RequireFromString("5.00")),
+		}
+		payment := &paymentdomain.Payment{
+			ID:           170,
+			ProviderType: "502v2",
+			ChannelType:  "alipay",
+			Currency:     "CNY",
+			Amount:       money.FromDecimal(decimal.RequireFromString("5.08")),
+			FeeAmount:    money.FromDecimal(decimal.RequireFromString("0.08")),
+			FeePolicy:    constants.PaymentFeePolicyCustomerSurcharge,
+		}
+
+		payload := svc.buildOrderNotificationPayload(order, payment)
+		if got := fmt.Sprintf("%v", payload["amount"]); got != "125.08" {
+			t.Fatalf("mixed paid amount want 125.08 got %q", got)
+		}
+		if got := fmt.Sprintf("%v", payload["invoice_requested"]); got != "false" {
+			t.Fatalf("invoice_requested want false got %q", got)
+		}
+		if got := fmt.Sprintf("%v", payload["invoice_summary"]); got != "" {
+			t.Fatalf("invoice_summary want empty got %q", got)
+		}
+		if got := fmt.Sprintf("%v", payload["invoice_title"]); got != "" {
+			t.Fatalf("invoice_title want empty got %q", got)
+		}
+	})
+
+	t.Run("pure wallet payment does not double count", func(t *testing.T) {
+		order := &orderdomain.Order{
+			ID:               316,
+			OrderNo:          "DJ20261202151806907444",
+			Currency:         "CNY",
+			TotalAmount:      money.FromDecimal(decimal.RequireFromString("125.00")),
+			WalletPaidAmount: money.FromDecimal(decimal.RequireFromString("125.00")),
+		}
+		payment := &paymentdomain.Payment{
+			ID:           160,
+			ProviderType: constants.PaymentProviderWallet,
+			ChannelType:  constants.PaymentChannelTypeBalance,
+			Currency:     "CNY",
+			Amount:       money.FromDecimal(decimal.RequireFromString("125.00")),
+		}
+
+		payload := svc.buildOrderNotificationPayload(order, payment)
+		if got := fmt.Sprintf("%v", payload["amount"]); got != "125.00" {
+			t.Fatalf("wallet paid amount want 125.00 got %q", got)
+		}
+	})
 }

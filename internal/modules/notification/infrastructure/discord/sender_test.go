@@ -137,6 +137,37 @@ func TestSenderFormatsProcurementSucceededMarkdownQuote(t *testing.T) {
 	}
 }
 
+func TestSenderBoldsInvoiceFieldsInOrderPaidMarkdownQuote(t *testing.T) {
+	payload := buildDiscordMarkdownPayload(contract.DiscordMessage{
+		EventType: constants.NotificationEventOrderPaidSuccess,
+		Locale:    constants.LocaleZhCN,
+		Title:     "订单支付成功通知",
+		Body: strings.Join([]string{
+			"订单号：DJ20261223214543026108",
+			"订单金额：135.19 CNY",
+			"开票类型：普票（3%）",
+			"开票抬头：重庆大学",
+			"开票税号：12100000400002697C",
+			"发票邮箱：17636239185@163.com",
+			"开票税额：3.94 CNY",
+		}, "\n"),
+	})
+	want := strings.Join([]string{
+		">>> ### 🟢 订单支付成功通知",
+		"**订单号**：DJ20261223214543026108",
+		"**订单金额**：135.19 CNY",
+		"**开票类型**：普票（3%）",
+		"**开票抬头**：重庆大学",
+		"**开票税号**：12100000400002697C",
+		"**发票邮箱**：17636239185@163.com",
+		"**开票税额**：3.94 CNY",
+		"-# 订单支付成功",
+	}, "\n")
+	if payload.Content != want {
+		t.Fatalf("unexpected order_paid invoice payload:\ngot:\n%s\n\nwant:\n%s", payload.Content, want)
+	}
+}
+
 func TestSenderRejectsInvalidTargetAndPropagatesAPIError(t *testing.T) {
 	prodSender := New()
 	for _, tc := range []struct {
