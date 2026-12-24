@@ -46,6 +46,7 @@ type OrderRefundConfig struct {
 type SiteBrand struct {
 	SiteName string
 	SiteURL  string
+	SiteLogo string
 }
 
 // RegistrationEmailDomainPolicy 描述注册邮箱域名白名单策略。
@@ -400,9 +401,14 @@ func (s *Service) GetSiteBrand() (SiteBrand, error) {
 	if !ok || brand == nil {
 		return SiteBrand{}, nil
 	}
+	siteLogo := normalizeSettingText(brand["site_logo"])
+	if siteLogo == "" {
+		siteLogo = normalizeSettingText(brand["site_icon"])
+	}
 	return SiteBrand{
 		SiteName: normalizeSettingText(brand["site_name"]),
 		SiteURL:  strings.TrimRight(normalizeSettingText(brand["site_url"]), "/"),
+		SiteLogo: siteLogo,
 	}, nil
 }
 

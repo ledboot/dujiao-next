@@ -4,11 +4,18 @@ import (
 	"errors"
 	"fmt"
 	"net/mail"
+	"net/url"
 	"strings"
 
 	"github.com/dujiao-next/internal/config"
 	settingsvalue "github.com/dujiao-next/internal/modules/settings/schema/value"
 	"github.com/dujiao-next/internal/shared/jsonmap"
+)
+
+const (
+	EmailProviderSMTP    = "smtp"
+	EmailProviderResend  = "resend"
+	DefaultResendBaseURL = "https://api.resend.com"
 )
 
 var ErrSMTPConfigInvalid = errors.New("smtp config invalid")
@@ -21,9 +28,10 @@ type SMTPVerifyCodeSetting struct {
 	Length              int `json:"length"`
 }
 
-// SMTPSetting SMTP 配置实体。
+// SMTPSetting SMTP/邮件发送配置实体。
 type SMTPSetting struct {
 	Enabled                  bool                  `json:"enabled"`
+	Provider                 string                `json:"provider"`
 	Host                     string                `json:"host"`
 	Port                     int                   `json:"port"`
 	Username                 string                `json:"username"`
@@ -32,6 +40,8 @@ type SMTPSetting struct {
 	FromName                 string                `json:"from_name"`
 	UseTLS                   bool                  `json:"use_tls"`
 	UseSSL                   bool                  `json:"use_ssl"`
+	ResendAPIKey             string                `json:"resend_api_key"`
+	ResendBaseURL            string                `json:"resend_base_url"`
 	OrderNotificationEnabled bool                  `json:"order_notification_enabled"`
 	VerifyCode               SMTPVerifyCodeSetting `json:"verify_code"`
 }
@@ -44,9 +54,10 @@ type SMTPVerifyCodePatch struct {
 	Length              *int `json:"length"`
 }
 
-// SMTPSettingPatch SMTP 配置补丁（支持部分更新）。
+// SMTPSettingPatch SMTP/邮件发送配置补丁（支持部分更新）。
 type SMTPSettingPatch struct {
 	Enabled                  *bool                `json:"enabled"`
+	Provider                 *string              `json:"provider"`
 	Host                     *string              `json:"host"`
 	Port                     *int                 `json:"port"`
 	Username                 *string              `json:"username"`
@@ -55,6 +66,8 @@ type SMTPSettingPatch struct {
 	FromName                 *string              `json:"from_name"`
 	UseTLS                   *bool                `json:"use_tls"`
 	UseSSL                   *bool                `json:"use_ssl"`
+	ResendAPIKey             *string              `json:"resend_api_key"`
+	ResendBaseURL            *string              `json:"resend_base_url"`
 	OrderNotificationEnabled *bool                `json:"order_notification_enabled"`
 	VerifyCode               *SMTPVerifyCodePatch `json:"verify_code"`
 }
@@ -63,6 +76,7 @@ type SMTPSettingPatch struct {
 func DefaultSMTPSetting(cfg config.EmailConfig) SMTPSetting {
 	setting := SMTPSetting{
 		Enabled:                  cfg.Enabled,
+		Provider:                 strings.TrimSpace(cfg.Provider),
 		Host:                     strings.TrimSpace(cfg.Host),
 		Port:                     cfg.Port,
 		Username:                 strings.TrimSpace(cfg.Username),
@@ -71,6 +85,8 @@ func DefaultSMTPSetting(cfg config.EmailConfig) SMTPSetting {
 		FromName:                 strings.TrimSpace(cfg.FromName),
 		UseTLS:                   cfg.UseTLS,
 		UseSSL:                   cfg.UseSSL,
+		ResendAPIKey:             strings.TrimSpace(cfg.ResendAPIKey),
+		ResendBaseURL:            strings.TrimSpace(cfg.ResendBaseURL),
 		OrderNotificationEnabled: true,
 		VerifyCode: SMTPVerifyCodeSetting{
 			ExpireMinutes:       cfg.VerifyCode.ExpireMinutes,
@@ -84,11 +100,20 @@ func DefaultSMTPSetting(cfg config.EmailConfig) SMTPSetting {
 
 // NormalizeSMTPSetting 归一化 SMTP 配置并补齐默认值。
 func NormalizeSMTPSetting(setting SMTPSetting) SMTPSetting {
+	setting.Provider = strings.ToLower(strings.TrimSpace(setting.Provider))
+	if setting.Provider == "" {
+		setting.Provider = EmailProviderSMTP
+	}
 	setting.Host = strings.TrimSpace(setting.Host)
 	setting.Username = strings.TrimSpace(setting.Username)
 	setting.Password = strings.TrimSpace(setting.Password)
 	setting.From = strings.TrimSpace(setting.From)
 	setting.FromName = strings.TrimSpace(setting.FromName)
+	setting.ResendAPIKey = strings.TrimSpace(setting.ResendAPIKey)
+	setting.ResendBaseURL = strings.TrimRight(strings.TrimSpace(setting.ResendBaseURL), "/")
+	if setting.ResendBaseURL == "" {
+		setting.ResendBaseURL = DefaultResendBaseURL
+	}
 
 	if setting.Port <= 0 || setting.Port > 65535 {
 		setting.Port = 587
@@ -110,13 +135,14 @@ func NormalizeSMTPSetting(setting SMTPSetting) SMTPSetting {
 	return setting
 }
 
-// ValidateSMTPSetting 校验 SMTP 配置合法性。
+// ValidateSMTPSetting 校验 SMTP/邮件发送配置合法性。
 func ValidateSMTPSetting(setting SMTPSetting) error {
-	if setting.Port <= 0 || setting.Port > 65535 {
-		return fmt.Errorf("%w: SMTP 端口必须在 1-65535", ErrSMTPConfigInvalid)
+	provider := strings.ToLower(strings.TrimSpace(setting.Provider))
+	if provider == "" {
+		provider = EmailProviderSMTP
 	}
-	if setting.UseTLS && setting.UseSSL {
-		return fmt.Errorf("%w: TLS 与 SSL 不能同时开启", ErrSMTPConfigInvalid)
+	if provider != EmailProviderSMTP && provider != EmailProviderResend {
+		return fmt.Errorf("%w: 发信方式仅支持 smtp 或 resend", ErrSMTPConfigInvalid)
 	}
 	if setting.VerifyCode.Length < 4 || setting.VerifyCode.Length > 10 {
 		return fmt.Errorf("%w: 验证码长度需在 4-10 之间", ErrSMTPConfigInvalid)
@@ -130,17 +156,36 @@ func ValidateSMTPSetting(setting SMTPSetting) error {
 	if setting.VerifyCode.MaxAttempts <= 0 {
 		return fmt.Errorf("%w: 验证码尝试次数必须大于 0", ErrSMTPConfigInvalid)
 	}
+	if provider == EmailProviderSMTP {
+		if setting.Port <= 0 || setting.Port > 65535 {
+			return fmt.Errorf("%w: SMTP 端口必须在 1-65535", ErrSMTPConfigInvalid)
+		}
+		if setting.UseTLS && setting.UseSSL {
+			return fmt.Errorf("%w: TLS 与 SSL 不能同时开启", ErrSMTPConfigInvalid)
+		}
+	} else {
+		parsed, err := url.Parse(strings.TrimSpace(setting.ResendBaseURL))
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || strings.TrimSpace(parsed.Host) == "" {
+			return fmt.Errorf("%w: Resend API 地址格式无效", ErrSMTPConfigInvalid)
+		}
+	}
 	if !setting.Enabled {
 		return nil
-	}
-	if strings.TrimSpace(setting.Host) == "" {
-		return fmt.Errorf("%w: SMTP 主机不能为空", ErrSMTPConfigInvalid)
 	}
 	if strings.TrimSpace(setting.From) == "" {
 		return fmt.Errorf("%w: 发件人邮箱不能为空", ErrSMTPConfigInvalid)
 	}
 	if _, err := mail.ParseAddress(setting.From); err != nil {
 		return fmt.Errorf("%w: 发件人邮箱格式无效", ErrSMTPConfigInvalid)
+	}
+	if provider == EmailProviderResend {
+		if strings.TrimSpace(setting.ResendAPIKey) == "" {
+			return fmt.Errorf("%w: Resend API Key 不能为空", ErrSMTPConfigInvalid)
+		}
+		return nil
+	}
+	if strings.TrimSpace(setting.Host) == "" {
+		return fmt.Errorf("%w: SMTP 主机不能为空", ErrSMTPConfigInvalid)
 	}
 	return nil
 }
@@ -149,15 +194,18 @@ func ValidateSMTPSetting(setting SMTPSetting) error {
 func SMTPSettingToConfig(setting SMTPSetting) config.EmailConfig {
 	normalized := NormalizeSMTPSetting(setting)
 	return config.EmailConfig{
-		Enabled:  normalized.Enabled,
-		Host:     normalized.Host,
-		Port:     normalized.Port,
-		Username: normalized.Username,
-		Password: normalized.Password,
-		From:     normalized.From,
-		FromName: normalized.FromName,
-		UseTLS:   normalized.UseTLS,
-		UseSSL:   normalized.UseSSL,
+		Enabled:       normalized.Enabled,
+		Provider:      normalized.Provider,
+		Host:          normalized.Host,
+		Port:          normalized.Port,
+		Username:      normalized.Username,
+		Password:      normalized.Password,
+		From:          normalized.From,
+		FromName:      normalized.FromName,
+		UseTLS:        normalized.UseTLS,
+		UseSSL:        normalized.UseSSL,
+		ResendAPIKey:  normalized.ResendAPIKey,
+		ResendBaseURL: normalized.ResendBaseURL,
 		VerifyCode: config.VerifyCodeConfig{
 			ExpireMinutes:       normalized.VerifyCode.ExpireMinutes,
 			SendIntervalSeconds: normalized.VerifyCode.SendIntervalSeconds,
@@ -172,6 +220,7 @@ func EncodeSMTPSetting(setting SMTPSetting) jsonmap.JSON {
 	normalized := NormalizeSMTPSetting(setting)
 	return jsonmap.JSON{
 		"enabled":                    normalized.Enabled,
+		"provider":                   normalized.Provider,
 		"host":                       normalized.Host,
 		"port":                       normalized.Port,
 		"username":                   normalized.Username,
@@ -180,6 +229,8 @@ func EncodeSMTPSetting(setting SMTPSetting) jsonmap.JSON {
 		"from_name":                  normalized.FromName,
 		"use_tls":                    normalized.UseTLS,
 		"use_ssl":                    normalized.UseSSL,
+		"resend_api_key":             normalized.ResendAPIKey,
+		"resend_base_url":            normalized.ResendBaseURL,
 		"order_notification_enabled": normalized.OrderNotificationEnabled,
 		"verify_code": map[string]interface{}{
 			"expire_minutes":        normalized.VerifyCode.ExpireMinutes,
@@ -195,6 +246,7 @@ func MaskSMTPSettingForAdmin(setting SMTPSetting) jsonmap.JSON {
 	normalized := NormalizeSMTPSetting(setting)
 	return jsonmap.JSON{
 		"enabled":                    normalized.Enabled,
+		"provider":                   normalized.Provider,
 		"host":                       normalized.Host,
 		"port":                       normalized.Port,
 		"username":                   normalized.Username,
@@ -204,6 +256,9 @@ func MaskSMTPSettingForAdmin(setting SMTPSetting) jsonmap.JSON {
 		"from_name":                  normalized.FromName,
 		"use_tls":                    normalized.UseTLS,
 		"use_ssl":                    normalized.UseSSL,
+		"resend_api_key":             "",
+		"has_resend_api_key":         normalized.ResendAPIKey != "",
+		"resend_base_url":            normalized.ResendBaseURL,
 		"order_notification_enabled": normalized.OrderNotificationEnabled,
 		"verify_code": map[string]interface{}{
 			"expire_minutes":        normalized.VerifyCode.ExpireMinutes,
@@ -223,6 +278,11 @@ func DecodeSMTPSetting(raw jsonmap.JSON, fallback SMTPSetting) SMTPSetting {
 
 	if value, exists := raw["enabled"]; exists {
 		next.Enabled = settingsvalue.ParseBool(value)
+	}
+	if value, exists := raw["provider"]; exists {
+		if text, ok := value.(string); ok {
+			next.Provider = text
+		}
 	}
 	if value, exists := raw["host"]; exists {
 		if text, ok := value.(string); ok {
@@ -259,6 +319,16 @@ func DecodeSMTPSetting(raw jsonmap.JSON, fallback SMTPSetting) SMTPSetting {
 	}
 	if value, exists := raw["use_ssl"]; exists {
 		next.UseSSL = settingsvalue.ParseBool(value)
+	}
+	if value, exists := raw["resend_api_key"]; exists {
+		if text, ok := value.(string); ok {
+			next.ResendAPIKey = text
+		}
+	}
+	if value, exists := raw["resend_base_url"]; exists {
+		if text, ok := value.(string); ok {
+			next.ResendBaseURL = text
+		}
 	}
 	if value, exists := raw["order_notification_enabled"]; exists {
 		next.OrderNotificationEnabled = settingsvalue.ParseBool(value)
@@ -298,6 +368,9 @@ func ApplySMTPSettingPatch(current SMTPSetting, patch SMTPSettingPatch) (SMTPSet
 	if patch.Enabled != nil {
 		next.Enabled = *patch.Enabled
 	}
+	if patch.Provider != nil {
+		next.Provider = strings.ToLower(strings.TrimSpace(*patch.Provider))
+	}
 	if patch.Host != nil {
 		next.Host = strings.TrimSpace(*patch.Host)
 	}
@@ -324,6 +397,15 @@ func ApplySMTPSettingPatch(current SMTPSetting, patch SMTPSettingPatch) (SMTPSet
 	}
 	if patch.UseSSL != nil {
 		next.UseSSL = *patch.UseSSL
+	}
+	if patch.ResendAPIKey != nil {
+		apiKey := strings.TrimSpace(*patch.ResendAPIKey)
+		if apiKey != "" {
+			next.ResendAPIKey = apiKey
+		}
+	}
+	if patch.ResendBaseURL != nil {
+		next.ResendBaseURL = strings.TrimRight(strings.TrimSpace(*patch.ResendBaseURL), "/")
 	}
 	if patch.OrderNotificationEnabled != nil {
 		next.OrderNotificationEnabled = *patch.OrderNotificationEnabled

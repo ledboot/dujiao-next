@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import { Button } from '@/components/ui/button'
@@ -25,6 +25,7 @@ interface OrderEmailTemplateData {
     delivered_with_content: OrderEmailSceneTemplate
     refunded: OrderEmailSceneTemplate
     partially_refunded: OrderEmailSceneTemplate
+    invoice_sent: OrderEmailSceneTemplate
   }
   guest_tip: Record<SupportedLanguage, string>
 }
@@ -69,6 +70,7 @@ const form = reactive({
     delivered_with_content: createSceneTemplate(),
     refunded: createSceneTemplate(),
     partially_refunded: createSceneTemplate(),
+    invoice_sent: createSceneTemplate(),
   },
   guest_tip: { 'zh-CN': '', 'zh-TW': '', 'en-US': '' } as Record<SupportedLanguage, string>,
 })
@@ -86,7 +88,7 @@ syncFromProps()
 
 watch(() => props.data, syncFromProps, { deep: true })
 
-const templateVariables = [
+const orderTemplateVariables = [
   { key: 'order_no', label: () => t('admin.settings.orderEmailTemplate.variableList.order_no') },
   { key: 'status', label: () => t('admin.settings.orderEmailTemplate.variableList.status') },
   { key: 'amount', label: () => t('admin.settings.orderEmailTemplate.variableList.amount') },
@@ -94,9 +96,29 @@ const templateVariables = [
   { key: 'refund_reason', label: () => t('admin.settings.orderEmailTemplate.variableList.refund_reason') },
   { key: 'currency', label: () => t('admin.settings.orderEmailTemplate.variableList.currency') },
   { key: 'fulfillment_info', label: () => t('admin.settings.orderEmailTemplate.variableList.fulfillment_info') },
+  { key: 'instructions', label: () => t('admin.settings.orderEmailTemplate.variableList.instructions') },
   { key: 'site_name', label: () => t('admin.settings.orderEmailTemplate.variableList.site_name') },
   { key: 'site_url', label: () => t('admin.settings.orderEmailTemplate.variableList.site_url') },
 ]
+
+const invoiceTemplateVariables = [
+  { key: 'order_no', label: () => t('admin.settings.orderEmailTemplate.variableList.order_no') },
+  { key: 'invoice_type', label: () => t('admin.settings.orderEmailTemplate.variableList.invoice_type') },
+  { key: 'invoice_title', label: () => t('admin.settings.orderEmailTemplate.variableList.invoice_title') },
+  { key: 'invoice_tax_no', label: () => t('admin.settings.orderEmailTemplate.variableList.invoice_tax_no') },
+  { key: 'invoice_email', label: () => t('admin.settings.orderEmailTemplate.variableList.invoice_email') },
+  { key: 'amount', label: () => t('admin.settings.orderEmailTemplate.variableList.amount') },
+  { key: 'tax_amount', label: () => t('admin.settings.orderEmailTemplate.variableList.tax_amount') },
+  { key: 'currency', label: () => t('admin.settings.orderEmailTemplate.variableList.currency') },
+  { key: 'attachment_name', label: () => t('admin.settings.orderEmailTemplate.variableList.attachment_name') },
+  { key: 'remark', label: () => t('admin.settings.orderEmailTemplate.variableList.remark') },
+  { key: 'site_name', label: () => t('admin.settings.orderEmailTemplate.variableList.site_name') },
+  { key: 'site_url', label: () => t('admin.settings.orderEmailTemplate.variableList.site_url') },
+]
+
+const templateVariables = computed(() =>
+  currentScene.value === 'invoice_sent' ? invoiceTemplateVariables : orderTemplateVariables,
+)
 
 const notifyErrorIfNeeded = (err: unknown, fallback: string) => {
   const known = err as Error & { __notified?: boolean }
@@ -192,6 +214,12 @@ defineExpose({ save, submitting })
 
         <!-- 当前场景模板编辑 -->
         <div class="space-y-4 rounded-lg border border-border p-4">
+          <div
+            v-if="currentScene === 'invoice_sent'"
+            class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300"
+          >
+            {{ t('admin.settings.orderEmailTemplate.invoiceCardHint') }}
+          </div>
           <div class="space-y-2">
             <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.orderEmailTemplate.subject') }}</label>
             <Input v-model="form.templates[currentScene][currentLang].subject" />

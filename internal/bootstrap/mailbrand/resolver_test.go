@@ -41,6 +41,7 @@ func TestResolverUsesRequestTenantWithoutReadingMainBrand(t *testing.T) {
 	}}
 	resellers := &resellerSiteConfigReaderStub{config: &resellerdomain.SiteConfig{
 		SiteName:    "White Label Store",
+		Logo:        "/uploads/reseller/logo.png",
 		SupportJSON: jsonmap.JSON{"email": "support@shop.example.test"},
 	}}
 	resolver := New(main, resellers)
@@ -57,8 +58,45 @@ func TestResolverUsesRequestTenantWithoutReadingMainBrand(t *testing.T) {
 	if got.SiteName != "White Label Store" || got.SiteURL != "https://shop.example.test" {
 		t.Fatalf("unexpected reseller brand: %+v", got)
 	}
+	if got.SiteLogo != "https://shop.example.test/uploads/reseller/logo.png" {
+		t.Fatalf("unexpected reseller logo: %+v", got)
+	}
 	if got.FromName != "White Label Store" || got.ReplyTo != "support@shop.example.test" {
 		t.Fatalf("unexpected reseller headers: %+v", got)
+	}
+}
+
+func TestResolverResolvesMainBrandLogoAndRejectsUnsafeSchemes(t *testing.T) {
+	main := &mainBrandReaderStub{brand: settingsapp.SiteBrand{
+		SiteName: "云柚AI",
+		SiteURL:  "https://shop.99999911.xyz/",
+		SiteLogo: "/uploads/site/logo.png",
+	}}
+	resolver := New(main, &resellerSiteConfigReaderStub{})
+	got, err := resolver.ResolveEmailBrand(context.Background(), mailbrand.Scope{})
+	if err != nil {
+		t.Fatalf("resolve main email brand failed: %v", err)
+	}
+	if got.SiteLogo != "https://shop.99999911.xyz/uploads/site/logo.png" {
+		t.Fatalf("expected absolute main logo, got %+v", got)
+	}
+
+	main.brand.SiteLogo = "javascript:alert(1)"
+	got, err = resolver.ResolveEmailBrand(context.Background(), mailbrand.Scope{})
+	if err != nil {
+		t.Fatalf("resolve main email brand with unsafe logo failed: %v", err)
+	}
+	if got.SiteLogo != "" {
+		t.Fatalf("expected unsafe logo scheme dropped, got %q", got.SiteLogo)
+	}
+
+	main.brand.SiteLogo = "//evil.example/logo.png"
+	got, err = resolver.ResolveEmailBrand(context.Background(), mailbrand.Scope{})
+	if err != nil {
+		t.Fatalf("resolve main email brand with protocol-relative logo failed: %v", err)
+	}
+	if got.SiteLogo != "" {
+		t.Fatalf("expected protocol-relative logo dropped, got %q", got.SiteLogo)
 	}
 }
 

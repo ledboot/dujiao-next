@@ -27,7 +27,12 @@ func New(c *container.Container) Handlers {
 			orderAdminPaymentChannelAdapter{channels: c.PaymentChannelStore},
 			orderAdminAccountingAdapter{settings: c.SettingService},
 			orderAdminProcurementAdapter{procurements: c.ProcurementOrderRepo, details: c.ProcurementOrderService},
-		),
+		).SetInvoiceSender(orderAdminInvoiceSenderAdapter{
+			orders:   c.OrderService,
+			settings: c.SettingService,
+			email:    c.EmailSender,
+			brands:   c.EmailBrandResolver,
+		}),
 		AdminRefund: NewAdminRefundHandler(c),
 		User: ordertransport.NewUserHandler(
 			orderUserQueryAdapter{orders: c.OrderService, billing: orderBillingReader{orders: c.OrderStore, payments: c.PaymentStore}},

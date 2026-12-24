@@ -87,6 +87,112 @@ const manualConfirmForm = reactive({
 // 管理员必须明确选择要确认的那一条支付记录，不再默认取最新一条。
 const manualConfirmPaymentId = ref<number | null>(null)
 
+const maxInvoiceFileSize = 10 * 1024 * 1024
+const invoiceFormExpanded = ref(false)
+const invoiceSubmitting = ref(false)
+const invoiceError = ref('')
+const invoiceSuccess = ref('')
+const invoiceFileInputRef = ref<HTMLInputElement | null>(null)
+const invoiceForm = reactive({
+  toEmail: '',
+  remark: '',
+  file: null as File | null,
+})
+
+const canSendInvoice = (order: AdminOrder | null) => {
+  if (!order || order.parent_id) return false
+  return order.status !== 'pending_payment' && order.status !== 'canceled'
+}
+
+const defaultInvoiceRecipient = (order: AdminOrder | null) => {
+  if (!order) return ''
+  return String(order.invoice_email || order.user_email || order.guest_email || '').trim()
+}
+
+const resetInvoiceForm = (order: AdminOrder | null = null) => {
+  invoiceForm.toEmail = defaultInvoiceRecipient(order)
+  invoiceForm.remark = ''
+  invoiceForm.file = null
+  invoiceError.value = ''
+  invoiceSuccess.value = ''
+  invoiceFormExpanded.value = Boolean(order?.invoice_requested && canSendInvoice(order))
+  if (invoiceFileInputRef.value) {
+    invoiceFileInputRef.value.value = ''
+  }
+}
+
+const formatFileSize = (bytes: number) => {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+}
+
+const handleInvoiceFileChange = (event: Event) => {
+  invoiceError.value = ''
+  const target = event.target as HTMLInputElement | null
+  const file = target?.files?.[0] || null
+  if (!file) {
+    invoiceForm.file = null
+    return
+  }
+  if (file.size <= 0) {
+    invoiceForm.file = null
+    invoiceError.value = t('admin.orders.detailInvoiceFileRequired')
+    if (target) target.value = ''
+    return
+  }
+  if (file.size > maxInvoiceFileSize) {
+    invoiceForm.file = null
+    invoiceError.value = t('admin.orders.detailInvoiceFileSizeError')
+    if (target) target.value = ''
+    return
+  }
+  invoiceForm.file = file
+}
+
+const submitSendInvoice = async () => {
+  if (!selectedOrder.value || !canSendInvoice(selectedOrder.value)) return
+  invoiceError.value = ''
+  invoiceSuccess.value = ''
+
+  const toEmail = invoiceForm.toEmail.trim()
+  if (!toEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(toEmail)) {
+    invoiceError.value = t('admin.orders.detailInvoiceToEmailInvalid')
+    return
+  }
+  if (!invoiceForm.file) {
+    invoiceError.value = t('admin.orders.detailInvoiceFileRequired')
+    return
+  }
+
+  const formData = new FormData()
+  formData.append('file', invoiceForm.file)
+  formData.append('to_email', toEmail)
+  if (invoiceForm.remark.trim()) {
+    formData.append('remark', invoiceForm.remark.trim())
+  }
+
+  invoiceSubmitting.value = true
+  try {
+    await adminAPI.sendOrderInvoice(Number(selectedOrder.value.id), formData)
+    const msg = t('admin.orders.detailInvoiceSendSuccess')
+    invoiceSuccess.value = msg
+    notifySuccess(msg)
+    await fetchOrderDetail(Number(selectedOrder.value.id))
+    emit('refresh')
+    invoiceFormExpanded.value = true
+    invoiceSuccess.value = msg
+  } catch (err: any) {
+    const msg = err?.message || t('admin.orders.detailInvoiceSendFailed')
+    invoiceError.value = msg
+    if (!err?.__notified) {
+      notifyError(msg)
+    }
+  } finally {
+    invoiceSubmitting.value = false
+  }
+}
+
 
 const userDetailLink = (userId: number) => adminUrl(`/users/${userId}`)
 const productLink = (productId: number) => adminUrl(`/products?product_id=${productId}`)
@@ -679,6 +785,7 @@ const fetchOrderDetail = async (orderId: number) => {
     const response = await adminAPI.getOrder(orderId)
     selectedOrder.value = response.data.data
     ensureRefundTabAvailable(selectedOrder.value)
+    resetInvoiceForm(selectedOrder.value)
   } catch (err: any) {
     detailError.value = err?.message || t('admin.orders.detailFetchFailed')
   } finally {
@@ -770,6 +877,7 @@ const handleClose = () => {
   resetRefundForm()
   resetManualRefundForm()
   resetManualConfirmForm()
+  resetInvoiceForm(null)
 }
 
 const handleOpenFulfillment = (order: AdminOrder, parentId?: number) => {
@@ -933,14 +1041,25 @@ watch(
             </Card>
             <Card class="col-span-2 sm:col-span-1 min-w-0 rounded-lg border-border bg-background shadow-none">
               <CardContent class="p-3">
-                <div class="text-xs text-muted-foreground">{{ t('admin.orders.detailInvoice') }}</div>
+                <div class="flex items-center justify-between gap-2">
+                  <div class="text-xs text-muted-foreground">{{ t('admin.orders.detailInvoice') }}</div>
+                  <span
+                    v-if="selectedOrder.invoice_requested || selectedOrder.invoice_sent_at"
+                    class="inline-flex shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium"
+                    :class="selectedOrder.invoice_sent_at
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+                      : 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300'"
+                  >
+                    {{ selectedOrder.invoice_sent_at ? t('admin.orders.detailInvoiceSentBadge') : t('admin.orders.detailInvoiceUnsentBadge') }}
+                  </span>
+                </div>
                 <div class="text-sm text-foreground mt-1">
                   {{ selectedOrder.invoice_requested
                     ? (selectedOrder.invoice_type === 'special' ? t('admin.orders.detailInvoiceSpecial') : t('admin.orders.detailInvoiceGeneral'))
                     : t('admin.orders.detailInvoiceNone') }}
                 </div>
                 <div
-                  v-if="selectedOrder.invoice_requested && (selectedOrder.invoice_title || selectedOrder.invoice_tax_no || selectedOrder.invoice_email)"
+                  v-if="(selectedOrder.invoice_requested && (selectedOrder.invoice_title || selectedOrder.invoice_tax_no || selectedOrder.invoice_email)) || selectedOrder.invoice_sent_at"
                   class="mt-2 space-y-1 text-xs text-muted-foreground"
                 >
                   <div v-if="selectedOrder.invoice_title" class="break-words">
@@ -952,9 +1071,97 @@ watch(
                   <div v-if="selectedOrder.invoice_email" class="break-all">
                     {{ t('admin.orders.detailInvoiceEmail') }}：<span class="text-foreground">{{ selectedOrder.invoice_email }}</span>
                   </div>
+                  <template v-if="selectedOrder.invoice_sent_at">
+                    <div class="pt-1 border-t border-border/60">
+                      {{ t('admin.orders.detailInvoiceSentAt') }}：<span class="text-foreground">{{ formatDate(selectedOrder.invoice_sent_at) }}</span>
+                    </div>
+                    <div v-if="selectedOrder.invoice_sent_email" class="break-all">
+                      {{ t('admin.orders.detailInvoiceSentEmail') }}：<span class="text-foreground">{{ selectedOrder.invoice_sent_email }}</span>
+                    </div>
+                    <div v-if="selectedOrder.invoice_file_name" class="break-all">
+                      {{ t('admin.orders.detailInvoiceSentFileName') }}：<span class="text-foreground font-mono">{{ selectedOrder.invoice_file_name }}</span>
+                    </div>
+                  </template>
                 </div>
               </CardContent>
             </Card>
+          </div>
+
+          <div v-if="canSendInvoice(selectedOrder)" class="rounded-xl border border-border bg-muted/20 p-3.5 sm:p-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-sm font-semibold text-foreground">{{ t('admin.orders.detailInvoiceSendTitle') }}</h3>
+                <p class="mt-0.5 text-xs text-muted-foreground">{{ t('admin.orders.detailInvoiceSendHint') }}</p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                @click="invoiceFormExpanded = !invoiceFormExpanded"
+              >
+                {{ invoiceFormExpanded ? t('admin.orders.detailInvoiceCollapseAction') : t('admin.orders.detailInvoiceExpandAction') }}
+              </Button>
+            </div>
+
+            <div v-if="invoiceFormExpanded" class="mt-3 space-y-3 border-t border-border pt-3">
+              <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div class="space-y-1.5">
+                  <label class="text-xs font-medium text-muted-foreground">{{ t('admin.orders.detailInvoiceToEmailLabel') }}</label>
+                  <Input
+                    v-model="invoiceForm.toEmail"
+                    type="email"
+                    :placeholder="t('admin.orders.detailInvoiceToEmailPlaceholder')"
+                  />
+                </div>
+                <div class="space-y-1.5">
+                  <label class="text-xs font-medium text-muted-foreground">{{ t('admin.orders.detailInvoiceFileLabel') }}</label>
+                  <div class="flex flex-col gap-1.5">
+                    <input
+                      ref="invoiceFileInputRef"
+                      type="file"
+                      accept=".pdf,.ofd,.xml,.zip,.png,.jpg,.jpeg"
+                      class="block w-full text-xs text-foreground file:mr-3 file:rounded-md file:border file:border-border file:bg-background file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-foreground hover:file:bg-muted/50"
+                      @change="handleInvoiceFileChange"
+                    />
+                    <div class="text-[11px] text-muted-foreground">
+                      <span v-if="invoiceForm.file" class="font-mono text-foreground break-all">
+                        {{ invoiceForm.file.name }} ({{ formatFileSize(invoiceForm.file.size) }})
+                      </span>
+                      <span v-else>{{ t('admin.orders.detailInvoiceFileHint') }}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="space-y-1.5">
+                <label class="text-xs font-medium text-muted-foreground">{{ t('admin.orders.detailInvoiceRemarkLabel') }}</label>
+                <Input
+                  v-model="invoiceForm.remark"
+                  maxlength="500"
+                  :placeholder="t('admin.orders.detailInvoiceRemarkPlaceholder')"
+                />
+              </div>
+
+              <div v-if="invoiceError" class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-800 dark:bg-red-950/30 dark:text-red-300">
+                {{ invoiceError }}
+              </div>
+              <div v-if="invoiceSuccess" class="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300">
+                {{ invoiceSuccess }}
+              </div>
+
+              <div class="flex justify-end">
+                <Button
+                  type="button"
+                  size="sm"
+                  :disabled="invoiceSubmitting"
+                  @click="submitSendInvoice"
+                >
+                  {{ invoiceSubmitting
+                    ? t('admin.orders.detailInvoiceSending')
+                    : (selectedOrder.invoice_sent_at ? t('admin.orders.detailInvoiceResendButton') : t('admin.orders.detailInvoiceSendButton')) }}
+                </Button>
+              </div>
+            </div>
           </div>
 
           <div class="rounded-xl border border-border bg-muted/20 p-3.5 sm:p-4">

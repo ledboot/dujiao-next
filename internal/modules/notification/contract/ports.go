@@ -41,6 +41,32 @@ type OrderStatusEmailInput struct {
 	MailBrand         mailbrand.Brand
 }
 
+// EmailAttachment represents an in-memory email attachment.
+type EmailAttachment struct {
+	Filename    string
+	ContentType string
+	Content     []byte
+}
+
+// InvoiceEmailInput carries the order and invoice facts required to render an invoice email.
+type InvoiceEmailInput struct {
+	OrderNo      string
+	InvoiceType  string
+	InvoiceTitle string
+	InvoiceTaxNo string
+	InvoiceEmail string
+	OrderAmount  money.Amount
+	TaxAmount    money.Amount
+	Currency     string
+	PaidAt       *time.Time
+	Remark       string
+	SiteName     string
+	SiteURL      string
+	SiteLogo     string
+	MailBrand    mailbrand.Brand
+	Attachment   EmailAttachment
+}
+
 type DispatchQueue interface {
 	EnqueueNotificationDispatch(payload queue.NotificationDispatchPayload, maxRetry int) error
 }

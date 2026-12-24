@@ -5,6 +5,7 @@ import { adminAPI } from '@/api/admin'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { notifyError, notifySuccess } from '@/utils/notify'
 
@@ -12,6 +13,7 @@ const { t } = useI18n()
 
 interface SMTPData {
   enabled: boolean
+  provider: string
   host: string
   port: number
   username: string
@@ -21,6 +23,9 @@ interface SMTPData {
   from_name: string
   use_tls: boolean
   use_ssl: boolean
+  resend_api_key: string
+  has_resend_api_key: boolean
+  resend_base_url: string
   order_notification_enabled: boolean
   verify_code: {
     expire_minutes: number
@@ -43,6 +48,7 @@ const smtpTesting = ref(false)
 
 const form = reactive({
   enabled: false,
+  provider: 'smtp',
   host: '',
   port: 587,
   username: '',
@@ -52,6 +58,9 @@ const form = reactive({
   from_name: '',
   use_tls: true,
   use_ssl: false,
+  resend_api_key: '',
+  has_resend_api_key: false,
+  resend_base_url: 'https://api.resend.com',
   order_notification_enabled: true,
   verify_code: {
     expire_minutes: 10,
@@ -64,6 +73,7 @@ const form = reactive({
 
 const syncFromProps = () => {
   form.enabled = props.data.enabled
+  form.provider = props.data.provider || 'smtp'
   form.host = props.data.host
   form.port = props.data.port
   form.username = props.data.username
@@ -73,6 +83,9 @@ const syncFromProps = () => {
   form.from_name = props.data.from_name
   form.use_tls = props.data.use_tls
   form.use_ssl = props.data.use_ssl
+  form.resend_api_key = props.data.resend_api_key || ''
+  form.has_resend_api_key = !!props.data.has_resend_api_key
+  form.resend_base_url = props.data.resend_base_url || 'https://api.resend.com'
   form.order_notification_enabled = props.data.order_notification_enabled ?? true
   form.verify_code.expire_minutes = props.data.verify_code.expire_minutes
   form.verify_code.send_interval_seconds = props.data.verify_code.send_interval_seconds
@@ -97,6 +110,7 @@ const save = async () => {
   try {
     const payload = {
       enabled: form.enabled,
+      provider: form.provider,
       host: form.host,
       port: Number(form.port),
       username: form.username,
@@ -105,6 +119,8 @@ const save = async () => {
       from_name: form.from_name,
       use_tls: form.use_tls,
       use_ssl: form.use_ssl,
+      resend_api_key: form.resend_api_key,
+      resend_base_url: form.resend_base_url,
       order_notification_enabled: form.order_notification_enabled,
       verify_code: {
         expire_minutes: Number(form.verify_code.expire_minutes),
@@ -117,6 +133,8 @@ const save = async () => {
     const data = res.data?.data as Record<string, unknown> | undefined
     form.password = ''
     form.has_password = !!data?.has_password || form.has_password
+    form.resend_api_key = ''
+    form.has_resend_api_key = !!data?.has_resend_api_key || form.has_resend_api_key
     notifySuccess(t('admin.settings.alerts.saveSuccess'))
     emit('saved')
   } catch (err) {
@@ -159,15 +177,17 @@ defineExpose({ save, submitting, smtpTesting })
             <Switch id="smtp-enabled" v-model="form.enabled" />
             <Label for="smtp-enabled" class="text-sm font-medium">{{ t('admin.settings.smtp.enabled') }}</Label>
           </div>
-          <div class="flex flex-wrap items-center gap-x-5 gap-y-2.5 rounded-lg border border-border bg-muted/20 px-4 py-3">
-            <div class="flex items-center gap-2.5">
-              <Switch id="smtp-tls" v-model="form.use_tls" />
-              <Label for="smtp-tls" class="text-sm font-medium">{{ t('admin.settings.smtp.useTLS') }}</Label>
-            </div>
-            <div class="flex items-center gap-2.5">
-              <Switch id="smtp-ssl" v-model="form.use_ssl" />
-              <Label for="smtp-ssl" class="text-sm font-medium">{{ t('admin.settings.smtp.useSSL') }}</Label>
-            </div>
+          <div class="space-y-2">
+            <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.smtp.provider') }}</label>
+            <Select v-model="form.provider">
+              <SelectTrigger class="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="smtp">{{ t('admin.settings.smtp.providerSMTP') }}</SelectItem>
+                <SelectItem value="resend">{{ t('admin.settings.smtp.providerResend') }}</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </div>
 
@@ -179,9 +199,36 @@ defineExpose({ save, submitting, smtpTesting })
               <p class="text-xs text-muted-foreground">{{ t('admin.settings.smtp.orderNotificationHint') }}</p>
             </div>
           </div>
+          <div v-if="form.provider === 'smtp'" class="flex flex-wrap items-center gap-x-5 gap-y-2.5 rounded-lg border border-border bg-muted/20 px-4 py-3">
+            <div class="flex items-center gap-2.5">
+              <Switch id="smtp-tls" v-model="form.use_tls" />
+              <Label for="smtp-tls" class="text-sm font-medium">{{ t('admin.settings.smtp.useTLS') }}</Label>
+            </div>
+            <div class="flex items-center gap-2.5">
+              <Switch id="smtp-ssl" v-model="form.use_ssl" />
+              <Label for="smtp-ssl" class="text-sm font-medium">{{ t('admin.settings.smtp.useSSL') }}</Label>
+            </div>
+          </div>
         </div>
 
-        <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+        <div v-if="form.provider === 'resend'" class="space-y-4 rounded-xl border border-border bg-muted/10 p-4">
+          <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+            <div class="space-y-2">
+              <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.smtp.resendAPIKey') }}</label>
+              <Input v-model="form.resend_api_key" type="password" :placeholder="t('admin.settings.smtp.resendAPIKeyPlaceholder')" />
+              <p class="text-xs text-muted-foreground">
+                {{ form.has_resend_api_key ? t('admin.settings.smtp.resendAPIKeyHintKeep') : t('admin.settings.smtp.resendAPIKeyHintEmpty') }}
+              </p>
+            </div>
+            <div class="space-y-2">
+              <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.smtp.resendBaseURL') }}</label>
+              <Input v-model="form.resend_base_url" :placeholder="t('admin.settings.smtp.resendBaseURLPlaceholder')" />
+            </div>
+          </div>
+          <p class="text-xs text-muted-foreground">{{ t('admin.settings.smtp.resendDomainHint') }}</p>
+        </div>
+
+        <div v-else class="grid grid-cols-1 gap-6 md:grid-cols-2">
           <div class="space-y-2">
             <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.smtp.host') }}</label>
             <Input v-model="form.host" :placeholder="t('admin.settings.smtp.hostPlaceholder')" />
@@ -201,6 +248,9 @@ defineExpose({ save, submitting, smtpTesting })
               {{ form.has_password ? t('admin.settings.smtp.passwordHintKeep') : t('admin.settings.smtp.passwordHintEmpty') }}
             </p>
           </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
           <div class="space-y-2">
             <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.smtp.from') }}</label>
             <Input v-model="form.from" :placeholder="t('admin.settings.smtp.fromPlaceholder')" />

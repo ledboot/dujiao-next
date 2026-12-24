@@ -149,6 +149,8 @@ security:
 
 email:
   enabled: true
+  # 发信方式：smtp（默认）或 resend（使用 Resend REST API）
+  # provider: smtp
   host: smtp.xxx.com
   port: 465
   username: your-username
@@ -157,6 +159,9 @@ email:
   from_name: your-name
   use_tls: false
   use_ssl: true
+  # Resend 配置（当 provider 为 resend 时生效）
+  # resend_api_key: ""
+  # resend_base_url: https://api.resend.com
   verify_code:
     expire_minutes: 10
     send_interval_seconds: 60

@@ -164,6 +164,9 @@ export interface AdminOrder {
   invoice_title?: string
   invoice_tax_no?: string
   invoice_email?: string
+  invoice_sent_at?: string
+  invoice_sent_email?: string
+  invoice_file_name?: string
   id: number
   order_no: string
   parent_id?: number

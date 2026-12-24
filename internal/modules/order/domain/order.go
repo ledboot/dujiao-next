@@ -33,6 +33,9 @@ type Order struct {
 	InvoiceTitle            string       `gorm:"type:varchar(200);not null;default:''" json:"invoice_title,omitempty"`             // 开票单位名称
 	InvoiceTaxNo            string       `gorm:"type:varchar(64);not null;default:''" json:"invoice_tax_no,omitempty"`             // 开票税号
 	InvoiceEmail            string       `gorm:"type:varchar(200);not null;default:''" json:"invoice_email,omitempty"`             // 发票接收邮箱
+	InvoiceSentAt           *time.Time   `gorm:"index" json:"invoice_sent_at,omitempty"`                                           // 最近一次发送发票时间
+	InvoiceSentEmail        string       `gorm:"type:varchar(200);not null;default:''" json:"invoice_sent_email,omitempty"`        // 最近一次发送发票邮箱
+	InvoiceFileName         string       `gorm:"type:varchar(255);not null;default:''" json:"invoice_file_name,omitempty"`         // 最近一次发送发票文件名
 	TaxAmount               money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"tax_amount"`
 	TotalAmount             money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"total_amount"`                // 实付金额
 	WalletPaidAmount        money.Amount `gorm:"type:decimal(20,2);not null;default:0" json:"wallet_paid_amount"`          // 钱包支付金额

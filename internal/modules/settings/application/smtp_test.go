@@ -117,6 +117,94 @@ func TestPatchSMTPSettingKeepsPasswordWhenEmpty(t *testing.T) {
 	}
 }
 
+func TestValidateSMTPSettingResend(t *testing.T) {
+	invalidProvider := settingsmessaging.NormalizeSMTPSetting(settingsmessaging.SMTPSetting{
+		Enabled:  true,
+		Provider: "mailgun",
+		From:     "notify@example.com",
+	})
+	if err := settingsmessaging.ValidateSMTPSetting(invalidProvider); err == nil {
+		t.Fatal("expected invalid provider error")
+	}
+
+	missingAPIKey := settingsmessaging.NormalizeSMTPSetting(settingsmessaging.SMTPSetting{
+		Enabled:  true,
+		Provider: settingsmessaging.EmailProviderResend,
+		From:     "notify@example.com",
+	})
+	if err := settingsmessaging.ValidateSMTPSetting(missingAPIKey); err == nil {
+		t.Fatal("expected missing resend_api_key error")
+	}
+
+	invalidBaseURL := settingsmessaging.NormalizeSMTPSetting(settingsmessaging.SMTPSetting{
+		Enabled:       true,
+		Provider:      settingsmessaging.EmailProviderResend,
+		From:          "notify@example.com",
+		ResendAPIKey:  "re_test_key",
+		ResendBaseURL: "ftp://invalid.example.com",
+	})
+	if err := settingsmessaging.ValidateSMTPSetting(invalidBaseURL); err == nil {
+		t.Fatal("expected invalid resend_base_url error")
+	}
+
+	valid := settingsmessaging.NormalizeSMTPSetting(settingsmessaging.SMTPSetting{
+		Enabled:      true,
+		Provider:     settingsmessaging.EmailProviderResend,
+		From:         "invoice@example.com",
+		ResendAPIKey: "re_secret_123",
+	})
+	if valid.ResendBaseURL != settingsmessaging.DefaultResendBaseURL {
+		t.Fatalf("expected default resend base url, got %q", valid.ResendBaseURL)
+	}
+	if err := settingsmessaging.ValidateSMTPSetting(valid); err != nil {
+		t.Fatalf("expected valid resend config without smtp host, got: %v", err)
+	}
+}
+
+func TestPatchSMTPSettingResendPreservesAPIKeyAndMasksAdmin(t *testing.T) {
+	repo := newMockSettingRepo()
+	svc := NewService(repo)
+
+	updated, err := svc.PatchSMTPSetting(config.EmailConfig{}, settingsmessaging.SMTPSettingPatch{
+		Enabled:      ptrBool(true),
+		Provider:     ptrString("RESEND"),
+		From:         ptrString("invoice@example.com"),
+		ResendAPIKey: ptrString("re_live_secret_xyz"),
+	})
+	if err != nil {
+		t.Fatalf("patch resend setting failed: %v", err)
+	}
+	if updated.Provider != settingsmessaging.EmailProviderResend {
+		t.Fatalf("expected normalized provider resend, got %q", updated.Provider)
+	}
+
+	updatedAgain, err := svc.PatchSMTPSetting(config.EmailConfig{}, settingsmessaging.SMTPSettingPatch{
+		FromName:     ptrString("My Store"),
+		ResendAPIKey: ptrString(""),
+	})
+	if err != nil {
+		t.Fatalf("second patch failed: %v", err)
+	}
+	if updatedAgain.ResendAPIKey != "re_live_secret_xyz" {
+		t.Fatalf("expected empty patch to keep api key, got %q", updatedAgain.ResendAPIKey)
+	}
+
+	masked := settingsmessaging.MaskSMTPSettingForAdmin(updatedAgain)
+	if masked["resend_api_key"] != "" {
+		t.Fatalf("masked resend_api_key must be empty, got %v", masked["resend_api_key"])
+	}
+	if masked["has_resend_api_key"] != true {
+		t.Fatalf("expected has_resend_api_key=true, got %v", masked["has_resend_api_key"])
+	}
+	if masked["provider"] != settingsmessaging.EmailProviderResend {
+		t.Fatalf("expected masked provider resend, got %v", masked["provider"])
+	}
+}
+
 func ptrString(value string) *string {
+	return &value
+}
+
+func ptrBool(value bool) *bool {
 	return &value
 }

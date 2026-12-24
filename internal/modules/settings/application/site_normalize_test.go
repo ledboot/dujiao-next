@@ -74,6 +74,8 @@ func TestGetSiteBrand(t *testing.T) {
 		"brand": map[string]interface{}{
 			"site_name": "  Demo Shop  ",
 			"site_url":  "  https://example.com/path/  ",
+			"site_logo": "  /uploads/site/logo.png  ",
+			"site_icon": "  /uploads/site/icon.png  ",
 		},
 	}
 	brand, err := svc.GetSiteBrand()
@@ -86,6 +88,22 @@ func TestGetSiteBrand(t *testing.T) {
 	if brand.SiteURL != "https://example.com/path" {
 		t.Fatalf("unexpected site url: %q", brand.SiteURL)
 	}
+	if brand.SiteLogo != "/uploads/site/logo.png" {
+		t.Fatalf("unexpected site logo: %q", brand.SiteLogo)
+	}
+
+	repo.store[constants.SettingKeySiteConfig] = map[string]interface{}{
+		"brand": map[string]interface{}{
+			"site_icon": "  /uploads/site/fallback-icon.png  ",
+		},
+	}
+	brand, err = svc.GetSiteBrand()
+	if err != nil {
+		t.Fatalf("get site brand icon fallback failed: %v", err)
+	}
+	if brand.SiteLogo != "/uploads/site/fallback-icon.png" {
+		t.Fatalf("expected site_icon fallback, got %q", brand.SiteLogo)
+	}
 
 	repo.store[constants.SettingKeySiteConfig] = map[string]interface{}{
 		"brand": map[string]interface{}{},
@@ -94,7 +112,7 @@ func TestGetSiteBrand(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get site brand with missing field failed: %v", err)
 	}
-	if brand.SiteName != "" || brand.SiteURL != "" {
+	if brand.SiteName != "" || brand.SiteURL != "" || brand.SiteLogo != "" {
 		t.Fatalf("expected empty site brand, got %+v", brand)
 	}
 }

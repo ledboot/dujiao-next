@@ -1,14 +1,21 @@
 package orderwiring
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 
+	"github.com/dujiao-next/internal/config"
 	"github.com/dujiao-next/internal/constants"
 	coupondomain "github.com/dujiao-next/internal/modules/coupon/domain"
 	userdomain "github.com/dujiao-next/internal/modules/identity/user/domain"
+	notificationsmtp "github.com/dujiao-next/internal/modules/notification/infrastructure/smtp"
 	orderapp "github.com/dujiao-next/internal/modules/order/application"
 	ordercontract "github.com/dujiao-next/internal/modules/order/contract"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
@@ -18,7 +25,9 @@ import (
 	procurementcontract "github.com/dujiao-next/internal/modules/procurement/contract"
 	procurementdomain "github.com/dujiao-next/internal/modules/procurement/domain"
 	promotiondomain "github.com/dujiao-next/internal/modules/promotion/domain"
+	settingsmessaging "github.com/dujiao-next/internal/modules/settings/schema/messaging"
 	siteconnectiondomain "github.com/dujiao-next/internal/modules/siteconnection/domain"
+	"github.com/dujiao-next/internal/shared/mailbrand"
 	"github.com/dujiao-next/internal/shared/money"
 	"github.com/gin-gonic/gin"
 	"github.com/shopspring/decimal"
@@ -480,5 +489,241 @@ func TestAdminGetOrderIncludesParentAndChildProcurementOrders(t *testing.T) {
 	}
 	if got.Status != constants.ProcurementStatusPartiallyRefunded || got.UpstreamRefundedAmount != "36.00" || got.ConnectionExchangeRate != "7.2" {
 		t.Fatalf("expected enriched upstream refund fields, got %+v", got)
+	}
+}
+
+type invoiceSenderStub struct {
+	got ordertransport.SendOrderInvoiceInput
+	err error
+}
+
+func (s *invoiceSenderStub) SendOrderInvoice(_ context.Context, input ordertransport.SendOrderInvoiceInput) (ordertransport.SendOrderInvoiceResult, error) {
+	s.got = input
+	if s.err != nil {
+		return ordertransport.SendOrderInvoiceResult{}, s.err
+	}
+	return ordertransport.SendOrderInvoiceResult{
+		SentAt:    time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC),
+		SentEmail: input.ToEmail,
+		FileName:  input.Filename,
+	}, nil
+}
+
+type invoiceUpdateOrderStore struct {
+	ordercontract.Store
+	gotID      uint
+	gotUpdates map[string]interface{}
+}
+
+func (s *invoiceUpdateOrderStore) UpdateFields(id uint, updates map[string]interface{}) error {
+	s.gotID = id
+	s.gotUpdates = updates
+	return nil
+}
+
+type staticMailBrandResolver struct {
+	brand mailbrand.Brand
+}
+
+func (r staticMailBrandResolver) ResolveEmailBrand(context.Context, mailbrand.Scope) (mailbrand.Brand, error) {
+	return r.brand, nil
+}
+
+func buildInvoiceMultipartRequest(t *testing.T, url, filename string, content []byte, fields map[string]string) *http.Request {
+	t.Helper()
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	if filename != "" {
+		part, err := writer.CreateFormFile("file", filename)
+		if err != nil {
+			t.Fatalf("create form file: %v", err)
+		}
+		if _, err := part.Write(content); err != nil {
+			t.Fatalf("write form file: %v", err)
+		}
+	}
+	for k, v := range fields {
+		if err := writer.WriteField(k, v); err != nil {
+			t.Fatalf("write field %s: %v", k, err)
+		}
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatalf("close multipart writer: %v", err)
+	}
+	req := httptest.NewRequest(http.MethodPost, url, &body)
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	return req
+}
+
+func TestAdminSendOrderInvoiceValidationAndSuccess(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	pdfData := []byte("%PDF-1.4 sample invoice")
+
+	t.Run("success_uses_order_invoice_email_fallback", func(t *testing.T) {
+		sender := &invoiceSenderStub{}
+		order := &orderdomain.Order{
+			ID:           301,
+			OrderNo:      "DJ-INV-301",
+			Status:       constants.OrderStatusCompleted,
+			InvoiceEmail: "bill@cqu.edu.cn",
+			GuestLocale:  "zh-CN",
+		}
+		handler := ordertransport.NewAdminHandler(
+			adminDetailQueryStub{order: order},
+			adminUserDirStub{},
+			adminCouponStub{},
+			adminPromotionStub{},
+			adminPaymentDirStub{},
+			adminChannelDirStub{},
+			adminAccountingStub{},
+		).SetInvoiceSender(sender)
+		router := gin.New()
+		router.POST("/api/v1/admin/orders/:id/send-invoice", handler.AdminSendOrderInvoice)
+
+		req := buildInvoiceMultipartRequest(t, "/api/v1/admin/orders/301/send-invoice", "重庆大学_20261224163840.pdf", pdfData, map[string]string{
+			"remark": "  财务报销用  ",
+		})
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+
+		var resp struct {
+			StatusCode int                    `json:"status_code"`
+			Data       map[string]interface{} `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("unmarshal response: %v body=%s", err, rec.Body.String())
+		}
+		if resp.StatusCode != 0 {
+			t.Fatalf("expected status_code=0, got %d body=%s", resp.StatusCode, rec.Body.String())
+		}
+		if sender.got.ToEmail != "bill@cqu.edu.cn" || sender.got.Filename != "重庆大学_20261224163840.pdf" || sender.got.ContentType != "application/pdf" || sender.got.Remark != "财务报销用" {
+			t.Fatalf("unexpected invoice send input: %+v", sender.got)
+		}
+		if !bytes.Equal(sender.got.FileContent, pdfData) {
+			t.Fatalf("unexpected file content: %q", string(sender.got.FileContent))
+		}
+	})
+
+	for _, tc := range []struct {
+		name     string
+		status   string
+		filename string
+		content  []byte
+		toEmail  string
+		wantCode int
+	}{
+		{"reject_pending_payment", constants.OrderStatusPendingPayment, "a.pdf", pdfData, "a@example.com", 400},
+		{"reject_canceled", constants.OrderStatusCanceled, "a.pdf", pdfData, "a@example.com", 400},
+		{"reject_invalid_ext", constants.OrderStatusPaid, "evil.exe", pdfData, "a@example.com", 400},
+		{"reject_empty_file", constants.OrderStatusPaid, "empty.pdf", nil, "a@example.com", 400},
+		{"reject_missing_file", constants.OrderStatusPaid, "", nil, "a@example.com", 400},
+		{"reject_invalid_email", constants.OrderStatusPaid, "a.pdf", pdfData, "not-an-email", 400},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sender := &invoiceSenderStub{}
+			order := &orderdomain.Order{
+				ID:      302,
+				OrderNo: "DJ-INV-302",
+				Status:  tc.status,
+			}
+			handler := ordertransport.NewAdminHandler(
+				adminDetailQueryStub{order: order},
+				adminUserDirStub{},
+				adminCouponStub{},
+				adminPromotionStub{},
+				adminPaymentDirStub{},
+				adminChannelDirStub{},
+				adminAccountingStub{},
+			).SetInvoiceSender(sender)
+			router := gin.New()
+			router.POST("/api/v1/admin/orders/:id/send-invoice", handler.AdminSendOrderInvoice)
+
+			fields := map[string]string{}
+			if tc.toEmail != "" {
+				fields["to_email"] = tc.toEmail
+			}
+			req := buildInvoiceMultipartRequest(t, "/api/v1/admin/orders/302/send-invoice", tc.filename, tc.content, fields)
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+
+			var resp struct {
+				StatusCode int `json:"status_code"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+				t.Fatalf("unmarshal response: %v body=%s", err, rec.Body.String())
+			}
+			if resp.StatusCode != tc.wantCode {
+				t.Fatalf("status_code = %d, want %d body=%s", resp.StatusCode, tc.wantCode, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestOrderAdminInvoiceSenderAdapterCalculatesTotalsAndMarksSent(t *testing.T) {
+	var capturedBody string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		capturedBody = string(raw)
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"id":"email_inv_1"}`))
+	}))
+	defer server.Close()
+
+	orderStore := &invoiceUpdateOrderStore{}
+	orderSvc := orderapp.NewOrderService(orderapp.OrderServiceOptions{OrderStore: orderStore})
+	emailSvc := notificationsmtp.New(&config.EmailConfig{
+		Enabled:       true,
+		Provider:      settingsmessaging.EmailProviderResend,
+		From:          "billing@example.com",
+		ResendAPIKey:  "re_test_adapter",
+		ResendBaseURL: server.URL,
+	})
+	adapter := orderAdminInvoiceSenderAdapter{
+		orders: orderSvc,
+		email:  emailSvc,
+		brands: staticMailBrandResolver{brand: mailbrand.Brand{
+			SiteName: "云柚AI",
+			SiteURL:  "https://shop.99999911.xyz/",
+			SiteLogo: "https://shop.99999911.xyz/uploads/site/logo.png",
+		}},
+	}
+
+	res, err := adapter.SendOrderInvoice(context.Background(), ordertransport.SendOrderInvoiceInput{
+		Order: &orderdomain.Order{
+			ID:                401,
+			OrderNo:           "DJ-INV-401",
+			InvoiceRequested:  true,
+			InvoiceType:       orderdomain.InvoiceTypeGeneral,
+			InvoiceTitle:      "重庆大学",
+			InvoiceTaxNo:      "12100000400002697C",
+			Currency:          "CNY",
+			TotalAmount:       billingMoney("133.85"),
+			TaxAmount:         billingMoney("1.20"),
+			CustomerFeeAmount: billingMoney("1.20"),
+			PaymentTaxAmount:  billingMoney("0.14"),
+		},
+		ToEmail:     "bill@cqu.edu.cn",
+		Locale:      "zh-CN",
+		Filename:    "重庆大学_20261224163840.pdf",
+		ContentType: "application/pdf",
+		FileContent: []byte("%PDF-1.4"),
+	})
+	if err != nil {
+		t.Fatalf("SendOrderInvoice failed: %v", err)
+	}
+	if !strings.Contains(capturedBody, "135.19 CNY") {
+		t.Fatalf("expected combined paid amount in resend payload, got: %s", capturedBody)
+	}
+	if strings.Contains(capturedBody, "开票税额") || strings.Contains(capturedBody, "1.34 CNY") {
+		t.Fatalf("resend payload should not contain invoice tax/fee row: %s", capturedBody)
+	}
+	if !strings.Contains(capturedBody, "https://shop.99999911.xyz/uploads/site/logo.png") {
+		t.Fatalf("resend payload missing site logo: %s", capturedBody)
+	}
+	if orderStore.gotID != 401 || orderStore.gotUpdates["invoice_sent_email"] != "bill@cqu.edu.cn" || orderStore.gotUpdates["invoice_file_name"] != "重庆大学_20261224163840.pdf" {
+		t.Fatalf("expected MarkInvoiceSent update, got id=%d updates=%+v", orderStore.gotID, orderStore.gotUpdates)
+	}
+	if res.SentAt.IsZero() || res.SentEmail != "bill@cqu.edu.cn" || res.FileName != "重庆大学_20261224163840.pdf" {
+		t.Fatalf("unexpected result: %+v", res)
 	}
 }

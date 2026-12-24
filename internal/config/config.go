@@ -149,16 +149,19 @@ type OrderConfig struct {
 
 // EmailConfig 邮件服务配置
 type EmailConfig struct {
-	Enabled    bool             `mapstructure:"enabled"`
-	Host       string           `mapstructure:"host"`
-	Port       int              `mapstructure:"port"`
-	Username   string           `mapstructure:"username"`
-	Password   string           `mapstructure:"password"`
-	From       string           `mapstructure:"from"`
-	FromName   string           `mapstructure:"from_name"`
-	UseTLS     bool             `mapstructure:"use_tls"`
-	UseSSL     bool             `mapstructure:"use_ssl"`
-	VerifyCode VerifyCodeConfig `mapstructure:"verify_code"`
+	Enabled       bool             `mapstructure:"enabled"`
+	Provider      string           `mapstructure:"provider"`
+	Host          string           `mapstructure:"host"`
+	Port          int              `mapstructure:"port"`
+	Username      string           `mapstructure:"username"`
+	Password      string           `mapstructure:"password"`
+	From          string           `mapstructure:"from"`
+	FromName      string           `mapstructure:"from_name"`
+	UseTLS        bool             `mapstructure:"use_tls"`
+	UseSSL        bool             `mapstructure:"use_ssl"`
+	ResendAPIKey  string           `mapstructure:"resend_api_key"`
+	ResendBaseURL string           `mapstructure:"resend_base_url"`
+	VerifyCode    VerifyCodeConfig `mapstructure:"verify_code"`
 }
 
 // VerifyCodeConfig 邮箱验证码配置

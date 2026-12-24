@@ -46,6 +46,7 @@ type OrderEmailTemplatesSetting struct {
 	DeliveredWithContent OrderEmailSceneTemplate `json:"delivered_with_content"`
 	Refunded             OrderEmailSceneTemplate `json:"refunded"`
 	PartiallyRefunded    OrderEmailSceneTemplate `json:"partially_refunded"`
+	InvoiceSent          OrderEmailSceneTemplate `json:"invoice_sent"`
 }
 
 // OrderEmailTemplateSetting 订单邮件模板配置
@@ -92,6 +93,7 @@ type OrderEmailTemplatesPatch struct {
 	DeliveredWithContent *OrderEmailSceneTemplatePatch `json:"delivered_with_content"`
 	Refunded             *OrderEmailSceneTemplatePatch `json:"refunded"`
 	PartiallyRefunded    *OrderEmailSceneTemplatePatch `json:"partially_refunded"`
+	InvoiceSent          *OrderEmailSceneTemplatePatch `json:"invoice_sent"`
 }
 
 // OrderEmailTemplateSettingPatch 订单邮件模板配置补丁
@@ -191,6 +193,20 @@ func DefaultOrderEmailTemplateSetting() OrderEmailTemplateSetting {
 					Body:    "Order No: {{order_no}}\nStatus: {{status}}\nRefund Amount: {{refund_amount}} {{currency}}\nReason for refund: {{refund_reason}}\n\nThe order has been partially refunded. Please contact admin if needed.\n\n{{site_name}}'s Site URL: {{site_url}}",
 				},
 			},
+			InvoiceSent: OrderEmailSceneTemplate{
+				ZHCN: OrderEmailLocalizedTemplate{
+					Subject: "电子发票已开具 - 订单 {{order_no}}",
+					Body:    "您好，订单 {{order_no}} 的电子发票已开具，请查收附件。\n\n如对发票内容有任何疑问，请及时联系我们。",
+				},
+				ZHTW: OrderEmailLocalizedTemplate{
+					Subject: "電子發票已開具 - 訂單 {{order_no}}",
+					Body:    "您好，訂單 {{order_no}} 的電子發票已開具，請查收附件。\n\n如對發票內容有任何疑問，請及時聯絡我們。",
+				},
+				ENUS: OrderEmailLocalizedTemplate{
+					Subject: "Your Invoice Is Ready - Order {{order_no}}",
+					Body:    "Hello, your electronic invoice for order {{order_no}} has been issued. Please check the attachment.\n\nIf you have any questions regarding this invoice, please contact us.",
+				},
+			},
 		},
 		GuestTip: OrderEmailGuestTip{
 			ZHCN: "游客订单可使用下单邮箱与订单密码在网站查询订单详情。",
@@ -215,6 +231,7 @@ func NormalizeOrderEmailTemplateSetting(setting OrderEmailTemplateSetting) Order
 	setting.Templates.DeliveredWithContent = normalizeOrderEmailSceneTemplate(setting.Templates.DeliveredWithContent)
 	setting.Templates.Refunded = normalizeOrderEmailSceneTemplate(setting.Templates.Refunded)
 	setting.Templates.PartiallyRefunded = normalizeOrderEmailSceneTemplate(setting.Templates.PartiallyRefunded)
+	setting.Templates.InvoiceSent = normalizeOrderEmailSceneTemplate(setting.Templates.InvoiceSent)
 	setting.GuestTip.ZHCN = strings.TrimSpace(setting.GuestTip.ZHCN)
 	setting.GuestTip.ZHTW = strings.TrimSpace(setting.GuestTip.ZHTW)
 	setting.GuestTip.ENUS = strings.TrimSpace(setting.GuestTip.ENUS)
@@ -243,6 +260,7 @@ func ValidateOrderEmailTemplateSetting(setting OrderEmailTemplateSetting) error 
 		setting.Templates.DeliveredWithContent,
 		setting.Templates.Refunded,
 		setting.Templates.PartiallyRefunded,
+		setting.Templates.InvoiceSent,
 	}
 	for _, scene := range scenes {
 		locales := []OrderEmailLocalizedTemplate{scene.ZHCN, scene.ZHTW, scene.ENUS}
@@ -268,6 +286,7 @@ func EncodeOrderEmailTemplateSetting(setting OrderEmailTemplateSetting) jsonmap.
 			"delivered_with_content": orderEmailSceneTemplateToMap(normalized.Templates.DeliveredWithContent),
 			"refunded":               orderEmailSceneTemplateToMap(normalized.Templates.Refunded),
 			"partially_refunded":     orderEmailSceneTemplateToMap(normalized.Templates.PartiallyRefunded),
+			"invoice_sent":           orderEmailSceneTemplateToMap(normalized.Templates.InvoiceSent),
 		},
 		"guest_tip": map[string]interface{}{
 			constants.LocaleZhCN: normalized.GuestTip.ZHCN,
@@ -325,6 +344,9 @@ func ApplyOrderEmailTemplateSettingPatch(current OrderEmailTemplateSetting, patc
 		}
 		if patch.Templates.PartiallyRefunded != nil {
 			applyOrderEmailSceneTemplatePatch(&next.Templates.PartiallyRefunded, patch.Templates.PartiallyRefunded)
+		}
+		if patch.Templates.InvoiceSent != nil {
+			applyOrderEmailSceneTemplatePatch(&next.Templates.InvoiceSent, patch.Templates.InvoiceSent)
 		}
 	}
 	if patch.GuestTip != nil {
@@ -420,6 +442,9 @@ func DecodeOrderEmailTemplateSetting(raw jsonmap.JSON, fallback OrderEmailTempla
 		}
 		if sceneMap := settingsvalue.ToStringAnyMap(templatesMap["partially_refunded"]); sceneMap != nil {
 			next.Templates.PartiallyRefunded = orderEmailSceneTemplateFromMap(sceneMap, next.Templates.PartiallyRefunded)
+		}
+		if sceneMap := settingsvalue.ToStringAnyMap(templatesMap["invoice_sent"]); sceneMap != nil {
+			next.Templates.InvoiceSent = orderEmailSceneTemplateFromMap(sceneMap, next.Templates.InvoiceSent)
 		}
 	}
 

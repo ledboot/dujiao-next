@@ -1,17 +1,25 @@
 package orderhttp
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
+	"net/mail"
+	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
 
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 	orderpresenter "github.com/dujiao-next/internal/modules/order/transport/presenter"
 
+	"github.com/dujiao-next/internal/constants"
 	"github.com/dujiao-next/internal/shared/money"
+	"github.com/dujiao-next/internal/telegramidentity"
 
 	coupondomain "github.com/dujiao-next/internal/modules/coupon/domain"
 
@@ -26,11 +34,57 @@ import (
 )
 
 var (
-	ErrOrderNotFound         = errors.New("order not found")
-	ErrOrderStatusInvalid    = errors.New("order status invalid")
-	ErrGuestOrderNotFound    = errors.New("guest order not found")
-	ErrOrderCancelNotAllowed = errors.New("order cancel not allowed")
+	ErrOrderNotFound                    = errors.New("order not found")
+	ErrOrderStatusInvalid               = errors.New("order status invalid")
+	ErrGuestOrderNotFound               = errors.New("guest order not found")
+	ErrOrderCancelNotAllowed            = errors.New("order cancel not allowed")
+	ErrOrderInvoiceNotAllowed           = errors.New("order invoice not allowed")
+	ErrInvoiceFileRequired              = errors.New("invoice file required")
+	ErrInvoiceFileTooLarge              = errors.New("invoice file too large")
+	ErrInvoiceFileTypeInvalid           = errors.New("invoice file type invalid")
+	ErrInvoiceEmailServiceNotConfigured = errors.New("invoice email service not configured")
+	ErrInvoiceEmailServiceDisabled      = errors.New("invoice email service disabled")
+	ErrInvoiceEmailRecipientRejected    = errors.New("invoice email recipient rejected")
+	ErrInvoiceSendFailed                = errors.New("invoice send failed")
 )
+
+const (
+	maxInvoiceFileBytes   = 10 << 20 // 10 MB
+	maxInvoiceRemarkRunes = 500
+)
+
+var allowedInvoiceFileContentTypes = map[string]string{
+	".pdf":  "application/pdf",
+	".ofd":  "application/ofd",
+	".xml":  "application/xml",
+	".zip":  "application/zip",
+	".png":  "image/png",
+	".jpg":  "image/jpeg",
+	".jpeg": "image/jpeg",
+}
+
+// SendOrderInvoiceInput 描述管理员手动发送电子发票邮件的输入。
+type SendOrderInvoiceInput struct {
+	Order       *orderdomain.Order
+	ToEmail     string
+	Locale      string
+	Remark      string
+	Filename    string
+	ContentType string
+	FileContent []byte
+}
+
+// SendOrderInvoiceResult 描述电子发票邮件发送结果。
+type SendOrderInvoiceResult struct {
+	SentAt    time.Time
+	SentEmail string
+	FileName  string
+}
+
+// OrderInvoiceSender 发送电子发票邮件并记录发送状态。
+type OrderInvoiceSender interface {
+	SendOrderInvoice(ctx context.Context, input SendOrderInvoiceInput) (SendOrderInvoiceResult, error)
+}
 
 // OrderListFilter 管理端订单列表过滤。
 type OrderListFilter struct {
@@ -110,14 +164,21 @@ type AdminOrderProcurementItem struct {
 
 // AdminHandler 处理后台订单 HTTP。
 type AdminHandler struct {
-	orders       OrderQuery
-	users        UserDirectory
-	coupons      CouponLookup
-	promotions   PromotionLookup
-	payments     PaymentDirectory
-	channels     PaymentChannelDirectory
-	accounting   AccountingPolicy
-	procurements ProcurementDirectory
+	orders        OrderQuery
+	users         UserDirectory
+	coupons       CouponLookup
+	promotions    PromotionLookup
+	payments      PaymentDirectory
+	channels      PaymentChannelDirectory
+	accounting    AccountingPolicy
+	procurements  ProcurementDirectory
+	invoiceSender OrderInvoiceSender
+}
+
+// SetInvoiceSender 注入电子发票邮件发送器。
+func (h *AdminHandler) SetInvoiceSender(sender OrderInvoiceSender) *AdminHandler {
+	h.invoiceSender = sender
+	return h
 }
 
 func NewAdminHandler(
@@ -498,4 +559,168 @@ func (h *AdminHandler) AdminUpdateOrderStatus(c *gin.Context) {
 	}
 
 	response.Success(c, order)
+}
+
+func sanitizeInvoiceFilename(raw, orderNo, ext string) string {
+	normalized := strings.ReplaceAll(strings.TrimSpace(raw), "\\", "/")
+	base := filepath.Base(normalized)
+	var cleaned strings.Builder
+	cleaned.Grow(len(base))
+	for _, r := range base {
+		if r < 0x20 || r == 0x7f || r == '"' {
+			continue
+		}
+		cleaned.WriteRune(r)
+	}
+	name := strings.TrimSpace(cleaned.String())
+	if name == "" || name == "." || name == ".." || strings.ToLower(filepath.Ext(name)) != ext {
+		return fmt.Sprintf("invoice_%s%s", strings.TrimSpace(orderNo), ext)
+	}
+	return name
+}
+
+// AdminSendOrderInvoice 上传电子发票附件并通过邮件发送给用户。
+func (h *AdminHandler) AdminSendOrderInvoice(c *gin.Context) {
+	orderID, err := ginutil.ParseParamUint(c, "id")
+	if err != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.order_item_invalid", nil)
+		return
+	}
+
+	order, err := h.orders.GetOrderForAdmin(orderID)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrOrderNotFound):
+			ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
+		default:
+			ginutil.RespondError(c, response.CodeInternal, "error.order_fetch_failed", err)
+		}
+		return
+	}
+	if order.ParentID != nil || order.Status == constants.OrderStatusPendingPayment || order.Status == constants.OrderStatusCanceled {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.order_invoice_not_allowed", nil)
+		return
+	}
+	if h.invoiceSender == nil {
+		ginutil.RespondError(c, response.CodeInternal, "error.invoice_send_failed", nil)
+		return
+	}
+
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxInvoiceFileBytes+(1<<20))
+	if err := c.Request.ParseMultipartForm(maxInvoiceFileBytes); err != nil {
+		var maxBytesErr *http.MaxBytesError
+		if errors.As(err, &maxBytesErr) {
+			ginutil.RespondError(c, response.CodeBadRequest, "error.invoice_file_too_large", nil)
+			return
+		}
+		ginutil.RespondError(c, response.CodeBadRequest, "error.invoice_file_required", err)
+		return
+	}
+	if c.Request.MultipartForm != nil {
+		defer c.Request.MultipartForm.RemoveAll()
+	}
+
+	fileHeader, err := c.FormFile("file")
+	if err != nil || fileHeader == nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.invoice_file_required", nil)
+		return
+	}
+	if fileHeader.Size <= 0 {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.invoice_file_required", nil)
+		return
+	}
+	if fileHeader.Size > maxInvoiceFileBytes {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.invoice_file_too_large", nil)
+		return
+	}
+
+	ext := strings.ToLower(filepath.Ext(fileHeader.Filename))
+	contentType, ok := allowedInvoiceFileContentTypes[ext]
+	if !ok {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.invoice_file_type_invalid", nil)
+		return
+	}
+
+	file, err := fileHeader.Open()
+	if err != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.invoice_file_required", err)
+		return
+	}
+	defer file.Close()
+
+	content, err := io.ReadAll(io.LimitReader(file, maxInvoiceFileBytes+1))
+	if err != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.invoice_file_required", err)
+		return
+	}
+	if len(content) == 0 {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.invoice_file_required", nil)
+		return
+	}
+	if len(content) > maxInvoiceFileBytes {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.invoice_file_too_large", nil)
+		return
+	}
+
+	toEmail := strings.TrimSpace(c.PostForm("to_email"))
+	if toEmail == "" {
+		toEmail = strings.TrimSpace(order.InvoiceEmail)
+	}
+	parsedAddr, err := mail.ParseAddress(toEmail)
+	if err != nil || strings.TrimSpace(parsedAddr.Address) == "" || telegramidentity.IsPlaceholderEmail(parsedAddr.Address) {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.email_invalid", nil)
+		return
+	}
+	toEmail = strings.TrimSpace(parsedAddr.Address)
+
+	remark := strings.TrimSpace(c.PostForm("remark"))
+	if utf8.RuneCountInString(remark) > maxInvoiceRemarkRunes {
+		remark = string([]rune(remark)[:maxInvoiceRemarkRunes])
+	}
+
+	locale := ""
+	if order.UserID != 0 {
+		user, err := h.users.GetByID(order.UserID)
+		if err != nil {
+			ginutil.RespondError(c, response.CodeInternal, "error.order_fetch_failed", err)
+			return
+		}
+		if user != nil {
+			locale = strings.TrimSpace(user.Locale)
+		}
+	} else {
+		locale = strings.TrimSpace(order.GuestLocale)
+	}
+
+	filename := sanitizeInvoiceFilename(fileHeader.Filename, order.OrderNo, ext)
+	result, err := h.invoiceSender.SendOrderInvoice(c.Request.Context(), SendOrderInvoiceInput{
+		Order:       order,
+		ToEmail:     toEmail,
+		Locale:      locale,
+		Remark:      remark,
+		Filename:    filename,
+		ContentType: contentType,
+		FileContent: content,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrInvoiceEmailServiceDisabled),
+			errors.Is(err, ErrInvoiceEmailServiceNotConfigured):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.email_service_not_configured", err)
+		case errors.Is(err, ErrInvalidEmail):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.email_invalid", nil)
+		case errors.Is(err, ErrInvoiceEmailRecipientRejected):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.email_recipient_not_found", nil)
+		default:
+			ginutil.RespondError(c, response.CodeInternal, "error.invoice_send_failed", err)
+		}
+		return
+	}
+
+	response.Success(c, gin.H{
+		"sent":               true,
+		"invoice_sent_at":    result.SentAt,
+		"invoice_sent_email": result.SentEmail,
+		"invoice_file_name":  result.FileName,
+	})
 }

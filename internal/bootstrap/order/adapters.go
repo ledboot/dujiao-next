@@ -1,15 +1,20 @@
 package orderwiring
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
+	"time"
 
 	paymentapp "github.com/dujiao-next/internal/modules/payment/application"
 	paymentcontract "github.com/dujiao-next/internal/modules/payment/contract"
 
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
 
+	notificationcontract "github.com/dujiao-next/internal/modules/notification/contract"
+	notificationsmtp "github.com/dujiao-next/internal/modules/notification/infrastructure/smtp"
 	orderapp "github.com/dujiao-next/internal/modules/order/application"
 	orderrefund "github.com/dujiao-next/internal/modules/order/application/refund"
 	ordercontract "github.com/dujiao-next/internal/modules/order/contract"
@@ -36,9 +41,12 @@ import (
 	procurementdomain "github.com/dujiao-next/internal/modules/procurement/domain"
 	promotioncontract "github.com/dujiao-next/internal/modules/promotion/contract"
 	reseller "github.com/dujiao-next/internal/modules/reseller/contract"
+	settingsapp "github.com/dujiao-next/internal/modules/settings/application"
+	settingsmessaging "github.com/dujiao-next/internal/modules/settings/schema/messaging"
 	settingsstorefront "github.com/dujiao-next/internal/modules/settings/schema/storefront"
 	walletcontract "github.com/dujiao-next/internal/modules/wallet/contract"
 	"github.com/dujiao-next/internal/queue"
+	"github.com/dujiao-next/internal/shared/mailbrand"
 	"github.com/dujiao-next/internal/shared/money"
 	"github.com/shopspring/decimal"
 )
@@ -385,6 +393,115 @@ func (a orderAdminStatusEmailAdapter) EnqueueOrderStatusEmail(orderID uint, stat
 		Status:         status,
 		RefundRecordID: refundRecordID,
 	})
+}
+
+type orderAdminInvoiceSenderAdapter struct {
+	orders   *orderapp.OrderService
+	settings *settingsapp.Service
+	email    *notificationsmtp.Service
+	brands   mailbrand.Resolver
+}
+
+func (a orderAdminInvoiceSenderAdapter) SendOrderInvoice(ctx context.Context, input ordertransport.SendOrderInvoiceInput) (ordertransport.SendOrderInvoiceResult, error) {
+	if input.Order == nil || a.email == nil {
+		return ordertransport.SendOrderInvoiceResult{}, ordertransport.ErrInvoiceSendFailed
+	}
+	order := input.Order
+
+	var tmplSetting *settingsmessaging.OrderEmailTemplateSetting
+	if a.settings != nil {
+		setting, err := a.settings.GetOrderEmailTemplateSetting()
+		if err != nil {
+			logger.Warnw("order_invoice_load_template_failed", "order_id", order.ID, "error", err)
+		} else {
+			tmplSetting = &setting
+		}
+	}
+
+	brand, err := a.resolveBrand(ctx, order)
+	if err != nil {
+		logger.Warnw("order_invoice_load_brand_failed", "order_id", order.ID, "error", err)
+		return ordertransport.SendOrderInvoiceResult{}, err
+	}
+
+	orderAmount := order.TotalAmount.Decimal.Add(order.CustomerFeeAmount.Decimal).Add(order.PaymentTaxAmount.Decimal).Round(2)
+	taxAmount := order.TaxAmount.Decimal.Add(order.PaymentTaxAmount.Decimal).Round(2)
+
+	sendErr := a.email.SendInvoiceEmail(input.ToEmail, notificationcontract.InvoiceEmailInput{
+		OrderNo:      order.OrderNo,
+		InvoiceType:  order.ResolvedInvoiceType(),
+		InvoiceTitle: order.InvoiceTitle,
+		InvoiceTaxNo: order.InvoiceTaxNo,
+		InvoiceEmail: input.ToEmail,
+		OrderAmount:  money.FromDecimal(orderAmount),
+		TaxAmount:    money.FromDecimal(taxAmount),
+		Currency:     order.Currency,
+		PaidAt:       order.PaidAt,
+		Remark:       input.Remark,
+		SiteName:     brand.SiteName,
+		SiteURL:      brand.SiteURL,
+		SiteLogo:     brand.SiteLogo,
+		MailBrand:    brand,
+		Attachment: notificationcontract.EmailAttachment{
+			Filename:    input.Filename,
+			ContentType: input.ContentType,
+			Content:     input.FileContent,
+		},
+	}, input.Locale, tmplSetting)
+	if sendErr != nil {
+		switch {
+		case errors.Is(sendErr, notificationcontract.ErrEmailServiceDisabled):
+			return ordertransport.SendOrderInvoiceResult{}, ordertransport.ErrInvoiceEmailServiceDisabled
+		case errors.Is(sendErr, notificationcontract.ErrEmailNotConfigured):
+			return ordertransport.SendOrderInvoiceResult{}, ordertransport.ErrInvoiceEmailServiceNotConfigured
+		case errors.Is(sendErr, notificationcontract.ErrInvalidEmail):
+			return ordertransport.SendOrderInvoiceResult{}, ordertransport.ErrInvalidEmail
+		case errors.Is(sendErr, notificationcontract.ErrEmailRecipientRejected):
+			return ordertransport.SendOrderInvoiceResult{}, ordertransport.ErrInvoiceEmailRecipientRejected
+		default:
+			logger.Warnw("order_invoice_email_send_failed", "order_id", order.ID, "order_no", order.OrderNo, "to_email", input.ToEmail, "error", sendErr)
+			return ordertransport.SendOrderInvoiceResult{}, sendErr
+		}
+	}
+
+	sentAt := time.Now()
+	if a.orders != nil {
+		if err := a.orders.MarkInvoiceSent(order.ID, input.ToEmail, input.Filename, sentAt); err != nil {
+			logger.Warnw("order_invoice_mark_sent_failed", "order_id", order.ID, "order_no", order.OrderNo, "error", err)
+			return ordertransport.SendOrderInvoiceResult{}, err
+		}
+	}
+	return ordertransport.SendOrderInvoiceResult{
+		SentAt:    sentAt,
+		SentEmail: input.ToEmail,
+		FileName:  input.Filename,
+	}, nil
+}
+
+func (a orderAdminInvoiceSenderAdapter) resolveBrand(ctx context.Context, order *orderdomain.Order) (mailbrand.Brand, error) {
+	scope := mailbrand.Scope{}
+	if order.ResellerID != nil {
+		scope.ResellerID = order.ResellerID
+		scope.Host = order.ResellerDomain
+	}
+	if a.brands != nil {
+		return a.brands.ResolveEmailBrand(ctx, scope)
+	}
+	if order.ResellerID != nil {
+		return mailbrand.ResellerFallback(order.ResellerDomain), nil
+	}
+	if a.settings != nil {
+		brand, err := a.settings.GetSiteBrand()
+		if err != nil {
+			return mailbrand.Brand{}, err
+		}
+		return mailbrand.Brand{
+			SiteName: strings.TrimSpace(brand.SiteName),
+			SiteURL:  strings.TrimRight(strings.TrimSpace(brand.SiteURL), "/"),
+			SiteLogo: strings.TrimSpace(brand.SiteLogo),
+		}, nil
+	}
+	return mailbrand.Brand{}, nil
 }
 
 func mapAdminRefundItems(items []orderrefund.AdminOrderRefundItem) []ordertransport.AdminRefundItem {

@@ -425,6 +425,22 @@ func (s *OrderService) cancelSingleOrderInTx(tx ordercontract.Transaction, order
 	return nil
 }
 
+// MarkInvoiceSent 记录订单电子发票发送信息（不修改订单状态）。
+func (s *OrderService) MarkInvoiceSent(orderID uint, sentEmail, fileName string, sentAt time.Time) error {
+	if orderID == 0 {
+		return ErrOrderNotFound
+	}
+	if sentAt.IsZero() {
+		sentAt = time.Now()
+	}
+	return s.orderStore.UpdateFields(orderID, map[string]interface{}{
+		"invoice_sent_at":    sentAt,
+		"invoice_sent_email": strings.TrimSpace(sentEmail),
+		"invoice_file_name":  strings.TrimSpace(fileName),
+		"updated_at":         sentAt,
+	})
+}
+
 // CancelExpiredOrder 超时取消订单
 func (s *OrderService) CancelExpiredOrder(orderID uint) (*orderdomain.Order, error) {
 	if orderID == 0 {

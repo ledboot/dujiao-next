@@ -226,6 +226,7 @@ const form = reactive({
 
 const smtpData = reactive({
   enabled: false,
+  provider: 'smtp',
   host: '',
   port: 587,
   username: '',
@@ -235,6 +236,9 @@ const smtpData = reactive({
   from_name: '',
   use_tls: true,
   use_ssl: false,
+  resend_api_key: '',
+  has_resend_api_key: false,
+  resend_base_url: 'https://api.resend.com',
   order_notification_enabled: true,
   verify_code: {
     expire_minutes: 10,
@@ -305,6 +309,7 @@ const orderEmailTemplateData = reactive({
     delivered_with_content: createOrderEmailSceneTemplate(),
     refunded: createOrderEmailSceneTemplate(),
     partially_refunded: createOrderEmailSceneTemplate(),
+    invoice_sent: createOrderEmailSceneTemplate(),
   },
   guest_tip: { 'zh-CN': '', 'zh-TW': '', 'en-US': '' } as Record<typeof supportedLanguages[number], string>,
 })
@@ -475,6 +480,7 @@ const fetchSettings = async () => {
     if (smtpRes.data && smtpRes.data.data) {
       const smtp = smtpRes.data.data as Record<string, unknown>
       smtpData.enabled = !!smtp.enabled
+      smtpData.provider = String(smtp.provider || 'smtp')
       smtpData.host = String(smtp.host || '')
       smtpData.port = normalizeNumber(smtp.port, 587)
       smtpData.username = String(smtp.username || '')
@@ -484,6 +490,9 @@ const fetchSettings = async () => {
       smtpData.from_name = String(smtp.from_name || '')
       smtpData.use_tls = !!smtp.use_tls
       smtpData.use_ssl = !!smtp.use_ssl
+      smtpData.resend_api_key = ''
+      smtpData.has_resend_api_key = !!smtp.has_resend_api_key
+      smtpData.resend_base_url = String(smtp.resend_base_url || 'https://api.resend.com')
       smtpData.order_notification_enabled = smtp.order_notification_enabled !== false
       const verifyCode = smtp.verify_code as Record<string, unknown> | undefined
       smtpData.verify_code.expire_minutes = normalizeNumber(verifyCode?.expire_minutes, 10)

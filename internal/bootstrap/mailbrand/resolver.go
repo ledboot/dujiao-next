@@ -3,6 +3,7 @@ package mailbrandwiring
 import (
 	"context"
 	"net/mail"
+	"net/url"
 	"strings"
 
 	resellercontract "github.com/dujiao-next/internal/modules/reseller/contract"
@@ -42,9 +43,11 @@ func (r *Resolver) ResolveEmailBrand(ctx context.Context, scope mailbrand.Scope)
 	if err != nil {
 		return mailbrand.Brand{}, err
 	}
+	siteURL := strings.TrimRight(strings.TrimSpace(brand.SiteURL), "/")
 	return mailbrand.Brand{
 		SiteName: strings.TrimSpace(brand.SiteName),
-		SiteURL:  strings.TrimRight(strings.TrimSpace(brand.SiteURL), "/"),
+		SiteURL:  siteURL,
+		SiteLogo: resolveBrandAssetURL(brand.SiteLogo, siteURL),
 	}, nil
 }
 
@@ -83,10 +86,44 @@ func (r *Resolver) resolveReseller(scope mailbrand.Scope) (mailbrand.Brand, erro
 		brand.SiteName = siteName
 		brand.FromName = siteName
 	}
+	logo := strings.TrimSpace(cfg.Logo)
+	if logo == "" {
+		logo = strings.TrimSpace(cfg.Favicon)
+	}
+	brand.SiteLogo = resolveBrandAssetURL(logo, brand.SiteURL)
 	if raw, ok := cfg.SupportJSON["email"].(string); ok {
 		brand.ReplyTo = normalizeReplyTo(raw)
 	}
 	return brand, nil
+}
+
+func resolveBrandAssetURL(rawAsset, siteURL string) string {
+	trimmed := strings.TrimSpace(rawAsset)
+	if trimmed == "" || strings.HasPrefix(trimmed, "//") {
+		return ""
+	}
+	parsed, err := url.Parse(trimmed)
+	if err != nil {
+		return ""
+	}
+	if parsed.Scheme != "" {
+		if (parsed.Scheme != "http" && parsed.Scheme != "https") || strings.TrimSpace(parsed.Host) == "" {
+			return ""
+		}
+		return trimmed
+	}
+	if !strings.HasPrefix(trimmed, "/") {
+		return ""
+	}
+	baseRaw := strings.TrimRight(strings.TrimSpace(siteURL), "/")
+	if baseRaw == "" {
+		return ""
+	}
+	base, err := url.Parse(baseRaw)
+	if err != nil || (base.Scheme != "http" && base.Scheme != "https") || strings.TrimSpace(base.Host) == "" {
+		return ""
+	}
+	return base.ResolveReference(parsed).String()
 }
 
 func normalizeReplyTo(raw string) string {

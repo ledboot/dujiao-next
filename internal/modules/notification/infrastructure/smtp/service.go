@@ -8,9 +8,11 @@ import (
 	"encoding/hex"
 	"fmt"
 	"mime"
+	"net/http"
 	"net/mail"
 	"net/smtp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/dujiao-next/internal/config"
@@ -49,22 +51,61 @@ func generateMessageID(from string) string {
 	return fmt.Sprintf("<%s@%s>", hex.EncodeToString(b[:]), domain)
 }
 
-// Service 邮件发送服务
+// Service 邮件发送服务（支持 SMTP 与 Resend API）
 type Service struct {
-	cfg *config.EmailConfig
+	mu         sync.RWMutex
+	cfg        config.EmailConfig
+	httpClient *http.Client
+}
+
+type outgoingEmail struct {
+	To          string
+	Subject     string
+	TextBody    string
+	HTMLBody    string
+	Attachments []notificationcontract.EmailAttachment
+	Brand       mailbrand.Brand
 }
 
 // New 创建邮件服务
 func New(cfg *config.EmailConfig) *Service {
-	return &Service{cfg: cfg}
+	svc := &Service{
+		httpClient: &http.Client{Timeout: 20 * time.Second},
+	}
+	if cfg != nil {
+		svc.cfg = *cfg
+	}
+	return svc
 }
 
 // SetConfig 更新运行时邮件配置
 func (s *Service) SetConfig(cfg *config.EmailConfig) {
-	if cfg == nil {
+	if s == nil || cfg == nil {
 		return
 	}
-	s.cfg = cfg
+	s.mu.Lock()
+	s.cfg = *cfg
+	s.mu.Unlock()
+}
+
+func (s *Service) currentConfig() config.EmailConfig {
+	if s == nil {
+		return config.EmailConfig{}
+	}
+	s.mu.RLock()
+	cfg := s.cfg
+	s.mu.RUnlock()
+	return cfg
+}
+
+func (s *Service) getHTTPClient() *http.Client {
+	s.mu.RLock()
+	client := s.httpClient
+	s.mu.RUnlock()
+	if client != nil {
+		return client
+	}
+	return &http.Client{Timeout: 20 * time.Second}
 }
 
 // SendVerifyCode 发送邮箱验证码
@@ -175,101 +216,184 @@ func buildOrderStatusContentFromTemplate(input notificationcontract.OrderStatusE
 func (s *Service) SendCustomEmail(toEmail, subject, body string) error {
 	subject = strings.TrimSpace(subject)
 	if subject == "" {
-		subject = "SMTP 配置测试邮件"
+		subject = "邮件服务配置测试邮件"
 	}
 	body = strings.TrimSpace(body)
 	if body == "" {
-		body = "这是一封来自 Dujiao-Next 的 SMTP 测试邮件，说明当前配置可正常发送。"
+		body = "这是一封来自 Dujiao-Next 的测试邮件，说明当前邮件配置可正常发送。"
 	}
 	return s.sendTextEmail(toEmail, subject, body)
 }
 
 func (s *Service) sendTextEmail(toEmail, subject, body string, brands ...mailbrand.Brand) error {
-	if telegramidentity.IsPlaceholderEmail(toEmail) {
-		return nil
-	}
-	brand := firstMailBrand(brands)
-	from, addr, err := s.prepareSMTPEnvelope(toEmail, brand.FromName)
-	if err != nil {
-		return err
-	}
-	msg := buildEmailMessage(from, toEmail, subject, body, brand.ReplyTo)
-	return s.sendSMTPMessage(addr, toEmail, []byte(msg))
+	return s.sendEmail(outgoingEmail{
+		To:       toEmail,
+		Subject:  subject,
+		TextBody: body,
+		Brand:    firstMailBrand(brands),
+	})
 }
 
 func (s *Service) sendEmailWithAttachment(toEmail, subject, body, attachName, attachContent string, brands ...mailbrand.Brand) error {
-	if telegramidentity.IsPlaceholderEmail(toEmail) {
+	return s.sendEmail(outgoingEmail{
+		To:       toEmail,
+		Subject:  subject,
+		TextBody: body,
+		Brand:    firstMailBrand(brands),
+		Attachments: []notificationcontract.EmailAttachment{
+			{
+				Filename:    attachName,
+				ContentType: "text/plain; charset=UTF-8",
+				Content:     []byte(attachContent),
+			},
+		},
+	})
+}
+
+func (s *Service) sendEmail(msg outgoingEmail) error {
+	if telegramidentity.IsPlaceholderEmail(msg.To) {
 		return nil
 	}
-	brand := firstMailBrand(brands)
-	from, addr, err := s.prepareSMTPEnvelope(toEmail, brand.FromName)
-	if err != nil {
-		return err
+	cfg := s.currentConfig()
+	if !cfg.Enabled {
+		return notificationcontract.ErrEmailServiceDisabled
 	}
-	msg := buildEmailMessageWithAttachment(from, toEmail, subject, body, attachName, attachContent, brand.ReplyTo)
-	return s.sendSMTPMessage(addr, toEmail, []byte(msg))
-}
-
-// prepareSMTPEnvelope 校验配置与收件人，并返回发件地址与 SMTP 服务器地址。
-func (s *Service) prepareSMTPEnvelope(toEmail, fromNameOverride string) (string, string, error) {
-	if s.cfg == nil || !s.cfg.Enabled {
-		return "", "", notificationcontract.ErrEmailServiceDisabled
+	if _, err := mail.ParseAddress(msg.To); err != nil {
+		return notificationcontract.ErrInvalidEmail
 	}
-	if s.cfg.Host == "" || s.cfg.Port == 0 || s.cfg.From == "" {
-		return "", "", notificationcontract.ErrEmailNotConfigured
+	if strings.TrimSpace(cfg.From) == "" {
+		return notificationcontract.ErrEmailNotConfigured
 	}
-	if _, err := mail.ParseAddress(toEmail); err != nil {
-		return "", "", notificationcontract.ErrInvalidEmail
+	if strings.EqualFold(strings.TrimSpace(cfg.Provider), settingsmessaging.EmailProviderResend) {
+		return s.sendViaResend(cfg, msg)
 	}
-	fromName := strings.TrimSpace(fromNameOverride)
+	if strings.TrimSpace(cfg.Host) == "" || cfg.Port == 0 {
+		return notificationcontract.ErrEmailNotConfigured
+	}
+	fromName := strings.TrimSpace(msg.Brand.FromName)
 	if fromName == "" {
-		fromName = s.cfg.FromName
+		fromName = cfg.FromName
 	}
-	from := buildFromAddress(s.cfg.From, fromName)
-	addr := fmt.Sprintf("%s:%d", s.cfg.Host, s.cfg.Port)
-	return from, addr, nil
+	from := buildFromAddress(cfg.From, fromName)
+	addr := fmt.Sprintf("%s:%d", cfg.Host, cfg.Port)
+	var raw string
+	if msg.HTMLBody == "" && len(msg.Attachments) == 0 {
+		raw = buildEmailMessage(from, msg.To, msg.Subject, msg.TextBody, msg.Brand.ReplyTo)
+	} else {
+		raw = buildRichEmailMessage(from, msg.To, msg.Subject, msg.TextBody, msg.HTMLBody, msg.Attachments, msg.Brand.ReplyTo)
+	}
+	return sendSMTPMessageWithConfig(cfg, addr, msg.To, []byte(raw))
 }
 
-// sendSMTPMessage 根据配置选择 SSL/STARTTLS/明文通道发送邮件。
-func (s *Service) sendSMTPMessage(addr, toEmail string, msg []byte) error {
+// sendSMTPMessageWithConfig 根据配置选择 SSL/STARTTLS/明文通道发送邮件。
+func sendSMTPMessageWithConfig(cfg config.EmailConfig, addr, toEmail string, msg []byte) error {
 	recipients := []string{toEmail}
-	if s.cfg.UseSSL {
-		return normalizeEmailSendError(sendMailWithSSL(addr, s.cfg.Host, s.cfg.From, recipients, msg, s.cfg.Username, s.cfg.Password))
+	if cfg.UseSSL {
+		return normalizeEmailSendError(sendMailWithSSL(addr, cfg.Host, cfg.From, recipients, msg, cfg.Username, cfg.Password))
 	}
-	if s.cfg.UseTLS {
-		return normalizeEmailSendError(sendMailWithStartTLS(addr, s.cfg.Host, s.cfg.From, recipients, msg, s.cfg.Username, s.cfg.Password))
+	if cfg.UseTLS {
+		return normalizeEmailSendError(sendMailWithStartTLS(addr, cfg.Host, cfg.From, recipients, msg, cfg.Username, cfg.Password))
 	}
-	return normalizeEmailSendError(sendMailPlain(addr, s.cfg.Host, s.cfg.From, recipients, msg, s.cfg.Username, s.cfg.Password))
+	return normalizeEmailSendError(sendMailPlain(addr, cfg.Host, cfg.From, recipients, msg, cfg.Username, cfg.Password))
 }
 
-func buildEmailMessageWithAttachment(from, to, subject, body, attachName, attachContent, replyTo string) string {
-	boundary := "----=_DujiaoNextBoundary_" + fmt.Sprintf("%d", len(body)+len(attachContent))
+func randomBoundary(prefix string) string {
+	var b [12]byte
+	_, _ = rand.Read(b[:])
+	return fmt.Sprintf("----=_DujiaoNext_%s_%s", prefix, hex.EncodeToString(b[:]))
+}
 
+func encodeBase64MIME(data []byte) string {
+	encoded := base64.StdEncoding.EncodeToString(data)
+	if len(encoded) <= 76 {
+		return encoded
+	}
+	var buf strings.Builder
+	buf.Grow(len(encoded) + (len(encoded)/76)*2)
+	for i := 0; i < len(encoded); i += 76 {
+		end := i + 76
+		if end > len(encoded) {
+			end = len(encoded)
+		}
+		if i > 0 {
+			buf.WriteString("\r\n")
+		}
+		buf.WriteString(encoded[i:end])
+	}
+	return buf.String()
+}
+
+func sanitizeMIMEFilename(name string) string {
+	replacer := strings.NewReplacer("\r", "", "\n", "", `"`, "")
+	cleaned := strings.TrimSpace(replacer.Replace(name))
+	if cleaned == "" {
+		return "attachment"
+	}
+	return cleaned
+}
+
+func writeAlternativeBody(buf *bytes.Buffer, boundary, textBody, htmlBody string) {
+	buf.WriteString(fmt.Sprintf("--%s\r\n", boundary))
+	buf.WriteString("Content-Type: text/plain; charset=UTF-8\r\n")
+	buf.WriteString("Content-Transfer-Encoding: base64\r\n\r\n")
+	buf.WriteString(encodeBase64MIME([]byte(textBody)))
+	buf.WriteString("\r\n")
+
+	buf.WriteString(fmt.Sprintf("--%s\r\n", boundary))
+	buf.WriteString("Content-Type: text/html; charset=UTF-8\r\n")
+	buf.WriteString("Content-Transfer-Encoding: base64\r\n\r\n")
+	buf.WriteString(encodeBase64MIME([]byte(htmlBody)))
+	buf.WriteString("\r\n")
+
+	buf.WriteString(fmt.Sprintf("--%s--\r\n", boundary))
+}
+
+func buildRichEmailMessage(from, to, subject, textBody, htmlBody string, attachments []notificationcontract.EmailAttachment, replyTo string) string {
 	var buf bytes.Buffer
 	writeStandardHeaders(&buf, from, to, subject, replyTo)
-	buf.WriteString(fmt.Sprintf("Content-Type: multipart/mixed; boundary=\"%s\"\r\n", boundary))
-	buf.WriteString("\r\n")
 
-	// 正文部分
-	buf.WriteString(fmt.Sprintf("--%s\r\n", boundary))
-	buf.WriteString("Content-Type: text/plain; charset=UTF-8\r\n")
-	buf.WriteString("Content-Transfer-Encoding: base64\r\n")
-	buf.WriteString("\r\n")
-	buf.WriteString(base64.StdEncoding.EncodeToString([]byte(body)))
-	buf.WriteString("\r\n")
+	if len(attachments) == 0 {
+		altBoundary := randomBoundary("Alt")
+		buf.WriteString(fmt.Sprintf("Content-Type: multipart/alternative; boundary=\"%s\"\r\n\r\n", altBoundary))
+		writeAlternativeBody(&buf, altBoundary, textBody, htmlBody)
+		return buf.String()
+	}
 
-	// 附件部分
-	buf.WriteString(fmt.Sprintf("--%s\r\n", boundary))
-	buf.WriteString("Content-Type: text/plain; charset=UTF-8\r\n")
-	buf.WriteString(fmt.Sprintf("Content-Disposition: attachment; filename=\"%s\"\r\n", mime.QEncoding.Encode("UTF-8", attachName)))
-	buf.WriteString("Content-Transfer-Encoding: base64\r\n")
-	buf.WriteString("\r\n")
-	buf.WriteString(base64.StdEncoding.EncodeToString([]byte(attachContent)))
-	buf.WriteString("\r\n")
+	mixedBoundary := randomBoundary("Mixed")
+	buf.WriteString(fmt.Sprintf("Content-Type: multipart/mixed; boundary=\"%s\"\r\n\r\n", mixedBoundary))
 
-	// 结束边界
-	buf.WriteString(fmt.Sprintf("--%s--\r\n", boundary))
+	if htmlBody != "" {
+		altBoundary := randomBoundary("Alt")
+		buf.WriteString(fmt.Sprintf("--%s\r\n", mixedBoundary))
+		buf.WriteString(fmt.Sprintf("Content-Type: multipart/alternative; boundary=\"%s\"\r\n\r\n", altBoundary))
+		writeAlternativeBody(&buf, altBoundary, textBody, htmlBody)
+	} else {
+		buf.WriteString(fmt.Sprintf("--%s\r\n", mixedBoundary))
+		buf.WriteString("Content-Type: text/plain; charset=UTF-8\r\n")
+		buf.WriteString("Content-Transfer-Encoding: base64\r\n\r\n")
+		buf.WriteString(encodeBase64MIME([]byte(textBody)))
+		buf.WriteString("\r\n")
+	}
 
+	for _, att := range attachments {
+		if len(att.Content) == 0 {
+			continue
+		}
+		contentType := strings.TrimSpace(att.ContentType)
+		if contentType == "" {
+			contentType = "application/octet-stream"
+		}
+		filename := sanitizeMIMEFilename(att.Filename)
+		encodedName := mime.QEncoding.Encode("UTF-8", filename)
+		buf.WriteString(fmt.Sprintf("--%s\r\n", mixedBoundary))
+		buf.WriteString(fmt.Sprintf("Content-Type: %s\r\n", contentType))
+		buf.WriteString(fmt.Sprintf("Content-Disposition: attachment; filename=\"%s\"\r\n", encodedName))
+		buf.WriteString("Content-Transfer-Encoding: base64\r\n\r\n")
+		buf.WriteString(encodeBase64MIME(att.Content))
+		buf.WriteString("\r\n")
+	}
+
+	buf.WriteString(fmt.Sprintf("--%s--\r\n", mixedBoundary))
 	return buf.String()
 }
 

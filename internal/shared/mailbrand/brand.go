@@ -9,6 +9,7 @@ import (
 type Brand struct {
 	SiteName string
 	SiteURL  string
+	SiteLogo string
 	FromName string
 	ReplyTo  string
 }
