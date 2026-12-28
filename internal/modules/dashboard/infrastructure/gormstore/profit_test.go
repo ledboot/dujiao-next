@@ -8,6 +8,8 @@ import (
 
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
+	procurementdomain "github.com/dujiao-next/internal/modules/procurement/domain"
+	siteconnectiondomain "github.com/dujiao-next/internal/modules/siteconnection/domain"
 
 	productdomain "github.com/dujiao-next/internal/modules/catalog/product/domain"
 
@@ -673,4 +675,225 @@ func TestRefundedCostUsesParentOrderChildrenCostBasis(t *testing.T) {
 	if math.Abs(result.TotalRevenue-50) > 0.000001 || math.Abs(result.TotalCost-40) > 0.000001 || math.Abs(result.RefundedCost-20) > 0.000001 {
 		t.Fatalf("unexpected parent refund metrics: %+v", result)
 	}
+}
+
+func TestGetProfitUsesRealUpstreamProcurementRefundAmount(t *testing.T) {
+	repo, db := setupDashboardRepositoryTest(t)
+	base := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
+
+	category := createDashboardCategory(t, db, "dashboard-upstream-refund-category")
+	product := &productdomain.Product{
+		CategoryID:      category.ID,
+		Slug:            "dashboard-upstream-refund-product",
+		TitleJSON:       jsonmap.JSON{"zh-CN": "上游退款测试商品"},
+		PriceAmount:     money.FromDecimal(decimal.NewFromInt(370)),
+		PurchaseType:    constants.ProductPurchaseMember,
+		FulfillmentType: constants.FulfillmentTypeUpstream,
+		IsActive:        true,
+	}
+	if err := db.Create(product).Error; err != nil {
+		t.Fatalf("create product failed: %v", err)
+	}
+
+	cnyConn := &siteconnectiondomain.Connection{
+		Name:         "CNY Upstream",
+		BaseURL:      "https://cny.example.com",
+		ApiKey:       "k-cny",
+		ApiSecret:    "s-cny",
+		Status:       "active",
+		ExchangeRate: decimal.NewFromInt(1),
+	}
+	usdConn := &siteconnectiondomain.Connection{
+		Name:         "USD Upstream",
+		BaseURL:      "https://usd.example.com",
+		ApiKey:       "k-usd",
+		ApiSecret:    "s-usd",
+		Status:       "active",
+		ExchangeRate: decimal.RequireFromString("7.2"),
+	}
+	if err := db.Create(cnyConn).Error; err != nil {
+		t.Fatalf("create cny conn: %v", err)
+	}
+	if err := db.Create(usdConn).Error; err != nil {
+		t.Fatalf("create usd conn: %v", err)
+	}
+
+	// Case 1: Parent order #334-like (sell=370, child cost=280, buyer refunded=300, procurement status=refunded, upstream_amount=280)
+	t.Run("parent with full upstream refund", func(t *testing.T) {
+		day := base
+		parent := &orderdomain.Order{
+			OrderNo: "DJ-UP-334", UserID: 1, Status: constants.OrderStatusPartiallyRefunded, Currency: "CNY",
+			OriginalAmount: money.FromDecimal(decimal.NewFromInt(370)), TotalAmount: money.FromDecimal(decimal.NewFromInt(370)),
+			CreatedAt: day, UpdatedAt: day,
+		}
+		if err := db.Create(parent).Error; err != nil {
+			t.Fatalf("create parent: %v", err)
+		}
+		child := createDashboardProfitOrderWithItem(t, db, product, "DJ-UP-334-01", constants.OrderStatusPartiallyRefunded, 370, 280, "上游子单", day)
+		if err := db.Model(&orderdomain.Order{}).Where("id = ?", child.ID).Update("parent_id", parent.ID).Error; err != nil {
+			t.Fatalf("attach child: %v", err)
+		}
+		if err := db.Create(&procurementdomain.Order{
+			ConnectionID: cnyConn.ID, LocalOrderID: child.ID, LocalOrderNo: child.OrderNo, Status: constants.ProcurementStatusRefunded,
+			UpstreamAmount: money.FromDecimal(decimal.NewFromInt(280)), UpstreamCurrency: "CNY", Currency: "CNY",
+			CreatedAt: day, UpdatedAt: day,
+		}).Error; err != nil {
+			t.Fatalf("create proc: %v", err)
+		}
+		if err := db.Create(&orderdomain.OrderRefundRecord{
+			UserID: 1, OrderID: parent.ID, Type: constants.OrderRefundTypeManual,
+			Amount: money.FromDecimal(decimal.NewFromInt(300)), Currency: "CNY", CreatedAt: day, UpdatedAt: day,
+		}).Error; err != nil {
+			t.Fatalf("create refund: %v", err)
+		}
+
+		res, err := repo.GetProfitOverview(day.Add(-time.Hour), day.Add(time.Hour))
+		if err != nil {
+			t.Fatalf("GetProfitOverview: %v", err)
+		}
+		if math.Abs(res.TotalRevenue-70) > 0.000001 || math.Abs(res.TotalCost-280) > 0.000001 ||
+			math.Abs(res.ProcurementRefundedCost-280) > 0.000001 || math.Abs(res.RefundedCost) > 0.000001 {
+			t.Fatalf("unexpected metrics: %+v", res)
+		}
+	})
+
+	// Case 2: Cross-currency partial upstream refund (36 USD * 7.2 = 259.20 CNY)
+	t.Run("cross currency partial upstream refund", func(t *testing.T) {
+		day := base.Add(24 * time.Hour)
+		order := createDashboardProfitOrderWithItem(t, db, product, "DJ-UP-USD", constants.OrderStatusPartiallyRefunded, 400, 324, "跨境商品", day)
+		if err := db.Create(&procurementdomain.Order{
+			ConnectionID: usdConn.ID, LocalOrderID: order.ID, LocalOrderNo: order.OrderNo, Status: constants.ProcurementStatusPartiallyRefunded,
+			UpstreamAmount:              money.FromDecimal(decimal.NewFromInt(45)),
+			UpstreamRefundedAmountValue: money.FromDecimal(decimal.NewFromInt(36)),
+			UpstreamCurrency:            "USD", Currency: "CNY", CreatedAt: day, UpdatedAt: day,
+		}).Error; err != nil {
+			t.Fatalf("create proc: %v", err)
+		}
+		if err := db.Create(&orderdomain.OrderRefundRecord{
+			UserID: 1, OrderID: order.ID, Type: constants.OrderRefundTypeManual,
+			Amount: money.FromDecimal(decimal.NewFromInt(320)), Currency: "CNY", CreatedAt: day, UpdatedAt: day,
+		}).Error; err != nil {
+			t.Fatalf("create refund: %v", err)
+		}
+
+		res, err := repo.GetProfitOverview(day.Add(-time.Hour), day.Add(time.Hour))
+		if err != nil {
+			t.Fatalf("GetProfitOverview: %v", err)
+		}
+		if math.Abs(res.TotalRevenue-80) > 0.000001 || math.Abs(res.ProcurementRefundedCost-259.2) > 0.000001 || math.Abs(res.RefundedCost) > 0.000001 {
+			t.Fatalf("unexpected cross currency metrics: %+v", res)
+		}
+	})
+
+	// Case 3: Upstream fulfilled (not refunded) -> zero cost reversal even with refund_reverses_cost
+	t.Run("upstream fulfilled without refund gives zero reversal", func(t *testing.T) {
+		day := base.Add(48 * time.Hour)
+		order := createDashboardProfitOrderWithItem(t, db, product, "DJ-UP-NOREF", constants.OrderStatusPartiallyRefunded, 370, 280, "上游未退", day)
+		if err := db.Create(&procurementdomain.Order{
+			ConnectionID: cnyConn.ID, LocalOrderID: order.ID, LocalOrderNo: order.OrderNo, Status: constants.ProcurementStatusFulfilled,
+			UpstreamAmount: money.FromDecimal(decimal.NewFromInt(280)), UpstreamCurrency: "CNY", Currency: "CNY",
+			CreatedAt: day, UpdatedAt: day,
+		}).Error; err != nil {
+			t.Fatalf("create proc: %v", err)
+		}
+		if err := db.Create(&orderdomain.OrderRefundRecord{
+			UserID: 1, OrderID: order.ID, Type: constants.OrderRefundTypeManual,
+			Amount: money.FromDecimal(decimal.NewFromInt(296)), Currency: "CNY", CreatedAt: day, UpdatedAt: day,
+		}).Error; err != nil {
+			t.Fatalf("create refund: %v", err)
+		}
+
+		res, err := repo.GetProfitOverview(day.Add(-time.Hour), day.Add(time.Hour))
+		if err != nil {
+			t.Fatalf("GetProfitOverview: %v", err)
+		}
+		if math.Abs(res.TotalRevenue-74) > 0.000001 || math.Abs(res.ProcurementRefundedCost) > 0.000001 || math.Abs(res.RefundedCost) > 0.000001 {
+			t.Fatalf("unexpected fulfilled-without-refund metrics: %+v", res)
+		}
+	})
+
+	// Case 4: Split buyer refunds across two days must not double-count procurement refund
+	t.Run("split buyer refunds across days do not double count", func(t *testing.T) {
+		day1 := base.Add(72 * time.Hour)
+		day2 := day1.Add(24 * time.Hour)
+		order := createDashboardProfitOrderWithItem(t, db, product, "DJ-UP-SPLIT", constants.OrderStatusPartiallyRefunded, 370, 280, "拆日退款", day1)
+		if err := db.Create(&procurementdomain.Order{
+			ConnectionID: cnyConn.ID, LocalOrderID: order.ID, LocalOrderNo: order.OrderNo, Status: constants.ProcurementStatusRefunded,
+			UpstreamAmount: money.FromDecimal(decimal.NewFromInt(280)), UpstreamCurrency: "CNY", Currency: "CNY",
+			CreatedAt: day1, UpdatedAt: day1,
+		}).Error; err != nil {
+			t.Fatalf("create proc: %v", err)
+		}
+		for _, rec := range []orderdomain.OrderRefundRecord{
+			{UserID: 1, OrderID: order.ID, Type: constants.OrderRefundTypeManual, Amount: money.FromDecimal(decimal.NewFromInt(100)), Currency: "CNY", CreatedAt: day1, UpdatedAt: day1},
+			{UserID: 1, OrderID: order.ID, Type: constants.OrderRefundTypeManual, Amount: money.FromDecimal(decimal.NewFromInt(200)), Currency: "CNY", CreatedAt: day2, UpdatedAt: day2},
+		} {
+			if err := db.Create(&rec).Error; err != nil {
+				t.Fatalf("create split refund: %v", err)
+			}
+		}
+
+		res, err := repo.GetProfitOverview(day1.Add(-time.Hour), day2.Add(time.Hour))
+		if err != nil {
+			t.Fatalf("GetProfitOverview: %v", err)
+		}
+		if math.Abs(res.ProcurementRefundedCost-280) > 0.000001 || math.Abs(res.RefundedCost) > 0.000001 {
+			t.Fatalf("unexpected split overview metrics: %+v", res)
+		}
+
+		trends, err := repo.GetProfitTrends(day1.Add(-time.Hour), day2.Add(time.Hour))
+		if err != nil {
+			t.Fatalf("GetProfitTrends: %v", err)
+		}
+		if len(trends) != 2 {
+			t.Fatalf("want 2 trend days got %d: %+v", len(trends), trends)
+		}
+		sum := trends[0].ProcurementRefundedCost + trends[1].ProcurementRefundedCost
+		if math.Abs(sum-280) > 0.000001 {
+			t.Fatalf("split trends procurement refunded sum want 280 got %.2f (%+v)", sum, trends)
+		}
+	})
+
+	// Case 5: Mixed parent order with 1 upstream child (refunded 280) + 1 local manual child (cost 50)
+	t.Run("mixed parent with upstream and local children", func(t *testing.T) {
+		day := base.Add(120 * time.Hour)
+		parent := &orderdomain.Order{
+			OrderNo: "DJ-UP-MIXED", UserID: 1, Status: constants.OrderStatusPartiallyRefunded, Currency: "CNY",
+			OriginalAmount: money.FromDecimal(decimal.NewFromInt(500)), TotalAmount: money.FromDecimal(decimal.NewFromInt(500)),
+			CreatedAt: day, UpdatedAt: day,
+		}
+		if err := db.Create(parent).Error; err != nil {
+			t.Fatalf("create parent: %v", err)
+		}
+		upChild := createDashboardProfitOrderWithItem(t, db, product, "DJ-UP-MIXED-01", constants.OrderStatusPartiallyRefunded, 370, 280, "上游子单", day)
+		localChild := createDashboardProfitOrderWithItem(t, db, product, "DJ-UP-MIXED-02", constants.OrderStatusPartiallyRefunded, 130, 50, "本地子单", day)
+		for _, ch := range []*orderdomain.Order{upChild, localChild} {
+			if err := db.Model(&orderdomain.Order{}).Where("id = ?", ch.ID).Update("parent_id", parent.ID).Error; err != nil {
+				t.Fatalf("attach child: %v", err)
+			}
+		}
+		if err := db.Create(&procurementdomain.Order{
+			ConnectionID: cnyConn.ID, LocalOrderID: upChild.ID, LocalOrderNo: upChild.OrderNo, Status: constants.ProcurementStatusRefunded,
+			UpstreamAmount: money.FromDecimal(decimal.NewFromInt(280)), UpstreamCurrency: "CNY", Currency: "CNY",
+			CreatedAt: day, UpdatedAt: day,
+		}).Error; err != nil {
+			t.Fatalf("create proc: %v", err)
+		}
+		if err := db.Create(&orderdomain.OrderRefundRecord{
+			UserID: 1, OrderID: parent.ID, Type: constants.OrderRefundTypeManual,
+			Amount: money.FromDecimal(decimal.NewFromInt(250)), Currency: "CNY", CreatedAt: day, UpdatedAt: day,
+		}).Error; err != nil {
+			t.Fatalf("create refund: %v", err)
+		}
+
+		res, err := repo.GetProfitOverview(day.Add(-time.Hour), day.Add(time.Hour))
+		if err != nil {
+			t.Fatalf("GetProfitOverview: %v", err)
+		}
+		// Local child cost basis=50, buyer refund ratio=250/500=0.5 -> RefundedCost=25; upstream exact refund=280.
+		if math.Abs(res.TotalRevenue-250) > 0.000001 || math.Abs(res.TotalCost-330) > 0.000001 ||
+			math.Abs(res.ProcurementRefundedCost-280) > 0.000001 || math.Abs(res.RefundedCost-25) > 0.000001 {
+			t.Fatalf("unexpected mixed metrics: %+v", res)
+		}
+	})
 }

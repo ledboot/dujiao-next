@@ -295,6 +295,9 @@ func TestProcurement_GetByID_SyncsUpstreamRefundStatusAndRecords(t *testing.T) {
 	if refreshed.Status != constants.ProcurementStatusPartiallyRefunded {
 		t.Fatalf("expected persisted status %s, got %s", constants.ProcurementStatusPartiallyRefunded, refreshed.Status)
 	}
+	if refreshed.UpstreamRefundedAmountValue.String() != "10.00" {
+		t.Fatalf("expected persisted upstream_refunded_amount 10.00, got %s", refreshed.UpstreamRefundedAmountValue.String())
+	}
 }
 
 func TestProcurement_List_SyncsUpstreamRefundStatusAndRecords(t *testing.T) {

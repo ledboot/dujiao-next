@@ -8,6 +8,7 @@ import (
 
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
+	procurementdomain "github.com/dujiao-next/internal/modules/procurement/domain"
 
 	"github.com/dujiao-next/internal/constants"
 	dashboard "github.com/dujiao-next/internal/modules/dashboard/contract"
@@ -19,10 +20,11 @@ func profitOrderStatuses() []string {
 }
 
 type refundAdjustmentRow struct {
-	Day                string
-	RefundAmount       float64
-	RefundedCost       float64
-	PaymentFeeRefunded float64
+	Day                     string
+	RefundAmount            float64
+	RefundedCost            float64
+	ProcurementRefundedCost float64
+	PaymentFeeRefunded      float64
 }
 
 type refundAggregateRow struct {
@@ -83,6 +85,23 @@ func (r *Store) getRefundAdjustments(startAt, endAt time.Time) ([]refundAdjustme
 		orderTotalByID[row.ID] = row.TotalAmount
 	}
 
+	type orderTotalRefundRow struct {
+		OrderID     uint
+		TotalRefund float64 `gorm:"column:total_refund"`
+	}
+	totalRefundRows := make([]orderTotalRefundRow, 0, len(orderIDs))
+	if err := r.db.Model(&orderdomain.OrderRefundRecord{}).
+		Select("order_id, COALESCE(SUM(amount), 0) as total_refund").
+		Where("deleted_at IS NULL AND order_id IN ?", orderIDs).
+		Group("order_id").
+		Scan(&totalRefundRows).Error; err != nil {
+		return nil, err
+	}
+	totalRefundedByOrderID := make(map[uint]float64, len(totalRefundRows))
+	for _, row := range totalRefundRows {
+		totalRefundedByOrderID[row.OrderID] = row.TotalRefund
+	}
+
 	type orderCostRow struct {
 		OrderID   uint
 		ParentID  *uint
@@ -101,12 +120,88 @@ func (r *Store) getRefundAdjustments(startAt, endAt time.Time) ([]refundAdjustme
 		Scan(&costRows).Error; err != nil {
 		return nil, err
 	}
-	directCostByOrderID := make(map[uint]float64, len(costRows))
-	childCostByParentID := make(map[uint]float64, len(costRows))
+	orderItemCostByOrderID := make(map[uint]float64, len(costRows))
+	familyOrdersByRefundOrderID := make(map[uint][]uint, len(orderIDs))
+	familyOrderSeenByRefund := make(map[uint]map[uint]struct{}, len(orderIDs))
+	allFamilyOrderIDs := make([]uint, 0, len(costRows)+len(orderIDs))
+	allFamilySeen := make(map[uint]struct{}, len(costRows)+len(orderIDs))
+	addFamilyOrder := func(refundOrderID, memberOrderID uint) {
+		if memberOrderID == 0 {
+			return
+		}
+		if _, ok := familyOrderSeenByRefund[refundOrderID]; !ok {
+			familyOrderSeenByRefund[refundOrderID] = make(map[uint]struct{}, 2)
+		}
+		if _, exists := familyOrderSeenByRefund[refundOrderID][memberOrderID]; !exists {
+			familyOrderSeenByRefund[refundOrderID][memberOrderID] = struct{}{}
+			familyOrdersByRefundOrderID[refundOrderID] = append(familyOrdersByRefundOrderID[refundOrderID], memberOrderID)
+		}
+		if _, exists := allFamilySeen[memberOrderID]; !exists {
+			allFamilySeen[memberOrderID] = struct{}{}
+			allFamilyOrderIDs = append(allFamilyOrderIDs, memberOrderID)
+		}
+	}
+	for _, oid := range orderIDs {
+		addFamilyOrder(oid, oid)
+	}
 	for _, row := range costRows {
-		directCostByOrderID[row.OrderID] += row.TotalCost
+		orderItemCostByOrderID[row.OrderID] += row.TotalCost
+		if _, ok := seenOrderIDs[row.OrderID]; ok {
+			addFamilyOrder(row.OrderID, row.OrderID)
+		}
 		if row.ParentID != nil {
-			childCostByParentID[*row.ParentID] += row.TotalCost
+			if _, ok := seenOrderIDs[*row.ParentID]; ok {
+				addFamilyOrder(*row.ParentID, row.OrderID)
+			}
+		}
+	}
+
+	resolvedByUpstream := make(map[uint]bool)
+	upstreamRefundLocalByLocalOrder := make(map[uint]float64)
+	if len(allFamilyOrderIDs) > 0 && r.db.Migrator().HasTable(&procurementdomain.Order{}) {
+		type procurementRefundRow struct {
+			LocalOrderID           uint    `gorm:"column:local_order_id"`
+			Status                 string  `gorm:"column:status"`
+			UpstreamAmount         float64 `gorm:"column:upstream_amount"`
+			UpstreamRefundedAmount float64 `gorm:"column:upstream_refunded_amount"`
+			ExchangeRate           float64 `gorm:"column:exchange_rate"`
+		}
+		procRows := make([]procurementRefundRow, 0)
+		if err := r.db.Model(&procurementdomain.Order{}).
+			Select(`
+				procurement_orders.local_order_id as local_order_id,
+				procurement_orders.status as status,
+				procurement_orders.upstream_amount as upstream_amount,
+				procurement_orders.upstream_refunded_amount as upstream_refunded_amount,
+				COALESCE(site_connections.exchange_rate, 0) as exchange_rate
+			`).
+			Joins("LEFT JOIN site_connections ON site_connections.id = procurement_orders.connection_id AND site_connections.deleted_at IS NULL").
+			Where("procurement_orders.deleted_at IS NULL AND procurement_orders.local_order_id IN ?", allFamilyOrderIDs).
+			Scan(&procRows).Error; err != nil {
+			return nil, err
+		}
+		for _, proc := range procRows {
+			rate := proc.ExchangeRate
+			if rate <= 0 {
+				rate = 1
+			}
+			status := strings.ToLower(strings.TrimSpace(proc.Status))
+			switch {
+			case proc.UpstreamRefundedAmount > 0:
+				upstreamRefundLocalByLocalOrder[proc.LocalOrderID] += proc.UpstreamRefundedAmount * rate
+				resolvedByUpstream[proc.LocalOrderID] = true
+			case status == constants.ProcurementStatusRefunded:
+				amt := proc.UpstreamAmount * rate
+				if amt <= 0 {
+					amt = orderItemCostByOrderID[proc.LocalOrderID]
+				}
+				upstreamRefundLocalByLocalOrder[proc.LocalOrderID] += amt
+				resolvedByUpstream[proc.LocalOrderID] = true
+			case status == constants.ProcurementStatusPartiallyRefunded:
+				// 历史部分退款尚未同步精确金额时，保持回退到按本地退款比例冲回（受开关控制）
+			case status != constants.ProcurementStatusFailed && status != constants.ProcurementStatusRejected && status != constants.ProcurementStatusCanceled:
+				resolvedByUpstream[proc.LocalOrderID] = true
+			}
 		}
 	}
 
@@ -117,10 +212,25 @@ func (r *Store) getRefundAdjustments(startAt, endAt time.Time) ([]refundAdjustme
 			RefundAmount:       row.RefundAmount,
 			PaymentFeeRefunded: row.PaymentFeeRefunded,
 		}
+		nonProcurementCostBasis := 0.0
+		exactUpstreamRefund := 0.0
+		for _, memberOrderID := range familyOrdersByRefundOrderID[row.OrderID] {
+			if resolvedByUpstream[memberOrderID] {
+				exactUpstreamRefund += upstreamRefundLocalByLocalOrder[memberOrderID]
+			} else {
+				nonProcurementCostBasis += orderItemCostByOrderID[memberOrderID]
+			}
+		}
 		orderTotal := orderTotalByID[row.OrderID]
-		if orderTotal > 0 && row.RefundAmount > 0 {
-			costBasis := directCostByOrderID[row.OrderID] + childCostByParentID[row.OrderID]
-			adjustment.RefundedCost = costBasis * row.RefundAmount / orderTotal
+		if orderTotal > 0 && row.RefundAmount > 0 && nonProcurementCostBasis > 0 {
+			adjustment.RefundedCost = nonProcurementCostBasis * row.RefundAmount / orderTotal
+		}
+		if exactUpstreamRefund > 0 && row.RefundAmount > 0 {
+			denom := totalRefundedByOrderID[row.OrderID]
+			if denom <= 0 {
+				denom = row.RefundAmount
+			}
+			adjustment.ProcurementRefundedCost = exactUpstreamRefund * row.RefundAmount / denom
 		}
 		adjustments = append(adjustments, adjustment)
 	}
@@ -151,6 +261,7 @@ func (r *Store) GetProfitOverview(startAt, endAt time.Time) (dashboard.ProfitOve
 	for _, adjustment := range refundAdjustments {
 		result.TotalRevenue -= adjustment.RefundAmount
 		result.RefundedCost += adjustment.RefundedCost
+		result.ProcurementRefundedCost += adjustment.ProcurementRefundedCost
 		paymentFeeRefunded += adjustment.PaymentFeeRefunded
 	}
 	paymentTimeWhere, paymentTimeArgs := timeRangeQuery(r.db, "created_at", startAt, endAt)
@@ -221,6 +332,7 @@ func (r *Store) GetProfitTrends(startAt, endAt time.Time) ([]dashboard.ProfitTre
 		row.Day = day
 		row.Revenue -= refundRow.RefundAmount
 		row.RefundedCost += refundRow.RefundedCost
+		row.ProcurementRefundedCost += refundRow.ProcurementRefundedCost
 		row.PaymentFee -= refundRow.PaymentFeeRefunded
 		byDay[day] = row
 	}

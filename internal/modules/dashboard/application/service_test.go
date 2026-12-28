@@ -162,14 +162,79 @@ func TestDashboardOverviewAppliesRefundCostPolicy(t *testing.T) {
 }
 
 func TestEffectiveDashboardCostSupportsCrossPeriodRefundAdjustment(t *testing.T) {
-	if got := effectiveDashboardCost(20, 12, false); got != 20 {
+	if got := effectiveDashboardCost(20, 12, 0, false); got != 20 {
 		t.Fatalf("disabled cost reversal want 20 got %.2f", got)
 	}
-	if got := effectiveDashboardCost(20, 12, true); got != 8 {
+	if got := effectiveDashboardCost(20, 12, 0, true); got != 8 {
 		t.Fatalf("enabled cost reversal want 8 got %.2f", got)
 	}
-	if got := effectiveDashboardCost(0, 12, true); got != -12 {
+	if got := effectiveDashboardCost(0, 12, 0, true); got != -12 {
 		t.Fatalf("cross-period cost reversal want -12 got %.2f", got)
+	}
+	if got := effectiveDashboardCost(20, 5, 10, false); got != 10 {
+		t.Fatalf("procurement refund must apply even when switch disabled, want 10 got %.2f", got)
+	}
+	if got := effectiveDashboardCost(20, 5, 10, true); got != 5 {
+		t.Fatalf("procurement refund plus non-procurement reversal want 5 got %.2f", got)
+	}
+}
+
+func TestDashboardAlwaysDeductsProcurementRefundedCostInOverviewAndTrends(t *testing.T) {
+	today := time.Now().UTC().Format("2006-01-02")
+	repo := dashboardServiceRepoStub{
+		overview: dashboardcontract.OverviewRow{Currency: "CNY"},
+		profitOverview: dashboardcontract.ProfitOverviewRow{
+			TotalRevenue:            70,
+			TotalCost:               330,
+			RefundedCost:            25,
+			ProcurementRefundedCost: 280,
+		},
+		profitTrends: []dashboardcontract.ProfitTrendRow{
+			{
+				Day:                     today,
+				Revenue:                 70,
+				Cost:                    330,
+				RefundedCost:            25,
+				ProcurementRefundedCost: 280,
+			},
+		},
+	}
+	query := reportingdomain.Query{
+		Range:        "today",
+		Timezone:     "UTC",
+		ForceRefresh: true,
+	}
+
+	withoutSwitch, err := NewService(repo, nil).GetOverview(context.Background(), query)
+	if err != nil {
+		t.Fatalf("GetOverview without switch: %v", err)
+	}
+	if withoutSwitch.KPI.TotalCost != "50.00" || withoutSwitch.KPI.TotalProfit != "20.00" {
+		t.Fatalf("unexpected overview without switch: %+v", withoutSwitch.KPI)
+	}
+	trendWithoutSwitch, err := NewService(repo, nil).GetTrends(context.Background(), query)
+	if err != nil {
+		t.Fatalf("GetTrends without switch: %v", err)
+	}
+	if len(trendWithoutSwitch.Points) != 1 || trendWithoutSwitch.Points[0].Profit != "20.00" {
+		t.Fatalf("unexpected trends without switch: %+v", trendWithoutSwitch.Points)
+	}
+
+	setting := settingsstorefront.DefaultDashboardSetting()
+	setting.Accounting.RefundReversesCost = true
+	withSwitch, err := NewService(repo, dashboardSettingReaderStub{setting: setting}).GetOverview(context.Background(), query)
+	if err != nil {
+		t.Fatalf("GetOverview with switch: %v", err)
+	}
+	if withSwitch.KPI.TotalCost != "25.00" || withSwitch.KPI.TotalProfit != "45.00" {
+		t.Fatalf("unexpected overview with switch: %+v", withSwitch.KPI)
+	}
+	trendWithSwitch, err := NewService(repo, dashboardSettingReaderStub{setting: setting}).GetTrends(context.Background(), query)
+	if err != nil {
+		t.Fatalf("GetTrends with switch: %v", err)
+	}
+	if len(trendWithSwitch.Points) != 1 || trendWithSwitch.Points[0].Profit != "45.00" {
+		t.Fatalf("unexpected trends with switch: %+v", trendWithSwitch.Points)
 	}
 }
 

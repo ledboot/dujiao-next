@@ -327,18 +327,36 @@ func (s *Service) fillUpstreamRefundRecordsForProcurementOrder(parent context.Co
 	}
 
 	upstreamStatus := normalizeProcurementUpstreamStatus(detail.Status)
-	if upstreamStatus != "refunded" && upstreamStatus != "partially_refunded" {
-		return
-	}
-	targetStatus := constants.ProcurementStatusPartiallyRefunded
+	targetStatus := order.Status
 	if upstreamStatus == "refunded" {
 		targetStatus = constants.ProcurementStatusRefunded
+	} else if upstreamStatus == "partially_refunded" {
+		targetStatus = constants.ProcurementStatusPartiallyRefunded
 	}
-	if strings.EqualFold(strings.TrimSpace(order.Status), targetStatus) {
-		order.Status = targetStatus
+
+	persistedRefund := decimal.Zero
+	if hasRefundedAmount {
+		if parsed, parseErr := decimal.NewFromString(upstreamRefundedAmount); parseErr == nil && parsed.GreaterThan(decimal.Zero) {
+			persistedRefund = parsed.Round(2)
+		}
+	} else if targetStatus == constants.ProcurementStatusRefunded && order.UpstreamAmount.Decimal.GreaterThan(decimal.Zero) {
+		persistedRefund = order.UpstreamAmount.Decimal.Round(2)
+	}
+
+	statusChanged := !strings.EqualFold(strings.TrimSpace(order.Status), targetStatus)
+	refundChanged := persistedRefund.GreaterThan(decimal.Zero) && !persistedRefund.Equal(order.UpstreamRefundedAmountValue.Decimal.Round(2))
+	if !statusChanged && !refundChanged {
+		if upstreamStatus == "refunded" || upstreamStatus == "partially_refunded" {
+			order.Status = targetStatus
+		}
 		return
 	}
-	if _, err := s.procRepo.UpdateStatus(order.ID, order.Status, targetStatus, map[string]interface{}{"updated_at": time.Now()}); err != nil {
+
+	updates := map[string]interface{}{"updated_at": time.Now()}
+	if refundChanged {
+		updates["upstream_refunded_amount"] = money.FromDecimal(persistedRefund)
+	}
+	if _, err := s.procRepo.UpdateStatus(order.ID, order.Status, targetStatus, updates); err != nil {
 		logger.Warnw("procurement_sync_refund_status_failed",
 			"procurement_order_id", order.ID,
 			"upstream_order_id", order.UpstreamOrderID,
@@ -348,6 +366,9 @@ func (s *Service) fillUpstreamRefundRecordsForProcurementOrder(parent context.Co
 		return
 	}
 	order.Status = targetStatus
+	if refundChanged {
+		order.UpstreamRefundedAmountValue = money.FromDecimal(persistedRefund)
+	}
 }
 
 // isPositiveUpstreamRefundAmount 判断上游退款金额字符串是否为正数。

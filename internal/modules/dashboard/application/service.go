@@ -77,7 +77,7 @@ func (s *Service) GetOverview(ctx context.Context, input reportingdomain.Query) 
 		return nil, err
 	}
 
-	totalCost := effectiveDashboardCost(profitOverview.TotalCost, profitOverview.RefundedCost, setting.Accounting.RefundReversesCost) + profitOverview.PaymentFee
+	totalCost := effectiveDashboardCost(profitOverview.TotalCost, profitOverview.RefundedCost, profitOverview.ProcurementRefundedCost, setting.Accounting.RefundReversesCost) + profitOverview.PaymentFee
 	totalProfit := profitOverview.TotalRevenue - totalCost
 	profitMargin := 0.0
 	if profitOverview.TotalRevenue > 0 {
@@ -220,7 +220,7 @@ func (s *Service) GetTrends(ctx context.Context, input reportingdomain.Query) (*
 		orderItem := orderMap[day]
 		paymentItem := paymentMap[day]
 		profitItem := profitMap[day]
-		dayCost := effectiveDashboardCost(profitItem.Cost, profitItem.RefundedCost, setting.Accounting.RefundReversesCost) + profitItem.PaymentFee
+		dayCost := effectiveDashboardCost(profitItem.Cost, profitItem.RefundedCost, profitItem.ProcurementRefundedCost, setting.Accounting.RefundReversesCost) + profitItem.PaymentFee
 		dayProfit := profitItem.Revenue - dayCost
 		points = append(points, TrendPoint{
 			Date:            day,
@@ -355,11 +355,11 @@ func formatPercentValue(value float64) string {
 	return fmt.Sprintf("%.2f", value)
 }
 
-func effectiveDashboardCost(totalCost, refundedCost float64, refundReversesCost bool) float64 {
-	if !refundReversesCost {
-		return totalCost
+func effectiveDashboardCost(totalCost, refundedCost, procurementRefundedCost float64, refundReversesCost bool) float64 {
+	result := totalCost - procurementRefundedCost
+	if refundReversesCost {
+		result -= refundedCost
 	}
-	result := totalCost - refundedCost
 	if math.Abs(result) < 0.000001 {
 		return 0
 	}

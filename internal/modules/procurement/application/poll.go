@@ -11,6 +11,8 @@ import (
 	"github.com/dujiao-next/internal/logger"
 	procurementcontract "github.com/dujiao-next/internal/modules/procurement/contract"
 	procurementdomain "github.com/dujiao-next/internal/modules/procurement/domain"
+	"github.com/dujiao-next/internal/shared/money"
+	"github.com/shopspring/decimal"
 )
 
 // pollIntervals 短期轮询间隔：捕获自动交付等快速场景（共约30分钟后停止）
@@ -67,7 +69,22 @@ func (s *Service) PollUpstreamStatus(procurementOrderID uint) error {
 	case "canceled":
 		return s.HandleUpstreamCallback(procOrder.ID, mappedStatus, nil)
 	case "refunded", "partially_refunded":
-		return s.HandleUpstreamCallback(procOrder.ID, mappedStatus, detail.Fulfillment)
+		if err := s.HandleUpstreamCallback(procOrder.ID, mappedStatus, detail.Fulfillment); err != nil {
+			return err
+		}
+		if parsed, parseErr := decimal.NewFromString(strings.TrimSpace(detail.RefundedAmount)); parseErr == nil && parsed.GreaterThan(decimal.Zero) {
+			if _, updateErr := s.procRepo.UpdateStatus(procOrder.ID, mappedStatus, mappedStatus, map[string]interface{}{
+				"upstream_refunded_amount": money.FromDecimal(parsed.Round(2)),
+				"updated_at":               time.Now(),
+			}); updateErr != nil {
+				logger.Warnw("procurement_poll_persist_refund_amount_failed",
+					"procurement_order_id", procOrder.ID,
+					"upstream_refunded_amount", detail.RefundedAmount,
+					"error", updateErr,
+				)
+			}
+		}
+		return nil
 	default:
 		// 状态未变，继续轮询
 		return s.requeuePoll(procOrder)
@@ -212,6 +229,20 @@ func (s *Service) syncAcceptedOrder(ctx context.Context, procOrder *procurementd
 				"error", cbErr,
 			)
 			return
+		}
+		if mappedStatus == "refunded" || mappedStatus == "partially_refunded" {
+			if parsed, parseErr := decimal.NewFromString(strings.TrimSpace(detail.RefundedAmount)); parseErr == nil && parsed.GreaterThan(decimal.Zero) {
+				if _, updateErr := s.procRepo.UpdateStatus(procOrder.ID, mappedStatus, mappedStatus, map[string]interface{}{
+					"upstream_refunded_amount": money.FromDecimal(parsed.Round(2)),
+					"updated_at":               time.Now(),
+				}); updateErr != nil {
+					logger.Warnw("procurement_sync_accepted_persist_refund_amount_failed",
+						"procurement_order_id", procOrder.ID,
+						"upstream_refunded_amount", detail.RefundedAmount,
+						"error", updateErr,
+					)
+				}
+			}
 		}
 		logger.Infow("procurement_sync_accepted_applied",
 			"procurement_order_id", procOrder.ID,

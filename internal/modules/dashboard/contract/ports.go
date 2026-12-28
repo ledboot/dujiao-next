@@ -61,18 +61,20 @@ type PaymentTrendRow struct {
 }
 
 type ProfitOverviewRow struct {
-	TotalRevenue float64
-	TotalCost    float64
-	RefundedCost float64
-	PaymentFee   float64
+	TotalRevenue            float64
+	TotalCost               float64
+	RefundedCost            float64
+	ProcurementRefundedCost float64
+	PaymentFee              float64
 }
 
 type ProfitTrendRow struct {
-	Day          string
-	Revenue      float64
-	Cost         float64
-	RefundedCost float64
-	PaymentFee   float64
+	Day                     string
+	Revenue                 float64
+	Cost                    float64
+	RefundedCost            float64
+	ProcurementRefundedCost float64
+	PaymentFee              float64
 }
 
 type StockStatsRow struct {

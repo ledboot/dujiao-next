@@ -8,6 +8,7 @@ import (
 	"github.com/dujiao-next/internal/constants"
 	"github.com/dujiao-next/internal/logger"
 	procurementcontract "github.com/dujiao-next/internal/modules/procurement/contract"
+	"github.com/shopspring/decimal"
 )
 
 // HandleUpstreamCallback 处理上游回调通知
@@ -151,6 +152,9 @@ func (s *Service) HandleUpstreamCallback(procurementOrderID uint, upstreamStatus
 		targetStatus := constants.ProcurementStatusPartiallyRefunded
 		if upstreamStatus == "refunded" {
 			targetStatus = constants.ProcurementStatusRefunded
+		}
+		if targetStatus == constants.ProcurementStatusRefunded && procOrder.UpstreamRefundedAmountValue.Decimal.LessThanOrEqual(decimal.Zero) && procOrder.UpstreamAmount.Decimal.GreaterThan(decimal.Zero) {
+			updates["upstream_refunded_amount"] = procOrder.UpstreamAmount
 		}
 		if _, err := s.procRepo.UpdateStatus(procOrder.ID, procOrder.Status, targetStatus, updates); err != nil {
 			return fmt.Errorf("update procurement status: %w", err)

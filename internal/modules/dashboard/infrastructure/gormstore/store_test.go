@@ -7,6 +7,8 @@ import (
 	"time"
 
 	paymentdomain "github.com/dujiao-next/internal/modules/payment/domain"
+	procurementdomain "github.com/dujiao-next/internal/modules/procurement/domain"
+	siteconnectiondomain "github.com/dujiao-next/internal/modules/siteconnection/domain"
 
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
 
@@ -38,7 +40,7 @@ func setupDashboardRepositoryTest(t *testing.T) (*Store, *gorm.DB) {
 	if err := db.AutoMigrate(&productdomain.ProductSKU{}); err != nil {
 		t.Fatalf("migrate dashboard sku models failed: %v", err)
 	}
-	if err := db.AutoMigrate(&paymentdomain.PaymentChannel{}, &paymentdomain.Payment{}, &orderdomain.OrderRefundRecord{}); err != nil {
+	if err := db.AutoMigrate(&paymentdomain.PaymentChannel{}, &paymentdomain.Payment{}, &orderdomain.OrderRefundRecord{}, &siteconnectiondomain.Connection{}, &procurementdomain.Order{}); err != nil {
 		t.Fatalf("migrate dashboard models failed: %v", err)
 	}
 	return New(db), db
