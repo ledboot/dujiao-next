@@ -31,6 +31,8 @@ func BuildTemplateVariablesForLocale(payload queue.NotificationDispatchPayload, 
 	data["occurred_at"] = time.Now().Format("2006-01-02 15:04:05")
 
 	switch eventType {
+	case constants.NotificationEventOrderPaidSuccess:
+		enrichOrderPaidVariables(data, locale)
 	case constants.NotificationEventProcurementFailed:
 		enrichProcurementFailedVariables(data, locale)
 	case constants.NotificationEventProcurementSucceeded:
@@ -39,6 +41,12 @@ func BuildTemplateVariablesForLocale(payload queue.NotificationDispatchPayload, 
 		enrichProductDeactivatedVariables(data, locale)
 	}
 	return data
+}
+
+func enrichOrderPaidVariables(data map[string]interface{}, locale string) {
+	if toString(data["user_id"]) == "0" {
+		data["user_id"] = localizedNotificationText(locale, "游客", "訪客", "Guest")
+	}
 }
 
 func RenderTemplate(tmpl string, variables map[string]interface{}) string {

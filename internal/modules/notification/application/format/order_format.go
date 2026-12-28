@@ -166,6 +166,39 @@ func BuildOrderInvoiceSummary(order *orderdomain.Order, paymentTaxAmount decimal
 	return strings.Join(lines, "\n")
 }
 
+func FormatOrderUserID(variables map[string]interface{}, locale string) string {
+	raw := PickMessage(variables["user_id"], "")
+	if raw == "" {
+		return ""
+	}
+	if raw == "0" {
+		return localizedNotificationText(locale, "游客", "訪客", "Guest")
+	}
+	return raw
+}
+
+func PrependOrderUserIDIfMissing(templateBody, renderedBody, locale string, variables map[string]interface{}) string {
+	for _, match := range notificationTemplateVariablePattern.FindAllStringSubmatch(templateBody, -1) {
+		if len(match) == 2 && strings.EqualFold(strings.TrimSpace(match[1]), "user_id") {
+			return renderedBody
+		}
+	}
+	userID := FormatOrderUserID(variables, locale)
+	if userID == "" {
+		return renderedBody
+	}
+	line := localizedNotificationText(
+		locale,
+		"用户ID："+userID,
+		"用戶ID："+userID,
+		"User ID: "+userID,
+	)
+	if strings.TrimSpace(renderedBody) == "" {
+		return line
+	}
+	return line + "\n" + renderedBody
+}
+
 func AppendInvoiceSummaryIfMissing(templateBody, renderedBody string, variables map[string]interface{}) string {
 	summary := PickMessage(variables["invoice_summary"], "")
 	if summary == "" {

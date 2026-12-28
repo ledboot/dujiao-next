@@ -168,6 +168,41 @@ func TestSenderBoldsInvoiceFieldsInOrderPaidMarkdownQuote(t *testing.T) {
 	}
 }
 
+func TestSenderBoldsUserIDFirstLineInOrderPaidMarkdownQuote(t *testing.T) {
+	zhPayload := buildDiscordMarkdownPayload(contract.DiscordMessage{
+		EventType: constants.NotificationEventOrderPaidSuccess,
+		Locale:    constants.LocaleZhCN,
+		Title:     "订单支付成功通知",
+		Body:      "用户ID：14\n购买人：liminglin2602 <liminglin2602@163.com>\n订单号：DJ20261228084437012464",
+	})
+	wantZH := strings.Join([]string{
+		">>> ### 🟢 订单支付成功通知",
+		"**用户ID**：14",
+		"**购买人**：liminglin2602 <liminglin2602@163.com>",
+		"**订单号**：DJ20261228084437012464",
+		"-# 订单支付成功",
+	}, "\n")
+	if zhPayload.Content != wantZH {
+		t.Fatalf("unexpected zh-CN user_id payload:\ngot:\n%s\n\nwant:\n%s", zhPayload.Content, wantZH)
+	}
+
+	enPayload := buildDiscordMarkdownPayload(contract.DiscordMessage{
+		EventType: constants.NotificationEventOrderPaidSuccess,
+		Locale:    constants.LocaleEnUS,
+		Title:     "Order Payment Succeeded",
+		Body:      "User ID: 14\nCustomer: Alex Zhang <zhangsan@example.com>",
+	})
+	wantEN := strings.Join([]string{
+		">>> ### 🟢 Order Payment Succeeded",
+		"**User ID**: 14",
+		"**Customer**: Alex Zhang <zhangsan@example.com>",
+		"-# Order Paid",
+	}, "\n")
+	if enPayload.Content != wantEN {
+		t.Fatalf("unexpected en-US user_id payload:\ngot:\n%s\n\nwant:\n%s", enPayload.Content, wantEN)
+	}
+}
+
 func TestSenderRejectsInvalidTargetAndPropagatesAPIError(t *testing.T) {
 	prodSender := New()
 	for _, tc := range []struct {

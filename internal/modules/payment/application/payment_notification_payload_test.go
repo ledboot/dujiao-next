@@ -683,6 +683,9 @@ func TestBuildInventoryAlertDispatchPayloadsIncludesSummaryAndIgnoreRules(t *tes
 
 func TestBuildNotificationTestVariablesIncludesSceneSpecificSamples(t *testing.T) {
 	orderVars := notificationformat.BuildTestVariables(constants.NotificationEventOrderPaidSuccess, constants.LocaleEnUS)
+	if got := fmt.Sprintf("%v", orderVars["user_id"]); got != "1001" {
+		t.Fatalf("user_id want 1001 got %s", got)
+	}
 	if !strings.Contains(fmt.Sprintf("%v", orderVars["items_summary"]), "Netflix Annual") {
 		t.Fatalf("order test variables should include order item summary, got: %v", orderVars["items_summary"])
 	}

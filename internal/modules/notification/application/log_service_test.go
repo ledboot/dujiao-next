@@ -638,3 +638,142 @@ func TestOrderPaidDiscordIncludesInvoiceForDefaultAndLegacyTemplatesAndOmitsWith
 		}
 	})
 }
+
+func TestOrderPaidDiscordPrependsUserIDOnFirstLine(t *testing.T) {
+	t.Run("default zh-CN template renders user_id once on line 1", func(t *testing.T) {
+		logService := NewLogService(&notificationLogRepositoryStub{})
+		discordSender := &notificationDiscordStub{}
+		setting := settingsmessaging.NotificationCenterDefaultSetting()
+		setting.DefaultLocale = constants.LocaleZhCN
+		setting.Channels.Discord = settingsmessaging.DiscordNotificationChannelSetting{
+			Enabled:    true,
+			Recipients: []string{"https://discord.com/api/webhooks/123456789012345678/secretTokenOK"},
+		}
+		service := NewService(notificationSettingsStub{notification: setting}, nil, nil, nil, logService, nil, nil, discordSender)
+
+		err := service.dispatchSingleEvent(context.Background(), setting, queue.NotificationDispatchPayload{
+			EventType: constants.NotificationEventOrderPaidSuccess,
+			BizType:   constants.NotificationBizTypeOrder,
+			BizID:     380,
+			Locale:    constants.LocaleZhCN,
+			Force:     true,
+			Data: map[string]interface{}{
+				"user_id":        "14",
+				"customer_label": "liminglin2602 <liminglin2602@163.com>",
+				"order_no":       "DJ20261228084437012464",
+				"amount":         "126.88",
+				"currency":       "CNY",
+			},
+		})
+		if err != nil {
+			t.Fatalf("dispatch failed: %v", err)
+		}
+		body := discordSender.calls[0].message.Body
+		if !strings.HasPrefix(body, "用户ID：14\n购买人：") {
+			t.Fatalf("expected user_id on first line before customer, got:\n%s", body)
+		}
+		if strings.Count(body, "用户ID：14") != 1 {
+			t.Fatalf("expected user_id exactly once, got:\n%s", body)
+		}
+	})
+
+	t.Run("legacy saved template without user_id placeholder auto-prepends", func(t *testing.T) {
+		logService := NewLogService(&notificationLogRepositoryStub{})
+		discordSender := &notificationDiscordStub{}
+		setting := settingsmessaging.NotificationCenterDefaultSetting()
+		setting.DefaultLocale = constants.LocaleZhCN
+		setting.Templates.OrderPaidSuccess.ZHCN.Body = "购买人：{{customer_label}}\n订单号：{{order_no}}"
+		setting.Channels.Discord = settingsmessaging.DiscordNotificationChannelSetting{
+			Enabled:    true,
+			Recipients: []string{"https://discord.com/api/webhooks/123456789012345678/secretTokenOK"},
+		}
+		service := NewService(notificationSettingsStub{notification: setting}, nil, nil, nil, logService, nil, nil, discordSender)
+
+		err := service.dispatchSingleEvent(context.Background(), setting, queue.NotificationDispatchPayload{
+			EventType: constants.NotificationEventOrderPaidSuccess,
+			BizType:   constants.NotificationBizTypeOrder,
+			BizID:     380,
+			Locale:    constants.LocaleZhCN,
+			Force:     true,
+			Data: map[string]interface{}{
+				"user_id":        "14",
+				"customer_label": "liminglin2602 <liminglin2602@163.com>",
+				"order_no":       "DJ20261228084437012464",
+			},
+		})
+		if err != nil {
+			t.Fatalf("dispatch failed: %v", err)
+		}
+		body := discordSender.calls[0].message.Body
+		if !strings.HasPrefix(body, "用户ID：14\n购买人：") {
+			t.Fatalf("expected auto-prepended user_id on first line, got:\n%s", body)
+		}
+	})
+
+	t.Run("guest order maps user_id 0 to localized guest label", func(t *testing.T) {
+		for _, tc := range []struct {
+			locale string
+			want   string
+		}{
+			{locale: constants.LocaleZhCN, want: "用户ID：游客\n"},
+			{locale: constants.LocaleEnUS, want: "User ID: Guest\n"},
+		} {
+			logService := NewLogService(&notificationLogRepositoryStub{})
+			discordSender := &notificationDiscordStub{}
+			setting := settingsmessaging.NotificationCenterDefaultSetting()
+			setting.DefaultLocale = tc.locale
+			setting.Channels.Discord = settingsmessaging.DiscordNotificationChannelSetting{
+				Enabled:    true,
+				Recipients: []string{"https://discord.com/api/webhooks/123456789012345678/secretTokenOK"},
+			}
+			service := NewService(notificationSettingsStub{notification: setting}, nil, nil, nil, logService, nil, nil, discordSender)
+
+			err := service.dispatchSingleEvent(context.Background(), setting, queue.NotificationDispatchPayload{
+				EventType: constants.NotificationEventOrderPaidSuccess,
+				BizType:   constants.NotificationBizTypeOrder,
+				BizID:     381,
+				Locale:    tc.locale,
+				Force:     true,
+				Data: map[string]interface{}{
+					"user_id":        "0",
+					"customer_type":  "guest",
+					"customer_label": "guest@example.com",
+					"order_no":       "DJ20261228090000000001",
+				},
+			})
+			if err != nil {
+				t.Fatalf("dispatch %s failed: %v", tc.locale, err)
+			}
+			body := discordSender.calls[0].message.Body
+			if !strings.HasPrefix(body, tc.want) {
+				t.Fatalf("locale %s: expected prefix %q, got:\n%s", tc.locale, tc.want, body)
+			}
+		}
+	})
+
+	t.Run("SendTest renders user_id 1001 on first line", func(t *testing.T) {
+		logService := NewLogService(&notificationLogRepositoryStub{})
+		discordSender := &notificationDiscordStub{}
+		setting := settingsmessaging.NotificationCenterDefaultSetting()
+		setting.DefaultLocale = constants.LocaleZhCN
+		setting.Channels.Discord = settingsmessaging.DiscordNotificationChannelSetting{
+			Enabled:    true,
+			Recipients: []string{"https://discord.com/api/webhooks/123456789012345678/secretTokenOK"},
+		}
+		service := NewService(notificationSettingsStub{notification: setting}, nil, nil, nil, logService, nil, nil, discordSender)
+
+		err := service.SendTest(context.Background(), contract.TestSendInput{
+			Channel: constants.NotificationChannelDiscord,
+			Target:  "https://discord.com/api/webhooks/123456789012345678/secretTokenOK",
+			Scene:   constants.NotificationEventOrderPaidSuccess,
+			Locale:  constants.LocaleZhCN,
+		})
+		if err != nil {
+			t.Fatalf("SendTest failed: %v", err)
+		}
+		body := discordSender.calls[0].message.Body
+		if !strings.HasPrefix(body, "用户ID：1001\n购买人：") {
+			t.Fatalf("expected SendTest user_id 1001 on first line, got:\n%s", body)
+		}
+	})
+}

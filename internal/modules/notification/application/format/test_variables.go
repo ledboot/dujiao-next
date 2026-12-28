@@ -55,6 +55,7 @@ func BuildTestVariables(scene, locale string) map[string]interface{} {
 			localizedNotificationText(locale, "开票税额："+invoiceTaxAmount+" CNY", "開票稅額："+invoiceTaxAmount+" CNY", "Invoice Tax: "+invoiceTaxAmount+" CNY"),
 		}, "\n")
 		return map[string]interface{}{
+			"user_id":                   "1001",
 			"customer_label":            localizedNotificationText(locale, "张三 <zhangsan@example.com>", "張三 <zhangsan@example.com>", "Alex Zhang <zhangsan@example.com>"),
 			"customer_email":            "zhangsan@example.com",
 			"order_no":                  "DJ202603230001",
