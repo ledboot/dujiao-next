@@ -897,3 +897,179 @@ func TestGetProfitUsesRealUpstreamProcurementRefundAmount(t *testing.T) {
 		}
 	})
 }
+
+func TestGetProfitManualCostOverride(t *testing.T) {
+	repo, db := setupDashboardRepositoryTest(t)
+	category := createDashboardCategory(t, db, "dashboard-manual-override-category")
+	product := &productdomain.Product{
+		CategoryID:      category.ID,
+		Slug:            "dashboard-manual-override-product",
+		TitleJSON:       jsonmap.JSON{"zh-CN": "人工成本覆写商品"},
+		PriceAmount:     money.FromDecimal(decimal.NewFromInt(370)),
+		PurchaseType:    constants.ProductPurchaseMember,
+		FulfillmentType: constants.FulfillmentTypeUpstream,
+		IsActive:        true,
+	}
+	if err := db.Create(product).Error; err != nil {
+		t.Fatalf("create product: %v", err)
+	}
+	cnyConn := &siteconnectiondomain.Connection{
+		Name:         "CNY Upstream",
+		BaseURL:      "https://cny.example.com",
+		ApiKey:       "k-cny",
+		ApiSecret:    "s-cny",
+		Status:       "active",
+		ExchangeRate: decimal.NewFromInt(1),
+	}
+	if err := db.Create(cnyConn).Error; err != nil {
+		t.Fatalf("create connection: %v", err)
+	}
+	base := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+
+	t.Run("parent #334 style override suppresses upstream and proportional reversals", func(t *testing.T) {
+		day := base
+		cost235 := money.FromDecimal(decimal.RequireFromString("235.00"))
+		parent := &orderdomain.Order{
+			OrderNo: "DJ-OVR-334", UserID: 1, Status: constants.OrderStatusPartiallyRefunded, Currency: "CNY",
+			OriginalAmount: money.FromDecimal(decimal.NewFromInt(370)), TotalAmount: money.FromDecimal(decimal.NewFromInt(370)),
+			ManualCostOverride: &cost235,
+			CreatedAt:          day, UpdatedAt: day,
+		}
+		if err := db.Create(parent).Error; err != nil {
+			t.Fatalf("create parent: %v", err)
+		}
+		child := createDashboardProfitOrderWithItem(t, db, product, "DJ-OVR-334-01", constants.OrderStatusPartiallyRefunded, 370, 280, "自发商品", day)
+		if err := db.Model(&orderdomain.Order{}).Where("id = ?", child.ID).Update("parent_id", parent.ID).Error; err != nil {
+			t.Fatalf("attach child: %v", err)
+		}
+		if err := db.Create(&procurementdomain.Order{
+			ConnectionID: cnyConn.ID, LocalOrderID: child.ID, LocalOrderNo: child.OrderNo, Status: constants.ProcurementStatusRefunded,
+			UpstreamAmount: money.FromDecimal(decimal.NewFromInt(280)), UpstreamRefundedAmountValue: money.FromDecimal(decimal.NewFromInt(280)),
+			UpstreamCurrency: "CNY", Currency: "CNY", CreatedAt: day, UpdatedAt: day,
+		}).Error; err != nil {
+			t.Fatalf("create proc: %v", err)
+		}
+		if err := db.Create(&orderdomain.OrderRefundRecord{
+			UserID: 1, OrderID: parent.ID, Type: constants.OrderRefundTypeManual,
+			Amount: money.FromDecimal(decimal.NewFromInt(70)), Currency: "CNY", CreatedAt: day, UpdatedAt: day,
+		}).Error; err != nil {
+			t.Fatalf("create refund: %v", err)
+		}
+
+		res, err := repo.GetProfitOverview(day.Add(-time.Hour), day.Add(time.Hour))
+		if err != nil {
+			t.Fatalf("GetProfitOverview: %v", err)
+		}
+		if math.Abs(res.TotalRevenue-300) > 0.000001 || math.Abs(res.TotalCost-235) > 0.000001 ||
+			math.Abs(res.RefundedCost) > 0.000001 || math.Abs(res.ProcurementRefundedCost) > 0.000001 {
+			t.Fatalf("unexpected overview metrics: %+v", res)
+		}
+
+		trends, err := repo.GetProfitTrends(day.Add(-time.Hour), day.Add(time.Hour))
+		if err != nil {
+			t.Fatalf("GetProfitTrends: %v", err)
+		}
+		if len(trends) != 1 {
+			t.Fatalf("want 1 trend row, got %+v", trends)
+		}
+		if math.Abs(trends[0].Revenue-300) > 0.000001 || math.Abs(trends[0].Cost-235) > 0.000001 ||
+			math.Abs(trends[0].RefundedCost) > 0.000001 || math.Abs(trends[0].ProcurementRefundedCost) > 0.000001 {
+			t.Fatalf("unexpected trend metrics: %+v", trends[0])
+		}
+	})
+
+	t.Run("standalone order with zero override and refund", func(t *testing.T) {
+		day := base.Add(24 * time.Hour)
+		zero := money.FromDecimal(decimal.Zero)
+		order := createDashboardProfitOrderWithItem(t, db, product, "DJ-OVR-ZERO", constants.OrderStatusPartiallyRefunded, 100, 60, "零成本单", day)
+		if err := db.Model(&orderdomain.Order{}).Where("id = ?", order.ID).Update("manual_cost_override", zero).Error; err != nil {
+			t.Fatalf("set override: %v", err)
+		}
+		if err := db.Create(&orderdomain.OrderRefundRecord{
+			UserID: 1, OrderID: order.ID, Type: constants.OrderRefundTypeManual,
+			Amount: money.FromDecimal(decimal.NewFromInt(20)), Currency: "CNY", CreatedAt: day, UpdatedAt: day,
+		}).Error; err != nil {
+			t.Fatalf("create refund: %v", err)
+		}
+
+		res, err := repo.GetProfitOverview(day.Add(-time.Hour), day.Add(time.Hour))
+		if err != nil {
+			t.Fatalf("GetProfitOverview: %v", err)
+		}
+		if math.Abs(res.TotalRevenue-80) > 0.000001 || math.Abs(res.TotalCost) > 0.000001 ||
+			math.Abs(res.RefundedCost) > 0.000001 || math.Abs(res.ProcurementRefundedCost) > 0.000001 {
+			t.Fatalf("unexpected zero-override metrics: %+v", res)
+		}
+	})
+
+	t.Run("refund on child order inherits parent override", func(t *testing.T) {
+		day := base.Add(48 * time.Hour)
+		cost235 := money.FromDecimal(decimal.RequireFromString("235.00"))
+		parent := &orderdomain.Order{
+			OrderNo: "DJ-OVR-CHREF", UserID: 1, Status: constants.OrderStatusPartiallyRefunded, Currency: "CNY",
+			OriginalAmount: money.FromDecimal(decimal.NewFromInt(370)), TotalAmount: money.FromDecimal(decimal.NewFromInt(370)),
+			ManualCostOverride: &cost235,
+			CreatedAt:          day, UpdatedAt: day,
+		}
+		if err := db.Create(parent).Error; err != nil {
+			t.Fatalf("create parent: %v", err)
+		}
+		child := createDashboardProfitOrderWithItem(t, db, product, "DJ-OVR-CHREF-01", constants.OrderStatusPartiallyRefunded, 370, 280, "子单退款", day)
+		if err := db.Model(&orderdomain.Order{}).Where("id = ?", child.ID).Update("parent_id", parent.ID).Error; err != nil {
+			t.Fatalf("attach child: %v", err)
+		}
+		if err := db.Create(&orderdomain.OrderRefundRecord{
+			UserID: 1, OrderID: child.ID, Type: constants.OrderRefundTypeManual,
+			Amount: money.FromDecimal(decimal.NewFromInt(70)), Currency: "CNY", CreatedAt: day, UpdatedAt: day,
+		}).Error; err != nil {
+			t.Fatalf("create refund: %v", err)
+		}
+
+		res, err := repo.GetProfitOverview(day.Add(-time.Hour), day.Add(time.Hour))
+		if err != nil {
+			t.Fatalf("GetProfitOverview: %v", err)
+		}
+		if math.Abs(res.TotalRevenue-300) > 0.000001 || math.Abs(res.TotalCost-235) > 0.000001 ||
+			math.Abs(res.RefundedCost) > 0.000001 || math.Abs(res.ProcurementRefundedCost) > 0.000001 {
+			t.Fatalf("unexpected child-refund metrics: %+v", res)
+		}
+	})
+
+	t.Run("multi-child parent override counted once and mixed with normal order", func(t *testing.T) {
+		day := base.Add(72 * time.Hour)
+		cost200 := money.FromDecimal(decimal.RequireFromString("200.00"))
+		parent := &orderdomain.Order{
+			OrderNo: "DJ-OVR-MULTI", UserID: 1, Status: constants.OrderStatusPaid, Currency: "CNY",
+			OriginalAmount: money.FromDecimal(decimal.NewFromInt(400)), TotalAmount: money.FromDecimal(decimal.NewFromInt(400)),
+			ManualCostOverride: &cost200,
+			CreatedAt:          day, UpdatedAt: day,
+		}
+		if err := db.Create(parent).Error; err != nil {
+			t.Fatalf("create parent: %v", err)
+		}
+		c1 := createDashboardProfitOrderWithItem(t, db, product, "DJ-OVR-MULTI-01", constants.OrderStatusPaid, 250, 180, "子单1", day)
+		c2 := createDashboardProfitOrderWithItem(t, db, product, "DJ-OVR-MULTI-02", constants.OrderStatusPaid, 150, 110, "子单2", day)
+		for _, ch := range []*orderdomain.Order{c1, c2} {
+			if err := db.Model(&orderdomain.Order{}).Where("id = ?", ch.ID).Update("parent_id", parent.ID).Error; err != nil {
+				t.Fatalf("attach child: %v", err)
+			}
+		}
+		createDashboardProfitOrderWithItem(t, db, product, "DJ-OVR-NORM", constants.OrderStatusPaid, 100, 60, "普通单", day)
+
+		res, err := repo.GetProfitOverview(day.Add(-time.Hour), day.Add(time.Hour))
+		if err != nil {
+			t.Fatalf("GetProfitOverview: %v", err)
+		}
+		// Revenue: 250 + 150 + 100 = 500; Cost: 200 (once) + 60 (normal) = 260
+		if math.Abs(res.TotalRevenue-500) > 0.000001 || math.Abs(res.TotalCost-260) > 0.000001 {
+			t.Fatalf("unexpected multi/mixed overview metrics: %+v", res)
+		}
+		trends, err := repo.GetProfitTrends(day.Add(-time.Hour), day.Add(time.Hour))
+		if err != nil {
+			t.Fatalf("GetProfitTrends: %v", err)
+		}
+		if len(trends) != 1 || math.Abs(trends[0].Revenue-500) > 0.000001 || math.Abs(trends[0].Cost-260) > 0.000001 {
+			t.Fatalf("unexpected multi/mixed trend metrics: %+v", trends)
+		}
+	})
+}

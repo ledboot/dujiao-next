@@ -84,6 +84,17 @@ func (a orderAdminQueryAdapter) UpdateOrderStatus(orderID uint, status string) (
 	return a.billing.enrich(order, err)
 }
 
+func (a orderAdminQueryAdapter) UpdateOrderAdminMeta(orderID uint, input ordertransport.AdminOrderMetaInput) (*orderdomain.Order, error) {
+	order, err := a.orders.UpdateOrderAdminMeta(orderID, orderapp.UpdateOrderAdminMetaInput{
+		AdminRemark:        input.AdminRemark,
+		ManualCostOverride: input.ManualCostOverride,
+	})
+	if err != nil {
+		return nil, mapOrderTransportError(err)
+	}
+	return a.billing.enrich(order, nil)
+}
+
 type orderAdminUserAdapter struct {
 	users usercontract.Store
 }

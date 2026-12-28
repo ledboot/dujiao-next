@@ -10,6 +10,7 @@ func RegisterAdminRoutes(authorized gin.IRoutes, handler *AdminHandler) {
 	authorized.GET("/orders", handler.AdminListOrders)
 	authorized.GET("/orders/:id", handler.AdminGetOrder)
 	authorized.PATCH("/orders/:id", handler.AdminUpdateOrderStatus)
+	authorized.PATCH("/orders/:id/admin-meta", handler.AdminUpdateOrderAdminMeta)
 	authorized.POST("/orders/:id/send-invoice", handler.AdminSendOrderInvoice)
 }
 

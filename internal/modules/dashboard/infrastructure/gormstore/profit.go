@@ -70,19 +70,60 @@ func (r *Store) getRefundAdjustments(startAt, endAt time.Time) ([]refundAdjustme
 	}
 
 	type refundOrderRow struct {
-		ID          uint
-		TotalAmount float64 `gorm:"column:total_amount"`
+		ID                 uint
+		ParentID           *uint    `gorm:"column:parent_id"`
+		TotalAmount        float64  `gorm:"column:total_amount"`
+		ManualCostOverride *float64 `gorm:"column:manual_cost_override"`
 	}
 	orderRows := make([]refundOrderRow, 0, len(orderIDs))
 	if err := r.db.Model(&orderdomain.Order{}).
-		Select("id, total_amount").
+		Select("id, parent_id, total_amount, manual_cost_override").
 		Where("deleted_at IS NULL AND id IN ?", orderIDs).
 		Scan(&orderRows).Error; err != nil {
 		return nil, err
 	}
 	orderTotalByID := make(map[uint]float64, len(orderRows))
+	loadedOverrideByID := make(map[uint]bool, len(orderRows))
+	missingParentIDs := make([]uint, 0)
+	seenMissingParents := make(map[uint]struct{})
 	for _, row := range orderRows {
 		orderTotalByID[row.ID] = row.TotalAmount
+		loadedOverrideByID[row.ID] = row.ManualCostOverride != nil
+	}
+	for _, row := range orderRows {
+		if row.ParentID == nil || *row.ParentID == 0 {
+			continue
+		}
+		if _, loaded := loadedOverrideByID[*row.ParentID]; loaded {
+			continue
+		}
+		if _, seen := seenMissingParents[*row.ParentID]; seen {
+			continue
+		}
+		seenMissingParents[*row.ParentID] = struct{}{}
+		missingParentIDs = append(missingParentIDs, *row.ParentID)
+	}
+	if len(missingParentIDs) > 0 {
+		type parentOverrideRow struct {
+			ID                 uint
+			ManualCostOverride *float64 `gorm:"column:manual_cost_override"`
+		}
+		parentRows := make([]parentOverrideRow, 0, len(missingParentIDs))
+		if err := r.db.Model(&orderdomain.Order{}).
+			Select("id, manual_cost_override").
+			Where("deleted_at IS NULL AND id IN ?", missingParentIDs).
+			Scan(&parentRows).Error; err != nil {
+			return nil, err
+		}
+		for _, parent := range parentRows {
+			loadedOverrideByID[parent.ID] = parent.ManualCostOverride != nil
+		}
+	}
+	costOverriddenByOrderID := make(map[uint]bool, len(orderRows))
+	for _, row := range orderRows {
+		if loadedOverrideByID[row.ID] || (row.ParentID != nil && loadedOverrideByID[*row.ParentID]) {
+			costOverriddenByOrderID[row.ID] = true
+		}
 	}
 
 	type orderTotalRefundRow struct {
@@ -212,6 +253,10 @@ func (r *Store) getRefundAdjustments(startAt, endAt time.Time) ([]refundAdjustme
 			RefundAmount:       row.RefundAmount,
 			PaymentFeeRefunded: row.PaymentFeeRefunded,
 		}
+		if costOverriddenByOrderID[row.OrderID] {
+			adjustments = append(adjustments, adjustment)
+			continue
+		}
 		nonProcurementCostBasis := 0.0
 		exactUpstreamRefund := 0.0
 		for _, memberOrderID := range familyOrdersByRefundOrderID[row.OrderID] {
@@ -241,17 +286,27 @@ func (r *Store) getRefundAdjustments(startAt, endAt time.Time) ([]refundAdjustme
 func (r *Store) GetProfitOverview(startAt, endAt time.Time) (dashboard.ProfitOverviewRow, error) {
 	result := dashboard.ProfitOverviewRow{}
 	timeWhere, timeArgs := timeRangeQuery(r.db, "orders.created_at", startAt, endAt)
-	args := append(timeArgs, profitOrderStatuses())
+	args := append(append([]interface{}{}, timeArgs...), profitOrderStatuses())
 	if err := r.db.Model(&orderdomain.OrderItem{}).
 		Select(`
 			COALESCE(SUM(order_items.total_price - order_items.coupon_discount), 0) as total_revenue,
-			COALESCE(SUM(order_items.cost_price * order_items.quantity), 0) as total_cost
+			COALESCE(SUM(CASE WHEN COALESCE(parent_orders.manual_cost_override, orders.manual_cost_override) IS NULL THEN order_items.cost_price * order_items.quantity ELSE 0 END), 0) as total_cost
 		`).
 		Joins("JOIN orders ON orders.id = order_items.order_id").
+		Joins("LEFT JOIN orders parent_orders ON parent_orders.id = orders.parent_id AND parent_orders.deleted_at IS NULL").
 		Where("order_items.deleted_at IS NULL AND orders.deleted_at IS NULL AND "+timeWhere+" AND orders.status IN ?", args...).
 		Scan(&result).Error; err != nil {
 		return result, err
 	}
+	var overriddenCost float64
+	overrideArgs := append(append([]interface{}{}, timeArgs...), profitOrderStatuses())
+	if err := r.db.Model(&orderdomain.Order{}).
+		Select("COALESCE(SUM(orders.manual_cost_override), 0)").
+		Where("orders.deleted_at IS NULL AND orders.parent_id IS NULL AND orders.manual_cost_override IS NOT NULL AND "+timeWhere+" AND orders.status IN ?", overrideArgs...).
+		Scan(&overriddenCost).Error; err != nil {
+		return result, err
+	}
+	result.TotalCost += overriddenCost
 
 	refundAdjustments, err := r.getRefundAdjustments(startAt, endAt)
 	if err != nil {
@@ -282,16 +337,33 @@ func (r *Store) GetProfitTrends(startAt, endAt time.Time) ([]dashboard.ProfitTre
 
 	rows := make([]dashboard.ProfitTrendRow, 0)
 	timeWhere, timeArgs := timeRangeQuery(r.db, "orders.created_at", startAt, endAt)
-	args := append(timeArgs, profitOrderStatuses())
+	args := append(append([]interface{}{}, timeArgs...), profitOrderStatuses())
 	if err := r.db.Model(&orderdomain.OrderItem{}).Select(fmt.Sprintf(`
 		%s as day,
 		COALESCE(SUM(order_items.total_price - order_items.coupon_discount), 0) as revenue,
-		COALESCE(SUM(order_items.cost_price * order_items.quantity), 0) as cost
+		COALESCE(SUM(CASE WHEN COALESCE(parent_orders.manual_cost_override, orders.manual_cost_override) IS NULL THEN order_items.cost_price * order_items.quantity ELSE 0 END), 0) as cost
 	`, orderDayExpr)).
 		Joins("JOIN orders ON orders.id = order_items.order_id").
+		Joins("LEFT JOIN orders parent_orders ON parent_orders.id = orders.parent_id AND parent_orders.deleted_at IS NULL").
 		Where("order_items.deleted_at IS NULL AND orders.deleted_at IS NULL AND "+timeWhere+" AND orders.status IN ?", args...).
 		Group(orderDayExpr).
 		Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	type overriddenCostTrendRow struct {
+		Day  string
+		Cost float64 `gorm:"column:cost"`
+	}
+	overriddenCostRows := make([]overriddenCostTrendRow, 0)
+	overrideArgs := append(append([]interface{}{}, timeArgs...), profitOrderStatuses())
+	if err := r.db.Model(&orderdomain.Order{}).
+		Select(fmt.Sprintf(`
+			%s as day,
+			COALESCE(SUM(orders.manual_cost_override), 0) as cost
+		`, orderDayExpr)).
+		Where("orders.deleted_at IS NULL AND orders.parent_id IS NULL AND orders.manual_cost_override IS NOT NULL AND "+timeWhere+" AND orders.status IN ?", overrideArgs...).
+		Group(orderDayExpr).
+		Scan(&overriddenCostRows).Error; err != nil {
 		return nil, err
 	}
 
@@ -319,9 +391,19 @@ func (r *Store) GetProfitTrends(startAt, endAt time.Time) ([]dashboard.ProfitTre
 		return nil, err
 	}
 
-	byDay := make(map[string]dashboard.ProfitTrendRow, len(rows)+len(refundRows))
+	byDay := make(map[string]dashboard.ProfitTrendRow, len(rows)+len(overriddenCostRows)+len(refundRows))
 	for _, row := range rows {
 		byDay[row.Day] = row
+	}
+	for _, costRow := range overriddenCostRows {
+		day := strings.TrimSpace(costRow.Day)
+		if day == "" {
+			continue
+		}
+		row := byDay[day]
+		row.Day = day
+		row.Cost += costRow.Cost
+		byDay[day] = row
 	}
 	for _, refundRow := range refundRows {
 		day := refundRow.Day

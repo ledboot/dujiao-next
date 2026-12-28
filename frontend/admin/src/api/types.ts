@@ -206,6 +206,9 @@ export interface AdminOrder {
   user_email?: string
   // 订单详情接口返回：退款时是否按比例冲回成本（仪表盘统计口径）
   refund_reverses_cost?: boolean
+  // 仅后台可见：管理员内部备注与人工净成本覆写
+  admin_remark?: string
+  manual_cost_override?: string | number | null
 }
 
 export interface AdminOrderProcurementItem {

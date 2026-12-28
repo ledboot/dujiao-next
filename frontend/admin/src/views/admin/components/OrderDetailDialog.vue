@@ -8,6 +8,7 @@ import IdCell from '@/components/IdCell.vue'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogScrollContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Card, CardContent } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -30,6 +31,8 @@ import {
   buildItemRefundAllocation,
   buildItemUpstreamRefundAllocation,
   calcItemProfit,
+  calcOrderProfit,
+  hasManualCostOverride,
   toNumber,
   type ItemUpstreamRefundAllocation,
 } from '@/utils/orderProfit'
@@ -86,6 +89,59 @@ const manualConfirmForm = reactive({
 })
 // 管理员必须明确选择要确认的那一条支付记录，不再默认取最新一条。
 const manualConfirmPaymentId = ref<number | null>(null)
+
+const adminMetaSubmitting = ref(false)
+const adminMetaError = ref('')
+const adminMetaSuccess = ref('')
+const adminMetaForm = reactive({
+  manualCostOverride: '',
+  adminRemark: '',
+})
+
+const resetAdminMetaForm = (order: AdminOrder | null = null) => {
+  adminMetaForm.adminRemark = String(order?.admin_remark || '')
+  adminMetaForm.manualCostOverride = hasManualCostOverride(order) ? String(order?.manual_cost_override ?? '') : ''
+  adminMetaError.value = ''
+  adminMetaSuccess.value = ''
+}
+
+const submitAdminMeta = async () => {
+  if (!selectedOrder.value || selectedOrder.value.parent_id) return
+  adminMetaError.value = ''
+  adminMetaSuccess.value = ''
+
+  const rawCost = adminMetaForm.manualCostOverride.trim()
+  let overridePayload: string | null = null
+  if (rawCost !== '') {
+    const parsed = Number(rawCost)
+    if (!Number.isFinite(parsed) || parsed < 0 || !/^\d+(?:\.\d{1,2})?$/.test(rawCost)) {
+      adminMetaError.value = t('admin.orders.adminMetaCostInvalid')
+      return
+    }
+    overridePayload = rawCost
+  }
+
+  adminMetaSubmitting.value = true
+  try {
+    await adminAPI.updateOrderAdminMeta(Number(selectedOrder.value.id), {
+      admin_remark: adminMetaForm.adminRemark.trim(),
+      manual_cost_override: overridePayload,
+    })
+    const msg = t('admin.orders.adminMetaSaveSuccess')
+    notifySuccess(msg)
+    await fetchOrderDetail(Number(selectedOrder.value.id))
+    adminMetaSuccess.value = msg
+    emit('refresh')
+  } catch (err: any) {
+    const msg = err?.message || t('admin.orders.adminMetaSaveFailed')
+    adminMetaError.value = msg
+    if (!err?.__notified) {
+      notifyError(msg)
+    }
+  } finally {
+    adminMetaSubmitting.value = false
+  }
+}
 
 const maxInvoiceFileSize = 10 * 1024 * 1024
 const invoiceFormExpanded = ref(false)
@@ -302,11 +358,7 @@ const orderPaymentFee = (order: AdminOrder | null) => {
   return Number(fee.toFixed(2))
 }
 
-const orderProfit = (order: AdminOrder | null) => {
-  if (!order?.items?.length) return 0
-  const itemTotal = order.items.reduce((sum, item) => sum + itemProfit(order, item), 0)
-  return Number((itemTotal - orderPaymentFee(order)).toFixed(2))
-}
+const orderProfit = (order: AdminOrder | null) => calcOrderProfit(order, orderPaymentFee(order))
 
 const hasWalletPayment = (order: AdminOrder) => hasPositiveAmount(order?.wallet_paid_amount)
 const hasOnlinePayment = (order: AdminOrder) => hasPositiveAmount(order?.online_paid_amount)
@@ -786,6 +838,7 @@ const fetchOrderDetail = async (orderId: number) => {
     selectedOrder.value = response.data.data
     ensureRefundTabAvailable(selectedOrder.value)
     resetInvoiceForm(selectedOrder.value)
+    resetAdminMetaForm(selectedOrder.value)
   } catch (err: any) {
     detailError.value = err?.message || t('admin.orders.detailFetchFailed')
   } finally {
@@ -1087,6 +1140,59 @@ watch(
             </Card>
           </div>
 
+          <div v-if="!selectedOrder.parent_id" class="rounded-xl border border-border bg-muted/20 p-3.5 sm:p-4">
+            <div class="mb-3">
+              <h3 class="text-sm font-semibold text-foreground">{{ t('admin.orders.adminMetaTitle') }}</h3>
+              <p class="mt-0.5 text-xs text-muted-foreground">{{ t('admin.orders.adminMetaHint') }}</p>
+            </div>
+            <form class="space-y-3" @submit.prevent="submitAdminMeta">
+              <div class="space-y-1.5">
+                <label class="text-xs font-medium text-muted-foreground">{{ t('admin.orders.adminMetaCostOverrideLabel') }}</label>
+                <div class="flex flex-wrap items-center gap-2">
+                  <Input
+                    v-model="adminMetaForm.manualCostOverride"
+                    class="w-full sm:max-w-[220px] font-mono"
+                    inputmode="decimal"
+                    :placeholder="t('admin.orders.adminMetaCostOverridePlaceholder')"
+                    :disabled="adminMetaSubmitting"
+                  />
+                  <Button
+                    v-if="adminMetaForm.manualCostOverride.trim() !== ''"
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    :disabled="adminMetaSubmitting"
+                    @click="adminMetaForm.manualCostOverride = ''"
+                  >
+                    {{ t('admin.orders.adminMetaClearCost') }}
+                  </Button>
+                </div>
+                <p class="text-[11px] text-muted-foreground">{{ t('admin.orders.adminMetaCostOverrideHint') }}</p>
+              </div>
+              <div class="space-y-1.5">
+                <label class="text-xs font-medium text-muted-foreground">{{ t('admin.orders.adminMetaRemarkLabel') }}</label>
+                <Textarea
+                  v-model="adminMetaForm.adminRemark"
+                  rows="3"
+                  maxlength="2000"
+                  :placeholder="t('admin.orders.adminMetaRemarkPlaceholder')"
+                  :disabled="adminMetaSubmitting"
+                />
+              </div>
+              <div v-if="adminMetaError" class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-800 dark:bg-red-950/30 dark:text-red-300">
+                {{ adminMetaError }}
+              </div>
+              <div v-if="adminMetaSuccess" class="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300">
+                {{ adminMetaSuccess }}
+              </div>
+              <div class="flex justify-end">
+                <Button type="submit" size="sm" :disabled="adminMetaSubmitting">
+                  {{ adminMetaSubmitting ? t('admin.orders.adminMetaSaving') : t('admin.orders.adminMetaSave') }}
+                </Button>
+              </div>
+            </form>
+          </div>
+
           <div v-if="canSendInvoice(selectedOrder)" class="rounded-xl border border-border bg-muted/20 p-3.5 sm:p-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -1363,6 +1469,9 @@ watch(
               </div>
               <div v-if="hasPositiveAmount(orderUpstreamRefundTotal(selectedOrder))" class="rounded-lg border border-indigo-200 bg-indigo-50/60 px-4 py-2 text-sm font-semibold text-indigo-700 dark:border-indigo-800/60 dark:bg-indigo-950/30 dark:text-indigo-300">
                 {{ t('procurement.detail.upstreamRefunded') }}：{{ formatMoney(orderUpstreamRefundTotal(selectedOrder).toFixed(2), selectedOrder.currency) }}
+              </div>
+              <div v-if="hasManualCostOverride(selectedOrder)" class="rounded-lg border border-violet-200 bg-violet-50/60 px-4 py-2 text-sm font-semibold text-violet-700 dark:border-violet-800/60 dark:bg-violet-950/30 dark:text-violet-300">
+                {{ t('admin.orders.adminMetaCostOverrideBadge') }}：{{ formatMoney(selectedOrder.manual_cost_override ?? undefined, selectedOrder.currency) }}
               </div>
               <div v-if="hasPositiveAmount(orderPaymentFee(selectedOrder))" class="rounded-lg border border-amber-200 bg-amber-50/60 px-4 py-2 text-sm font-semibold text-amber-700">
                 {{ t('admin.payments.table.feeAmount') }}：{{ formatMoney(orderPaymentFee(selectedOrder).toFixed(2), selectedOrder.currency) }}

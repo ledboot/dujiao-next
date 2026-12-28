@@ -359,6 +359,9 @@ func (s adminDetailQueryStub) GetOrderForAdmin(uint) (*orderdomain.Order, error)
 func (s adminDetailQueryStub) UpdateOrderStatus(uint, string) (*orderdomain.Order, error) {
 	return s.order, nil
 }
+func (s adminDetailQueryStub) UpdateOrderAdminMeta(uint, ordertransport.AdminOrderMetaInput) (*orderdomain.Order, error) {
+	return s.order, nil
+}
 
 type adminUserDirStub struct{}
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AdminOrder, AdminOrderItem } from '@/api/types'
-import { buildItemRefundAllocation, calcItemProfit } from './orderProfit'
+import { buildItemRefundAllocation, calcItemProfit, calcOrderProfit, hasManualCostOverride } from './orderProfit'
 
 const makeItem = (id: number, total: number, cost: number, quantity = 1): AdminOrderItem =>
   ({ id, total_price: total, cost_price: cost, quantity, coupon_discount_amount: 0 }) as unknown as AdminOrderItem
@@ -291,5 +291,49 @@ describe('关联上游采购单的真实退款利润口径', () => {
     })
     // 400 - 324 - 320 + 259.2 = 15.2
     expect(profitOf(order, item, false)).toBe(15.2)
+  })
+})
+
+describe('人工净成本覆写（manual_cost_override）口径', () => {
+  it('#334 场景：实付 370、退 70、人工净成本 235，忽略上游退款 280，利润为 65', () => {
+    const item = { ...makeItem(169, 370, 280), order_id: 335 }
+    const order = makeOrder({
+      id: 334,
+      total_amount: 370,
+      refunded_amount: 70,
+      manual_cost_override: '235.00',
+      refund_reverses_cost: true,
+      items: [item],
+      procurement_orders: [
+        {
+          id: 57,
+          connection_id: 1,
+          connection_exchange_rate: '1',
+          local_order_id: 335,
+          local_order_no: 'DJ-335',
+          status: 'refunded',
+          upstream_amount: '280.00',
+          upstream_refunded_amount: '280.00',
+        },
+      ],
+    })
+    expect(hasManualCostOverride(order)).toBe(true)
+    expect(calcOrderProfit(order, 0)).toBe(65)
+    expect(calcOrderProfit(order, 5.55)).toBe(59.45)
+  })
+
+  it('支持 0.00 覆写，null 或空字符串回退自动计算', () => {
+    const item = makeItem(1, 100, 60)
+    const zeroOrder = makeOrder({ total_amount: 100, refunded_amount: 20, manual_cost_override: '0.00', items: [item] })
+    expect(hasManualCostOverride(zeroOrder)).toBe(true)
+    expect(calcOrderProfit(zeroOrder, 0)).toBe(80)
+
+    const nullOrder = makeOrder({ total_amount: 100, refunded_amount: 0, manual_cost_override: null, items: [item] })
+    expect(hasManualCostOverride(nullOrder)).toBe(false)
+    expect(calcOrderProfit(nullOrder, 0)).toBe(40)
+
+    const emptyOrder = makeOrder({ total_amount: 100, refunded_amount: 0, manual_cost_override: '   ', items: [item] })
+    expect(hasManualCostOverride(emptyOrder)).toBe(false)
+    expect(calcOrderProfit(emptyOrder, 0)).toBe(40)
   })
 })

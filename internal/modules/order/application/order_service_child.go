@@ -4,15 +4,25 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	cardsecretcontract "github.com/dujiao-next/internal/modules/cardsecret/contract"
 	coupondomain "github.com/dujiao-next/internal/modules/coupon/domain"
 	ordercontract "github.com/dujiao-next/internal/modules/order/contract"
 	orderdomain "github.com/dujiao-next/internal/modules/order/domain"
+	"github.com/dujiao-next/internal/shared/money"
 
 	"github.com/dujiao-next/internal/constants"
 	"github.com/dujiao-next/internal/logger"
 )
+
+const maxOrderAdminRemarkRunes = 2000
+
+// UpdateOrderAdminMetaInput 管理端更新订单内部备注与人工净成本覆写的输入。
+type UpdateOrderAdminMetaInput struct {
+	AdminRemark        string
+	ManualCostOverride *money.Amount
+}
 
 // cancelOrderWithChildren 取消父订单并级联子订单
 func (s *OrderService) cancelOrderWithChildren(order *orderdomain.Order, rollbackCoupon bool, reason string) error {
@@ -159,6 +169,44 @@ func (s *OrderService) CancelOrder(orderID uint, userID uint) (*orderdomain.Orde
 	}
 	FillOrderItemsFromChildren(order)
 	return order, nil
+}
+
+// UpdateOrderAdminMeta 管理端更新顶层订单的内部备注与人工净成本覆写。
+// 两项字段仅后台可见，不触发订单状态流转、资金变动或用户通知。
+func (s *OrderService) UpdateOrderAdminMeta(orderID uint, input UpdateOrderAdminMetaInput) (*orderdomain.Order, error) {
+	order, err := s.orderStore.GetByID(orderID)
+	if err != nil {
+		return nil, ErrOrderFetchFailed
+	}
+	if order == nil {
+		return nil, ErrOrderNotFound
+	}
+	if order.ParentID != nil {
+		return nil, ErrOrderStatusInvalid
+	}
+
+	remark := strings.TrimSpace(input.AdminRemark)
+	if utf8.RuneCountInString(remark) > maxOrderAdminRemarkRunes {
+		remark = string([]rune(remark)[:maxOrderAdminRemarkRunes])
+	}
+
+	updates := map[string]interface{}{
+		"admin_remark": remark,
+		"updated_at":   time.Now(),
+	}
+	if input.ManualCostOverride != nil {
+		if input.ManualCostOverride.Decimal.IsNegative() {
+			return nil, ErrInvalidOrderAmount
+		}
+		updates["manual_cost_override"] = money.FromDecimal(input.ManualCostOverride.Decimal)
+	} else {
+		updates["manual_cost_override"] = nil
+	}
+
+	if err := s.orderStore.UpdateFields(order.ID, updates); err != nil {
+		return nil, ErrOrderUpdateFailed
+	}
+	return s.GetOrderForAdmin(order.ID)
 }
 
 // UpdateOrderStatus 管理端更新订单状态

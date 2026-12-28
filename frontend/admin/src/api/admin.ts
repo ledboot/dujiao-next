@@ -445,6 +445,8 @@ export const adminAPI = {
   getOrders: (params?: Record<string, unknown>) => api.get('/admin/orders', { params }),
   getOrder: (id: number) => api.get(`/admin/orders/${id}`),
   updateOrderStatus: (id: number, data: { status: string }) => api.patch(`/admin/orders/${id}`, data),
+  updateOrderAdminMeta: (id: number, data: { admin_remark: string; manual_cost_override: string | null }) =>
+    api.patch(`/admin/orders/${id}/admin-meta`, data),
   sendOrderInvoice: (id: number, formData: FormData) => api.post(`/admin/orders/${id}/send-invoice`, formData),
   createFulfillment: (data: Partial<AdminFulfillment>) => api.post('/admin/fulfillments', data),
   downloadFulfillment: (orderId: number) => api.get(`/admin/orders/${orderId}/fulfillment/download`, { blob: true }),

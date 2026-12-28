@@ -31,6 +31,7 @@ import (
 	"github.com/dujiao-next/internal/platform/http/response"
 
 	"github.com/gin-gonic/gin"
+	"github.com/shopspring/decimal"
 )
 
 var (
@@ -49,8 +50,9 @@ var (
 )
 
 const (
-	maxInvoiceFileBytes   = 10 << 20 // 10 MB
-	maxInvoiceRemarkRunes = 500
+	maxInvoiceFileBytes    = 10 << 20 // 10 MB
+	maxInvoiceRemarkRunes  = 500
+	maxOrderAdminMetaRunes = 2000
 )
 
 var allowedInvoiceFileContentTypes = map[string]string{
@@ -102,11 +104,18 @@ type OrderListFilter struct {
 	SortOrder      string
 }
 
+// AdminOrderMetaInput 管理端更新订单内部备注与人工净成本覆写输入。
+type AdminOrderMetaInput struct {
+	AdminRemark        string
+	ManualCostOverride *money.Amount
+}
+
 // OrderQuery 管理端订单查询与状态更新端口。
 type OrderQuery interface {
 	ListOrdersForAdmin(filter OrderListFilter) ([]orderdomain.Order, int64, error)
 	GetOrderForAdmin(orderID uint) (*orderdomain.Order, error)
 	UpdateOrderStatus(orderID uint, status string) (*orderdomain.Order, error)
+	UpdateOrderAdminMeta(orderID uint, input AdminOrderMetaInput) (*orderdomain.Order, error)
 }
 
 // UserDirectory 用户目录端口。
@@ -552,6 +561,67 @@ func (h *AdminHandler) AdminUpdateOrderStatus(c *gin.Context) {
 			ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
 		case errors.Is(err, ErrOrderStatusInvalid):
 			ginutil.RespondError(c, response.CodeBadRequest, "error.order_status_invalid", nil)
+		default:
+			ginutil.RespondError(c, response.CodeInternal, "error.order_update_failed", err)
+		}
+		return
+	}
+
+	response.Success(c, order)
+}
+
+// AdminUpdateOrderAdminMetaRequest 管理端更新订单内部备注与人工净成本覆写请求。
+type AdminUpdateOrderAdminMetaRequest struct {
+	AdminRemark        string  `json:"admin_remark"`
+	ManualCostOverride *string `json:"manual_cost_override"`
+}
+
+// AdminUpdateOrderAdminMeta 管理端更新顶层订单内部备注与人工净成本覆写。
+func (h *AdminHandler) AdminUpdateOrderAdminMeta(c *gin.Context) {
+	orderID, err := ginutil.ParseParamUint(c, "id")
+	if err != nil {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.order_item_invalid", nil)
+		return
+	}
+
+	var req AdminUpdateOrderAdminMetaRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		ginutil.RespondBindError(c, err)
+		return
+	}
+
+	remark := strings.TrimSpace(req.AdminRemark)
+	if utf8.RuneCountInString(remark) > maxOrderAdminMetaRunes {
+		ginutil.RespondError(c, response.CodeBadRequest, "error.bad_request", nil)
+		return
+	}
+
+	var override *money.Amount
+	if req.ManualCostOverride != nil {
+		raw := strings.TrimSpace(*req.ManualCostOverride)
+		if raw != "" {
+			parsed, parseErr := decimal.NewFromString(raw)
+			if parseErr != nil || parsed.IsNegative() {
+				ginutil.RespondError(c, response.CodeBadRequest, "error.order_amount_invalid", nil)
+				return
+			}
+			amt := money.FromDecimal(parsed)
+			override = &amt
+		}
+	}
+
+	order, err := h.orders.UpdateOrderAdminMeta(orderID, AdminOrderMetaInput{
+		AdminRemark:        remark,
+		ManualCostOverride: override,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrOrderNotFound):
+			ginutil.RespondError(c, response.CodeNotFound, "error.order_not_found", nil)
+		case errors.Is(err, ErrOrderStatusInvalid):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.order_status_invalid", nil)
+		case errors.Is(err, ErrInvalidOrderAmount):
+			ginutil.RespondError(c, response.CodeBadRequest, "error.order_amount_invalid", nil)
 		default:
 			ginutil.RespondError(c, response.CodeInternal, "error.order_update_failed", err)
 		}

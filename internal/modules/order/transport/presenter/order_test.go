@@ -256,3 +256,53 @@ func TestPayableAmountIncludesCustomerFeeAndPaymentTax(t *testing.T) {
 		t.Fatal("nil order should yield zero amount")
 	}
 }
+
+func TestOrderPresentersOmitAdminMetaFields(t *testing.T) {
+	costOverride := newMoney("235.00")
+	childCostOverride := newMoney("12.34")
+	parentID := uint(1)
+	order := &orderdomain.Order{
+		ID:                 1,
+		OrderNo:            "ORD-ADMIN-META",
+		Status:             "partially_refunded",
+		Currency:           "CNY",
+		TotalAmount:        newMoney("370.00"),
+		AdminRemark:        "内部备注：自发成本235利润65",
+		ManualCostOverride: &costOverride,
+		Children: []orderdomain.Order{
+			{
+				ID:                 2,
+				ParentID:           &parentID,
+				OrderNo:            "ORD-ADMIN-META-01",
+				Status:             "partially_refunded",
+				Currency:           "CNY",
+				TotalAmount:        newMoney("370.00"),
+				AdminRemark:        "子单内部备注",
+				ManualCostOverride: &childCostOverride,
+			},
+		},
+	}
+
+	for name, payload := range map[string]any{
+		"summary": NewOrderSummary(order),
+		"detail":  NewOrderDetail(order),
+	} {
+		data, err := json.Marshal(payload)
+		if err != nil {
+			t.Fatalf("marshal %s: %v", name, err)
+		}
+		jsonStr := string(data)
+		for _, forbidden := range []string{
+			"admin_remark",
+			"manual_cost_override",
+			"内部备注：自发成本235利润65",
+			"子单内部备注",
+			"235.00",
+			"12.34",
+		} {
+			if strings.Contains(jsonStr, forbidden) {
+				t.Errorf("%s leaked %q in JSON: %s", name, forbidden, jsonStr)
+			}
+		}
+	}
+}

@@ -203,3 +203,39 @@ export const calcItemProfit = (
   }
   return Number((revenue - cost - refund + reversed).toFixed(2))
 }
+
+export const hasManualCostOverride = (order: AdminOrder | null | undefined): boolean => {
+  if (!order) return false
+  const raw = order.manual_cost_override
+  if (raw === null || raw === undefined) return false
+  if (typeof raw === 'string' && raw.trim() === '') return false
+  const parsed = Number(raw)
+  return Number.isFinite(parsed) && parsed >= 0
+}
+
+/**
+ * 整单利润。若设置了人工净成本覆写（manual_cost_override），
+ * 直接以「商品实付总额 - 本地退款 - 人工净成本 - 商家承担手续费」计算，
+ * 不再叠加上游退款或按比例冲回成本，与仪表盘口径一致。
+ */
+export const calcOrderProfit = (
+  order: AdminOrder | null | undefined,
+  paymentFee = 0,
+): number => {
+  if (!order) return 0
+  if (hasManualCostOverride(order)) {
+    const grossRevenue = order.items?.length
+      ? order.items.reduce((sum, item) => sum + itemRevenueAmount(item), 0)
+      : toNumber(order.total_amount)
+    const netRevenue = grossRevenue - Math.max(toNumber(order.refunded_amount), 0)
+    return Number((netRevenue - toNumber(order.manual_cost_override) - paymentFee).toFixed(2))
+  }
+  if (!order.items?.length) return 0
+  const refundAllocation = buildItemRefundAllocation(order)
+  const upstreamAllocation = buildItemUpstreamRefundAllocation(order)
+  const itemTotal = order.items.reduce(
+    (sum, item) => sum + calcItemProfit(order, item, refundAllocation, order.refund_reverses_cost === true, upstreamAllocation),
+    0,
+  )
+  return Number((itemTotal - paymentFee).toFixed(2))
+}
