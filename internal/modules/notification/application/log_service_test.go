@@ -777,3 +777,118 @@ func TestOrderPaidDiscordPrependsUserIDOnFirstLine(t *testing.T) {
 		}
 	})
 }
+
+func TestOrderPaidDiscordIncludesCouponDiscountForDefaultAndLegacyTemplates(t *testing.T) {
+	t.Run("default zh-CN template with coupon renders once after amount", func(t *testing.T) {
+		logService := NewLogService(&notificationLogRepositoryStub{})
+		discordSender := &notificationDiscordStub{}
+		setting := settingsmessaging.NotificationCenterDefaultSetting()
+		setting.DefaultLocale = constants.LocaleZhCN
+		setting.Channels.Discord = settingsmessaging.DiscordNotificationChannelSetting{
+			Enabled:    true,
+			Recipients: []string{"https://discord.com/api/webhooks/123456789012345678/secretTokenOK"},
+		}
+		service := NewService(notificationSettingsStub{notification: setting}, nil, nil, nil, logService, nil, nil, discordSender)
+
+		err := service.dispatchSingleEvent(context.Background(), setting, queue.NotificationDispatchPayload{
+			EventType: constants.NotificationEventOrderPaidSuccess,
+			BizType:   constants.NotificationBizTypeOrder,
+			BizID:     382,
+			Locale:    constants.LocaleZhCN,
+			Force:     true,
+			Data: map[string]interface{}{
+				"user_id":                "15",
+				"order_no":               "DJ20261229151949550439",
+				"amount":                 "690.20",
+				"currency":               "CNY",
+				"coupon_used":            "true",
+				"coupon_discount_amount": "10.00",
+				"cost_amount":            "630.00",
+				"profit_amount":          "+50.00",
+			},
+		})
+		if err != nil {
+			t.Fatalf("dispatch failed: %v", err)
+		}
+		body := discordSender.calls[0].message.Body
+		if !strings.Contains(body, "订单金额：690.20 CNY\n优惠券抵扣：是（-10.00 CNY）") {
+			t.Fatalf("expected coupon discount right after amount, got:\n%s", body)
+		}
+		if strings.Count(body, "优惠券抵扣：") != 1 {
+			t.Fatalf("expected coupon discount line exactly once, got:\n%s", body)
+		}
+	})
+
+	t.Run("default zh-CN template without coupon renders no", func(t *testing.T) {
+		logService := NewLogService(&notificationLogRepositoryStub{})
+		discordSender := &notificationDiscordStub{}
+		setting := settingsmessaging.NotificationCenterDefaultSetting()
+		setting.DefaultLocale = constants.LocaleZhCN
+		setting.Channels.Discord = settingsmessaging.DiscordNotificationChannelSetting{
+			Enabled:    true,
+			Recipients: []string{"https://discord.com/api/webhooks/123456789012345678/secretTokenOK"},
+		}
+		service := NewService(notificationSettingsStub{notification: setting}, nil, nil, nil, logService, nil, nil, discordSender)
+
+		err := service.dispatchSingleEvent(context.Background(), setting, queue.NotificationDispatchPayload{
+			EventType: constants.NotificationEventOrderPaidSuccess,
+			BizType:   constants.NotificationBizTypeOrder,
+			BizID:     380,
+			Locale:    constants.LocaleZhCN,
+			Force:     true,
+			Data: map[string]interface{}{
+				"user_id":                "14",
+				"order_no":               "DJ20261228084437012464",
+				"amount":                 "126.88",
+				"currency":               "CNY",
+				"coupon_used":            "false",
+				"coupon_discount_amount": "0.00",
+			},
+		})
+		if err != nil {
+			t.Fatalf("dispatch failed: %v", err)
+		}
+		body := discordSender.calls[0].message.Body
+		if !strings.Contains(body, "订单金额：126.88 CNY\n优惠券抵扣：否") {
+			t.Fatalf("expected coupon discount no right after amount, got:\n%s", body)
+		}
+	})
+
+	t.Run("legacy saved template without coupon placeholder auto-inserts after amount", func(t *testing.T) {
+		logService := NewLogService(&notificationLogRepositoryStub{})
+		discordSender := &notificationDiscordStub{}
+		setting := settingsmessaging.NotificationCenterDefaultSetting()
+		setting.DefaultLocale = constants.LocaleZhCN
+		setting.Templates.OrderPaidSuccess.ZHCN.Body = "用户ID：{{user_id}}\n订单号：{{order_no}}\n订单金额：{{amount}} {{currency}}\n订单利润：{{profit_amount}} {{currency}}"
+		setting.Channels.Discord = settingsmessaging.DiscordNotificationChannelSetting{
+			Enabled:    true,
+			Recipients: []string{"https://discord.com/api/webhooks/123456789012345678/secretTokenOK"},
+		}
+		service := NewService(notificationSettingsStub{notification: setting}, nil, nil, nil, logService, nil, nil, discordSender)
+
+		err := service.dispatchSingleEvent(context.Background(), setting, queue.NotificationDispatchPayload{
+			EventType: constants.NotificationEventOrderPaidSuccess,
+			BizType:   constants.NotificationBizTypeOrder,
+			BizID:     382,
+			Locale:    constants.LocaleZhCN,
+			Force:     true,
+			Data: map[string]interface{}{
+				"user_id":                "15",
+				"order_no":               "DJ20261229151949550439",
+				"amount":                 "690.20",
+				"currency":               "CNY",
+				"coupon_used":            "true",
+				"coupon_discount_amount": "10.00",
+				"profit_amount":          "+50.00",
+			},
+		})
+		if err != nil {
+			t.Fatalf("dispatch failed: %v", err)
+		}
+		body := discordSender.calls[0].message.Body
+		want := "用户ID：15\n订单号：DJ20261229151949550439\n订单金额：690.20 CNY\n优惠券抵扣：是（-10.00 CNY）\n订单利润：+50.00 CNY"
+		if body != want {
+			t.Fatalf("unexpected legacy template body:\ngot:\n%s\n\nwant:\n%s", body, want)
+		}
+	})
+}

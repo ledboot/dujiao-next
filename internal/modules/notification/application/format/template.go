@@ -47,6 +47,16 @@ func enrichOrderPaidVariables(data map[string]interface{}, locale string) {
 	if toString(data["user_id"]) == "0" {
 		data["user_id"] = localizedNotificationText(locale, "游客", "訪客", "Guest")
 	}
+	if toString(data["coupon_discount_summary"]) == "" {
+		if summary := BuildOrderCouponDiscountSummaryFromRaw(
+			toString(data["coupon_used"]),
+			toString(data["coupon_discount_amount"]),
+			toString(data["currency"]),
+			locale,
+		); summary != "" {
+			data["coupon_discount_summary"] = summary
+		}
+	}
 }
 
 func RenderTemplate(tmpl string, variables map[string]interface{}) string {

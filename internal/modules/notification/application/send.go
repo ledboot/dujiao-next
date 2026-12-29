@@ -54,6 +54,7 @@ func (s *Service) SendTest(ctx context.Context, input contract.TestSendInput) er
 	body := format.RenderTemplate(template.Body, variables)
 	if scene == constants.NotificationEventOrderPaidSuccess {
 		body = format.PrependOrderUserIDIfMissing(template.Body, body, locale, variables)
+		body = format.InsertOrderCouponDiscountIfMissing(template.Body, body, locale, variables)
 		body = format.AppendInvoiceSummaryIfMissing(template.Body, body, variables)
 	}
 	if strings.TrimSpace(body) == "" {
@@ -190,6 +191,7 @@ func (s *Service) dispatchSingleEvent(ctx context.Context, setting settingsmessa
 	body := format.RenderTemplate(template.Body, variables)
 	if strings.EqualFold(strings.TrimSpace(payload.EventType), constants.NotificationEventOrderPaidSuccess) {
 		body = format.PrependOrderUserIDIfMissing(template.Body, body, locale, variables)
+		body = format.InsertOrderCouponDiscountIfMissing(template.Body, body, locale, variables)
 		body = format.AppendInvoiceSummaryIfMissing(template.Body, body, variables)
 	}
 	if strings.TrimSpace(body) == "" {

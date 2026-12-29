@@ -400,7 +400,7 @@ func TestNotificationCenterDefaultSettingIncludesRichOrderVariables(t *testing.T
 	setting := settingsmessaging.NotificationCenterDefaultSetting()
 
 	orderBody := setting.Templates.OrderPaidSuccess.ZHCN.Body
-	if !strings.Contains(orderBody, "{{customer_email}}") || !strings.Contains(orderBody, "{{items_summary}}") || !strings.Contains(orderBody, "{{invoice_summary}}") {
+	if !strings.Contains(orderBody, "{{customer_email}}") || !strings.Contains(orderBody, "{{items_summary}}") || !strings.Contains(orderBody, "{{invoice_summary}}") || !strings.Contains(orderBody, "{{coupon_discount_summary}}") {
 		t.Fatalf("order paid template should include rich variables, got: %s", orderBody)
 	}
 
@@ -686,6 +686,15 @@ func TestBuildNotificationTestVariablesIncludesSceneSpecificSamples(t *testing.T
 	if got := fmt.Sprintf("%v", orderVars["user_id"]); got != "1001" {
 		t.Fatalf("user_id want 1001 got %s", got)
 	}
+	if got := fmt.Sprintf("%v", orderVars["coupon_used"]); got != "true" {
+		t.Fatalf("coupon_used want true got %s", got)
+	}
+	if got := fmt.Sprintf("%v", orderVars["coupon_discount_amount"]); got != "10.00" {
+		t.Fatalf("coupon_discount_amount want 10.00 got %s", got)
+	}
+	if got := fmt.Sprintf("%v", orderVars["coupon_discount_summary"]); got != "Yes (-10.00 CNY)" {
+		t.Fatalf("coupon_discount_summary want Yes (-10.00 CNY) got %s", got)
+	}
 	if !strings.Contains(fmt.Sprintf("%v", orderVars["items_summary"]), "Netflix Annual") {
 		t.Fatalf("order test variables should include order item summary, got: %v", orderVars["items_summary"])
 	}
@@ -935,6 +944,75 @@ func TestBuildOrderNotificationPayloadUsesActualPaidAmountAndIncludesInvoiceDeta
 		payload := svc.buildOrderNotificationPayload(order, payment)
 		if got := fmt.Sprintf("%v", payload["amount"]); got != "125.00" {
 			t.Fatalf("wallet paid amount want 125.00 got %q", got)
+		}
+	})
+}
+
+func TestBuildOrderNotificationPayloadIncludesCouponDiscountSummary(t *testing.T) {
+	svc := &PaymentService{}
+
+	t.Run("order with coupon discount", func(t *testing.T) {
+		couponID := uint(4)
+		order := &orderdomain.Order{
+			ID:             382,
+			OrderNo:        "DJ20261229151949550439",
+			Currency:       "CNY",
+			TotalAmount:    money.FromDecimal(decimal.RequireFromString("680.00")),
+			DiscountAmount: money.FromDecimal(decimal.RequireFromString("10.00")),
+			CouponID:       &couponID,
+			Items: []orderdomain.OrderItem{
+				{
+					TitleJSON:       jsonmap.JSON{"zh-CN": "ChatGPT Pro 100 官方直充（1个月）"},
+					Quantity:        1,
+					TotalPrice:      money.FromDecimal(decimal.RequireFromString("690.00")),
+					CouponDiscount:  money.FromDecimal(decimal.RequireFromString("10.00")),
+					CostPrice:       money.FromDecimal(decimal.RequireFromString("630.00")),
+					FulfillmentType: constants.FulfillmentTypeUpstream,
+				},
+			},
+		}
+		payment := &paymentdomain.Payment{
+			ID:           195,
+			ProviderType: "502v2",
+			ChannelType:  "alipay",
+			Currency:     "CNY",
+			Amount:       money.FromDecimal(decimal.RequireFromString("690.20")),
+			FeeAmount:    money.FromDecimal(decimal.RequireFromString("10.20")),
+			FeePolicy:    constants.PaymentFeePolicyCustomerSurcharge,
+		}
+
+		payload := svc.buildOrderNotificationPayload(order, payment)
+		if got := fmt.Sprintf("%v", payload["coupon_used"]); got != "true" {
+			t.Fatalf("coupon_used want true got %q", got)
+		}
+		if got := fmt.Sprintf("%v", payload["coupon_discount_amount"]); got != "10.00" {
+			t.Fatalf("coupon_discount_amount want 10.00 got %q", got)
+		}
+		if got := fmt.Sprintf("%v", payload["coupon_discount_summary"]); got != "是（-10.00 CNY）" {
+			t.Fatalf("coupon_discount_summary want 是（-10.00 CNY） got %q", got)
+		}
+		if got := fmt.Sprintf("%v", payload["profit_amount"]); got != "+50.00" {
+			t.Fatalf("profit_amount want +50.00 got %q", got)
+		}
+	})
+
+	t.Run("order without coupon discount", func(t *testing.T) {
+		order := &orderdomain.Order{
+			ID:          380,
+			OrderNo:     "DJ20261228084437012464",
+			Currency:    "CNY",
+			TotalAmount: money.FromDecimal(decimal.RequireFromString("125.00")),
+		}
+
+		payload := svc.buildOrderNotificationPayload(order, nil)
+		if got := fmt.Sprintf("%v", payload["coupon_used"]); got != "false" {
+			t.Fatalf("coupon_used want false got %q", got)
+		}
+		if got := fmt.Sprintf("%v", payload["coupon_discount_amount"]); got != "0.00" {
+			t.Fatalf("coupon_discount_amount want 0.00 got %q", got)
+		}
+		if got := fmt.Sprintf("%v", payload["coupon_discount_summary"]); got != "否" {
+			t.Fatalf("coupon_discount_summary want 否 got %q", got)
 		}
 	})
 }

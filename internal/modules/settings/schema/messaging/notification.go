@@ -273,15 +273,15 @@ func NotificationCenterDefaultSetting() NotificationCenterSetting {
 			OrderPaidSuccess: NotificationSceneTemplate{
 				ZHCN: NotificationLocalizedTemplate{
 					Title: "订单支付成功通知",
-					Body:  "用户ID：{{user_id}}\n购买人：{{customer_label}}\n邮箱：{{customer_email}}\n订单号：{{order_no}}\n上游采购订单号：{{upstream_order_no}}\n订单金额：{{amount}} {{currency}}\n采购成本：{{cost_amount}} {{currency}}\n订单利润：{{profit_amount}} {{currency}}\n支付渠道：{{payment_channel}}\n订单时间：{{order_time}}\n商品明细：\n{{items_summary}}\n交付摘要：{{delivery_summary}}\n{{invoice_summary}}",
+					Body:  "用户ID：{{user_id}}\n购买人：{{customer_label}}\n邮箱：{{customer_email}}\n订单号：{{order_no}}\n上游采购订单号：{{upstream_order_no}}\n订单金额：{{amount}} {{currency}}\n优惠券抵扣：{{coupon_discount_summary}}\n采购成本：{{cost_amount}} {{currency}}\n订单利润：{{profit_amount}} {{currency}}\n支付渠道：{{payment_channel}}\n订单时间：{{order_time}}\n商品明细：\n{{items_summary}}\n交付摘要：{{delivery_summary}}\n{{invoice_summary}}",
 				},
 				ZHTW: NotificationLocalizedTemplate{
 					Title: "訂單支付成功通知",
-					Body:  "用戶ID：{{user_id}}\n購買人：{{customer_label}}\n郵箱：{{customer_email}}\n訂單號：{{order_no}}\n上游採購訂單號：{{upstream_order_no}}\n訂單金額：{{amount}} {{currency}}\n採購成本：{{cost_amount}} {{currency}}\n訂單利潤：{{profit_amount}} {{currency}}\n支付渠道：{{payment_channel}}\n訂單時間：{{order_time}}\n商品明細：\n{{items_summary}}\n交付摘要：{{delivery_summary}}\n{{invoice_summary}}",
+					Body:  "用戶ID：{{user_id}}\n購買人：{{customer_label}}\n郵箱：{{customer_email}}\n訂單號：{{order_no}}\n上游採購訂單號：{{upstream_order_no}}\n訂單金額：{{amount}} {{currency}}\n優惠券折抵：{{coupon_discount_summary}}\n採購成本：{{cost_amount}} {{currency}}\n訂單利潤：{{profit_amount}} {{currency}}\n支付渠道：{{payment_channel}}\n訂單時間：{{order_time}}\n商品明細：\n{{items_summary}}\n交付摘要：{{delivery_summary}}\n{{invoice_summary}}",
 				},
 				ENUS: NotificationLocalizedTemplate{
 					Title: "Order Payment Succeeded",
-					Body:  "User ID: {{user_id}}\nCustomer: {{customer_label}}\nEmail: {{customer_email}}\nOrder No: {{order_no}}\nUpstream Order No: {{upstream_order_no}}\nAmount: {{amount}} {{currency}}\nProcurement Cost: {{cost_amount}} {{currency}}\nProfit: {{profit_amount}} {{currency}}\nChannel: {{payment_channel}}\nOrder Time: {{order_time}}\nItems:\n{{items_summary}}\nDelivery Summary: {{delivery_summary}}\n{{invoice_summary}}",
+					Body:  "User ID: {{user_id}}\nCustomer: {{customer_label}}\nEmail: {{customer_email}}\nOrder No: {{order_no}}\nUpstream Order No: {{upstream_order_no}}\nAmount: {{amount}} {{currency}}\nCoupon Discount: {{coupon_discount_summary}}\nProcurement Cost: {{cost_amount}} {{currency}}\nProfit: {{profit_amount}} {{currency}}\nChannel: {{payment_channel}}\nOrder Time: {{order_time}}\nItems:\n{{items_summary}}\nDelivery Summary: {{delivery_summary}}\n{{invoice_summary}}",
 				},
 			},
 			ManualFulfillmentPending: NotificationSceneTemplate{

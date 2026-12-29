@@ -199,6 +199,70 @@ func PrependOrderUserIDIfMissing(templateBody, renderedBody, locale string, vari
 	return line + "\n" + renderedBody
 }
 
+func BuildOrderCouponDiscountSummary(couponUsed bool, discountAmount decimal.Decimal, currency, locale string) string {
+	if !couponUsed {
+		return localizedNotificationText(locale, "否", "否", "No")
+	}
+	amt := discountAmount.Round(2)
+	amountText := money.FromDecimal(amt).String()
+	if curr := strings.ToUpper(strings.TrimSpace(currency)); curr != "" {
+		amountText += " " + curr
+	}
+	if amt.GreaterThan(decimal.Zero) {
+		amountText = "-" + amountText
+	}
+	return localizedNotificationText(locale, "是（"+amountText+"）", "是（"+amountText+"）", "Yes ("+amountText+")")
+}
+
+func BuildOrderCouponDiscountSummaryFromRaw(couponUsedRaw, discountAmountRaw, currency, locale string) string {
+	usedText := strings.ToLower(strings.TrimSpace(couponUsedRaw))
+	amountText := strings.TrimSpace(discountAmountRaw)
+	if usedText == "" && amountText == "" {
+		return ""
+	}
+	amt := decimal.Zero
+	if amountText != "" {
+		if parsed, err := decimal.NewFromString(amountText); err == nil {
+			amt = parsed.Round(2)
+		}
+	}
+	used := usedText == "true" || amt.GreaterThan(decimal.Zero)
+	return BuildOrderCouponDiscountSummary(used, amt, currency, locale)
+}
+
+func InsertOrderCouponDiscountIfMissing(templateBody, renderedBody, locale string, variables map[string]interface{}) string {
+	for _, match := range notificationTemplateVariablePattern.FindAllStringSubmatch(templateBody, -1) {
+		if len(match) == 2 && strings.HasPrefix(strings.ToLower(strings.TrimSpace(match[1])), "coupon_") {
+			return renderedBody
+		}
+	}
+	summary := PickMessage(variables["coupon_discount_summary"], "")
+	if summary == "" {
+		return renderedBody
+	}
+	line := localizedNotificationText(locale, "优惠券抵扣："+summary, "優惠券折抵："+summary, "Coupon Discount: "+summary)
+	if strings.TrimSpace(renderedBody) == "" {
+		return line
+	}
+	lines := strings.Split(renderedBody, "\n")
+	insertIdx := -1
+	for i, rawLine := range lines {
+		trimmed := strings.TrimSpace(rawLine)
+		if strings.HasPrefix(trimmed, "订单金额：") || strings.HasPrefix(trimmed, "訂單金額：") || strings.HasPrefix(trimmed, "Amount:") {
+			insertIdx = i + 1
+			break
+		}
+	}
+	if insertIdx < 0 {
+		return renderedBody + "\n" + line
+	}
+	out := make([]string, 0, len(lines)+1)
+	out = append(out, lines[:insertIdx]...)
+	out = append(out, line)
+	out = append(out, lines[insertIdx:]...)
+	return strings.Join(out, "\n")
+}
+
 func AppendInvoiceSummaryIfMissing(templateBody, renderedBody string, variables map[string]interface{}) string {
 	summary := PickMessage(variables["invoice_summary"], "")
 	if summary == "" {

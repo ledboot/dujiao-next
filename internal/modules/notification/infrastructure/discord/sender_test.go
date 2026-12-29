@@ -173,13 +173,14 @@ func TestSenderBoldsUserIDFirstLineInOrderPaidMarkdownQuote(t *testing.T) {
 		EventType: constants.NotificationEventOrderPaidSuccess,
 		Locale:    constants.LocaleZhCN,
 		Title:     "订单支付成功通知",
-		Body:      "用户ID：14\n购买人：liminglin2602 <liminglin2602@163.com>\n订单号：DJ20261228084437012464",
+		Body:      "用户ID：14\n购买人：liminglin2602 <liminglin2602@163.com>\n订单号：DJ20261228084437012464\n优惠券抵扣：是（-10.00 CNY）",
 	})
 	wantZH := strings.Join([]string{
 		">>> ### 🟢 订单支付成功通知",
 		"**用户ID**：14",
 		"**购买人**：liminglin2602 <liminglin2602@163.com>",
 		"**订单号**：DJ20261228084437012464",
+		"**优惠券抵扣**：是（-10.00 CNY）",
 		"-# 订单支付成功",
 	}, "\n")
 	if zhPayload.Content != wantZH {
@@ -190,12 +191,13 @@ func TestSenderBoldsUserIDFirstLineInOrderPaidMarkdownQuote(t *testing.T) {
 		EventType: constants.NotificationEventOrderPaidSuccess,
 		Locale:    constants.LocaleEnUS,
 		Title:     "Order Payment Succeeded",
-		Body:      "User ID: 14\nCustomer: Alex Zhang <zhangsan@example.com>",
+		Body:      "User ID: 14\nCustomer: Alex Zhang <zhangsan@example.com>\nCoupon Discount: Yes (-10.00 CNY)",
 	})
 	wantEN := strings.Join([]string{
 		">>> ### 🟢 Order Payment Succeeded",
 		"**User ID**: 14",
 		"**Customer**: Alex Zhang <zhangsan@example.com>",
+		"**Coupon Discount**: Yes (-10.00 CNY)",
 		"-# Order Paid",
 	}, "\n")
 	if enPayload.Content != wantEN {

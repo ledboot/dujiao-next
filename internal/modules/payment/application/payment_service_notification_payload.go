@@ -128,6 +128,23 @@ func (s *PaymentService) buildOrderNotificationPayload(order *orderdomain.Order,
 		}
 	}
 
+	couponDiscount := order.DiscountAmount.Decimal
+	if !couponDiscount.GreaterThan(decimal.Zero) {
+		for _, item := range order.Items {
+			if item.CouponDiscount.Decimal.GreaterThan(decimal.Zero) {
+				couponDiscount = couponDiscount.Add(item.CouponDiscount.Decimal)
+			}
+		}
+	}
+	couponDiscount = couponDiscount.Round(2)
+	couponUsed := (order.CouponID != nil && *order.CouponID > 0) || couponDiscount.GreaterThan(decimal.Zero)
+	couponUsedStr := "false"
+	if couponUsed {
+		couponUsedStr = "true"
+	}
+	orderCurrency := strings.ToUpper(strings.TrimSpace(order.Currency))
+	couponDiscountSummary := notificationformat.BuildOrderCouponDiscountSummary(couponUsed, couponDiscount, orderCurrency, locale)
+
 	payload := jsonmap.JSON{
 		"order_id":                   fmt.Sprintf("%d", order.ID),
 		"order_no":                   strings.TrimSpace(order.OrderNo),
@@ -137,11 +154,14 @@ func (s *PaymentService) buildOrderNotificationPayload(order *orderdomain.Order,
 		"guest_email":                strings.TrimSpace(order.GuestEmail),
 		"amount":                     money.FromDecimal(paidAmount).String(),
 		"order_amount":               order.TotalAmount.String(),
+		"coupon_used":                couponUsedStr,
+		"coupon_discount_amount":     money.FromDecimal(couponDiscount).String(),
+		"coupon_discount_summary":    couponDiscountSummary,
 		"cost_amount":                costAmount,
 		"profit_amount":              profitAmount,
 		"order_time":                 orderTime,
 		"paid_at":                    paidTime,
-		"currency":                   strings.ToUpper(strings.TrimSpace(order.Currency)),
+		"currency":                   orderCurrency,
 		"order_status":               strings.TrimSpace(order.Status),
 		"customer_email":             customerEmail,
 		"customer_label":             customerLabel,
