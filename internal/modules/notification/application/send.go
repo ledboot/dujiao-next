@@ -138,11 +138,12 @@ func (s *Service) SendTest(ctx context.Context, input contract.TestSendInput) er
 				setting.Channels.Discord.BotToken,
 				target,
 				contract.DiscordMessage{
-					EventType:  scene,
-					AlertLevel: format.PickMessage(variables["alert_level"], ""),
-					Locale:     locale,
-					Title:      title,
-					Body:       body,
+					EventType:      scene,
+					AlertLevel:     format.PickMessage(variables["alert_level"], ""),
+					Locale:         locale,
+					Title:          title,
+					Body:           body,
+					MentionUserIDs: setting.Channels.Discord.MentionUserIDs,
 				},
 			)
 		}
@@ -315,11 +316,12 @@ func (s *Service) dispatchSingleEvent(ctx context.Context, setting settingsmessa
 	}
 	if setting.Channels.Discord.Enabled && len(setting.Channels.Discord.Recipients) > 0 {
 		discordMsg := contract.DiscordMessage{
-			EventType:  payload.EventType,
-			AlertLevel: format.PickMessage(variables["alert_level"], ""),
-			Locale:     locale,
-			Title:      title,
-			Body:       body,
+			EventType:      payload.EventType,
+			AlertLevel:     format.PickMessage(variables["alert_level"], ""),
+			Locale:         locale,
+			Title:          title,
+			Body:           body,
+			MentionUserIDs: setting.Channels.Discord.MentionUserIDs,
 		}
 		for _, recipient := range setting.Channels.Discord.Recipients {
 			var sendErr error

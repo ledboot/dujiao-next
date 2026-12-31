@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"unicode"
 
 	"github.com/dujiao-next/internal/constants"
 	settingsvalue "github.com/dujiao-next/internal/modules/settings/schema/value"
@@ -80,9 +81,10 @@ type FeishuNotificationChannelSetting struct {
 
 // DiscordNotificationChannelSetting Discord 机器人通知配置（支持频道 Webhook URL 或 Bot Token + 频道 ID）。
 type DiscordNotificationChannelSetting struct {
-	Enabled    bool     `json:"enabled"`
-	BotToken   string   `json:"bot_token"`
-	Recipients []string `json:"recipients"`
+	Enabled        bool     `json:"enabled"`
+	BotToken       string   `json:"bot_token"`
+	Recipients     []string `json:"recipients"`
+	MentionUserIDs []string `json:"mention_user_ids"`
 }
 
 // NotificationChannelsSetting 通知渠道集合
@@ -183,9 +185,10 @@ type FeishuNotificationChannelPatch struct {
 
 // DiscordNotificationChannelPatch Discord 机器人通知配置补丁。
 type DiscordNotificationChannelPatch struct {
-	Enabled    *bool     `json:"enabled"`
-	BotToken   *string   `json:"bot_token"`
-	Recipients *[]string `json:"recipients"`
+	Enabled        *bool     `json:"enabled"`
+	BotToken       *string   `json:"bot_token"`
+	Recipients     *[]string `json:"recipients"`
+	MentionUserIDs *[]string `json:"mention_user_ids"`
 }
 
 // NotificationScenePatch 通知场景补丁
@@ -242,8 +245,9 @@ func NotificationCenterDefaultSetting() NotificationCenterSetting {
 				Recipients:    []string{},
 			},
 			Discord: DiscordNotificationChannelSetting{
-				Enabled:    false,
-				Recipients: []string{},
+				Enabled:        false,
+				Recipients:     []string{},
+				MentionUserIDs: []string{},
 			},
 		},
 		Scenes: NotificationSceneSetting{
@@ -376,6 +380,7 @@ func NormalizeNotificationCenterSetting(setting NotificationCenterSetting) Notif
 	setting.Channels.Feishu.Recipients = normalizeFeishuRecipients(setting.Channels.Feishu.Recipients, setting.Channels.Feishu.ReceiveIDType)
 	setting.Channels.Discord.BotToken = NormalizeDiscordBotToken(setting.Channels.Discord.BotToken)
 	setting.Channels.Discord.Recipients = normalizeDiscordRecipients(setting.Channels.Discord.Recipients)
+	setting.Channels.Discord.MentionUserIDs = normalizeDiscordMentionUserIDs(setting.Channels.Discord.MentionUserIDs)
 	setting.DedupeTTLSeconds = normalizeNotificationDedupeTTL(setting.DedupeTTLSeconds)
 	setting.InventoryAlertIntervalSeconds = NormalizeNotificationInventoryAlertInterval(setting.InventoryAlertIntervalSeconds)
 	setting.PaymentOrderAlertIntervalSeconds = NormalizeNotificationPaymentOrderAlertInterval(setting.PaymentOrderAlertIntervalSeconds)
@@ -449,6 +454,11 @@ func ValidateNotificationCenterSetting(setting NotificationCenterSetting) error 
 			}
 			return fmt.Errorf("%w: Discord 接收目标格式不合法，请填写频道 Webhook URL 或数字频道ID", ErrNotificationConfigInvalid)
 		}
+		for _, userID := range normalized.Channels.Discord.MentionUserIDs {
+			if !IsDiscordUserID(userID) {
+				return fmt.Errorf("%w: Discord 提醒用户ID格式不合法，请填写数字用户ID", ErrNotificationConfigInvalid)
+			}
+		}
 	}
 
 	if normalized.DedupeTTLSeconds < 30 || normalized.DedupeTTLSeconds > 86400 {
@@ -488,9 +498,10 @@ func NotificationCenterSettingToMap(setting NotificationCenterSetting) map[strin
 				"recipients":      settingsvalue.CloneStringSlice(normalized.Channels.Feishu.Recipients),
 			},
 			"discord": map[string]interface{}{
-				"enabled":    normalized.Channels.Discord.Enabled,
-				"bot_token":  normalized.Channels.Discord.BotToken,
-				"recipients": settingsvalue.CloneStringSlice(normalized.Channels.Discord.Recipients),
+				"enabled":          normalized.Channels.Discord.Enabled,
+				"bot_token":        normalized.Channels.Discord.BotToken,
+				"recipients":       settingsvalue.CloneStringSlice(normalized.Channels.Discord.Recipients),
+				"mention_user_ids": settingsvalue.CloneStringSlice(normalized.Channels.Discord.MentionUserIDs),
 			},
 		},
 		"scenes": map[string]interface{}{
@@ -614,6 +625,9 @@ func ApplyNotificationCenterSettingPatch(current NotificationCenterSetting, patc
 			}
 			if patch.Channels.Discord.Recipients != nil {
 				next.Channels.Discord.Recipients = settingsvalue.CloneStringSlice(*patch.Channels.Discord.Recipients)
+			}
+			if patch.Channels.Discord.MentionUserIDs != nil {
+				next.Channels.Discord.MentionUserIDs = settingsvalue.CloneStringSlice(*patch.Channels.Discord.MentionUserIDs)
 			}
 		}
 	}
@@ -763,6 +777,7 @@ func DecodeNotificationCenterSetting(raw jsonmap.JSON, fallback NotificationCent
 			next.Channels.Discord.Enabled = settingsvalue.ReadBool(discordMap, "enabled", next.Channels.Discord.Enabled)
 			next.Channels.Discord.BotToken = settingsvalue.ReadString(discordMap, "bot_token", next.Channels.Discord.BotToken)
 			next.Channels.Discord.Recipients = settingsvalue.ReadStringList(discordMap, "recipients", next.Channels.Discord.Recipients)
+			next.Channels.Discord.MentionUserIDs = settingsvalue.ReadStringList(discordMap, "mention_user_ids", next.Channels.Discord.MentionUserIDs)
 		}
 	}
 
@@ -938,6 +953,44 @@ func normalizeFeishuRecipients(items []string, receiveIDType string) []string {
 
 func normalizeDiscordRecipients(items []string) []string {
 	return normalizeNotificationStringList(items, false)
+}
+
+func normalizeDiscordMentionUserIDs(items []string) []string {
+	result := make([]string, 0, len(items))
+	seen := make(map[string]struct{}, len(items))
+	for _, raw := range items {
+		tokens := strings.FieldsFunc(raw, func(r rune) bool {
+			return unicode.IsSpace(r) || r == ',' || r == '，' || r == ';' || r == '；'
+		})
+		for _, token := range tokens {
+			normalized := NormalizeDiscordMentionUserID(token)
+			if normalized == "" {
+				continue
+			}
+			if _, exists := seen[normalized]; exists {
+				continue
+			}
+			seen[normalized] = struct{}{}
+			result = append(result, normalized)
+		}
+	}
+	return result
+}
+
+// NormalizeDiscordMentionUserID 归一化 Discord 提醒用户 ID（兼容 <@id> 与 <@!id> 粘贴格式）。
+func NormalizeDiscordMentionUserID(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if strings.HasPrefix(trimmed, "<@!") && strings.HasSuffix(trimmed, ">") {
+		trimmed = strings.TrimSpace(trimmed[3 : len(trimmed)-1])
+	} else if strings.HasPrefix(trimmed, "<@") && strings.HasSuffix(trimmed, ">") {
+		trimmed = strings.TrimSpace(trimmed[2 : len(trimmed)-1])
+	}
+	return trimmed
+}
+
+// IsDiscordUserID 校验是否为 Discord 数字用户 ID（Snowflake）。
+func IsDiscordUserID(raw string) bool {
+	return discordChannelIDPattern.MatchString(NormalizeDiscordMentionUserID(raw))
 }
 
 // NormalizeDiscordBotToken 归一化 Discord Bot Token（兼容用户粘贴带 "Bot " 前缀的写法）。

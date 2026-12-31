@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -891,4 +892,88 @@ func TestOrderPaidDiscordIncludesCouponDiscountForDefaultAndLegacyTemplates(t *t
 			t.Fatalf("unexpected legacy template body:\ngot:\n%s\n\nwant:\n%s", body, want)
 		}
 	})
+}
+
+type recordingEmailCall struct {
+	recipient string
+	subject   string
+	body      string
+}
+
+type recordingNotificationEmailStub struct {
+	calls []recordingEmailCall
+}
+
+func (s *recordingNotificationEmailStub) SendCustomEmail(recipient, subject, body string) error {
+	s.calls = append(s.calls, recordingEmailCall{
+		recipient: recipient,
+		subject:   subject,
+		body:      body,
+	})
+	return nil
+}
+
+func TestDiscordMentionUserIDsDoNotAffectEmailTemplate(t *testing.T) {
+	logService := NewLogService(&notificationLogRepositoryStub{})
+	emailSender := &recordingNotificationEmailStub{}
+	discordSender := &notificationDiscordStub{}
+	setting := settingsmessaging.NotificationCenterDefaultSetting()
+	setting.DefaultLocale = constants.LocaleZhCN
+	setting.Channels.Email = settingsmessaging.NotificationChannelSetting{
+		Enabled:    true,
+		Recipients: []string{"admin@example.com"},
+	}
+	setting.Channels.Discord = settingsmessaging.DiscordNotificationChannelSetting{
+		Enabled:        true,
+		Recipients:     []string{"https://discord.com/api/webhooks/123456789012345678/secretTokenOK"},
+		MentionUserIDs: []string{"123456789012345678"},
+	}
+	service := NewService(notificationSettingsStub{notification: setting}, emailSender, nil, nil, logService, nil, nil, discordSender)
+
+	err := service.dispatchSingleEvent(context.Background(), setting, queue.NotificationDispatchPayload{
+		EventType: constants.NotificationEventOrderPaidSuccess,
+		BizType:   constants.NotificationBizTypeOrder,
+		BizID:     390,
+		Locale:    constants.LocaleZhCN,
+		Force:     true,
+		Data: map[string]interface{}{
+			"user_id":  "15",
+			"order_no": "DJ202612310002",
+			"amount":   "100.00",
+			"currency": "CNY",
+		},
+	})
+	if err != nil {
+		t.Fatalf("dispatch failed: %v", err)
+	}
+	if len(emailSender.calls) != 1 || len(discordSender.calls) != 1 {
+		t.Fatalf("expected 1 email and 1 discord call, got email=%d discord=%d", len(emailSender.calls), len(discordSender.calls))
+	}
+	if !reflect.DeepEqual(discordSender.calls[0].message.MentionUserIDs, []string{"123456789012345678"}) {
+		t.Fatalf("expected discord mention_user_ids forwarded, got %#v", discordSender.calls[0].message.MentionUserIDs)
+	}
+	if strings.Contains(discordSender.calls[0].message.Body, "123456789012345678") {
+		t.Fatalf("discord message body must stay clean without mention id, got:\n%s", discordSender.calls[0].message.Body)
+	}
+	if strings.Contains(emailSender.calls[0].subject, "123456789012345678") || strings.Contains(emailSender.calls[0].body, "123456789012345678") {
+		t.Fatalf("email notification must not contain discord mention id: subject=%q body=%q", emailSender.calls[0].subject, emailSender.calls[0].body)
+	}
+
+	if err := service.SendTest(context.Background(), contract.TestSendInput{
+		Channel: constants.NotificationChannelDiscord,
+		Target:  "https://discord.com/api/webhooks/123456789012345678/secretTokenOK",
+		Scene:   constants.NotificationEventOrderPaidSuccess,
+		Locale:  constants.LocaleZhCN,
+	}); err != nil {
+		t.Fatalf("SendTest discord failed: %v", err)
+	}
+	if len(discordSender.calls) != 2 {
+		t.Fatalf("expected 2 discord calls after SendTest, got %d", len(discordSender.calls))
+	}
+	if !reflect.DeepEqual(discordSender.calls[1].message.MentionUserIDs, []string{"123456789012345678"}) {
+		t.Fatalf("expected SendTest discord mention_user_ids forwarded, got %#v", discordSender.calls[1].message.MentionUserIDs)
+	}
+	if strings.Contains(discordSender.calls[1].message.Body, "123456789012345678") {
+		t.Fatalf("SendTest discord body must stay clean without mention id, got:\n%s", discordSender.calls[1].message.Body)
+	}
 }

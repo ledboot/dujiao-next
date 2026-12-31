@@ -133,6 +133,18 @@ func buildDiscordMarkdownPayload(msg contract.DiscordMessage) discordMessagePayl
 
 	mentions := make([]string, 0)
 	seenMentions := make(map[string]struct{})
+	for _, rawUserID := range msg.MentionUserIDs {
+		userID := settingsmessaging.NormalizeDiscordMentionUserID(rawUserID)
+		if !settingsmessaging.IsDiscordUserID(userID) {
+			continue
+		}
+		mention := fmt.Sprintf("<@%s>", userID)
+		if _, exists := seenMentions[mention]; exists {
+			continue
+		}
+		seenMentions[mention] = struct{}{}
+		mentions = append(mentions, mention)
+	}
 	bodyLines := make([]string, 0)
 
 	if body != "" {

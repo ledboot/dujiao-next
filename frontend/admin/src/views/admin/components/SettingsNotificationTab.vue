@@ -51,6 +51,7 @@ interface NotificationData {
       bot_token: string
       has_bot_token: boolean
       recipients_text: string
+      mention_user_ids_text: string
     }
   }
   scenes: {
@@ -136,6 +137,7 @@ const form = reactive({
       bot_token: '',
       has_bot_token: false,
       recipients_text: '',
+      mention_user_ids_text: '',
     },
   },
   scenes: {
@@ -181,6 +183,7 @@ const syncFromProps = () => {
   form.channels.discord.bot_token = ''
   form.channels.discord.has_bot_token = props.data.channels.discord.has_bot_token
   form.channels.discord.recipients_text = props.data.channels.discord.recipients_text
+  form.channels.discord.mention_user_ids_text = props.data.channels.discord.mention_user_ids_text
   Object.assign(form.scenes, props.data.scenes)
   form.templates.wallet_recharge_success = deepCloneTemplate(props.data.templates.wallet_recharge_success)
   form.templates.order_paid_success = deepCloneTemplate(props.data.templates.order_paid_success)
@@ -331,6 +334,7 @@ const save = async () => {
           enabled: form.channels.discord.enabled,
           bot_token: form.channels.discord.bot_token.trim(),
           recipients: splitRecipients(form.channels.discord.recipients_text),
+          mention_user_ids: splitRecipients(form.channels.discord.mention_user_ids_text),
         },
       },
       scenes: {
@@ -606,6 +610,15 @@ defineExpose({ save, submitting })
                       : 'admin.settings.notification.channels.discord.botTokenHintEmpty') }}
                   </p>
                 </div>
+              </div>
+              <div class="space-y-2">
+                <label class="text-xs font-medium text-muted-foreground">{{ t('admin.settings.notification.channels.discord.mentionUserIDs') }}</label>
+                <Textarea
+                  v-model="form.channels.discord.mention_user_ids_text"
+                  rows="2"
+                  :placeholder="t('admin.settings.notification.channels.discord.mentionUserIDsPlaceholder')"
+                />
+                <p class="text-xs text-muted-foreground">{{ t('admin.settings.notification.channels.discord.mentionUserIDsHint') }}</p>
               </div>
               <p class="text-xs text-muted-foreground">{{ t('admin.settings.notification.channels.discord.usageHint') }}</p>
             </div>

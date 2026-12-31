@@ -105,11 +105,12 @@ type FeishuSender interface {
 
 // DiscordMessage 描述待发送的 Discord 通知载荷。
 type DiscordMessage struct {
-	EventType  string
-	AlertLevel string
-	Locale     string
-	Title      string
-	Body       string
+	EventType      string
+	AlertLevel     string
+	Locale         string
+	Title          string
+	Body           string
+	MentionUserIDs []string
 }
 
 type DiscordSender interface {

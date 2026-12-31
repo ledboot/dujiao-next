@@ -74,6 +74,7 @@ const notificationData = reactive({
       bot_token: '',
       has_bot_token: false,
       recipients_text: '',
+      mention_user_ids_text: '',
     },
   },
   scenes: {
@@ -223,6 +224,7 @@ const fetchSettings = async () => {
     notificationData.channels.discord.bot_token = ''
     notificationData.channels.discord.has_bot_token = !!notifDiscord?.has_bot_token
     notificationData.channels.discord.recipients_text = joinRecipients(notifDiscord?.recipients)
+    notificationData.channels.discord.mention_user_ids_text = joinRecipients(notifDiscord?.mention_user_ids)
 
     const notifScenes = notification.scenes as Record<string, unknown> | undefined
     notificationData.scenes.wallet_recharge_success = !!notifScenes?.wallet_recharge_success

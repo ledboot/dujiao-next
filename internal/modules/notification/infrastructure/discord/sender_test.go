@@ -238,3 +238,22 @@ func TestSenderRejectsInvalidTargetAndPropagatesAPIError(t *testing.T) {
 		t.Fatalf("expected ErrSendFailed, got %v", err)
 	}
 }
+
+func TestSenderPrependsConfiguredMentionUserIDsAboveQuote(t *testing.T) {
+	payload := buildDiscordMarkdownPayload(contract.DiscordMessage{
+		EventType:      constants.NotificationEventOrderPaidSuccess,
+		Locale:         constants.LocaleZhCN,
+		Title:          "订单支付成功通知",
+		Body:           "@here\n<@123456789012345678>\n订单号：DJ202612310001",
+		MentionUserIDs: []string{"<@123456789012345678>", "123456789012345678", "987654321098765432", "invalid"},
+	})
+	want := strings.Join([]string{
+		"<@123456789012345678> <@987654321098765432> @here",
+		">>> ### 🟢 订单支付成功通知",
+		"**订单号**：DJ202612310001",
+		"-# 订单支付成功",
+	}, "\n")
+	if payload.Content != want {
+		t.Fatalf("unexpected mention payload:\ngot:\n%s\n\nwant:\n%s", payload.Content, want)
+	}
+}

@@ -19,13 +19,19 @@ func TestNotificationCenterDiscordPatchKeepsTokenAndNormalizesRecipients(t *test
 		"https://discord.com/api/webhooks/123456789012345678/abcDEF_123-xyz",
 		" 1234567890123456789 ",
 	}
+	mentionUserIDs := []string{
+		" <@123456789012345678> ",
+		"123456789012345678",
+		"<@!987654321098765432>, 987654321098765432",
+	}
 
 	next, err := ApplyNotificationCenterSettingPatch(current, NotificationCenterSettingPatch{
 		Channels: &NotificationChannelsPatch{
 			Discord: &DiscordNotificationChannelPatch{
-				Enabled:    &enabled,
-				BotToken:   &emptyToken,
-				Recipients: &recipients,
+				Enabled:        &enabled,
+				BotToken:       &emptyToken,
+				Recipients:     &recipients,
+				MentionUserIDs: &mentionUserIDs,
 			},
 		},
 	})
@@ -42,20 +48,28 @@ func TestNotificationCenterDiscordPatchKeepsTokenAndNormalizesRecipients(t *test
 	if !reflect.DeepEqual(next.Channels.Discord.Recipients, wantRecipients) {
 		t.Fatalf("unexpected discord recipients: %#v", next.Channels.Discord.Recipients)
 	}
+	wantMentions := []string{"123456789012345678", "987654321098765432"}
+	if !reflect.DeepEqual(next.Channels.Discord.MentionUserIDs, wantMentions) {
+		t.Fatalf("unexpected discord mention_user_ids: %#v", next.Channels.Discord.MentionUserIDs)
+	}
 }
 
 func TestNotificationCenterDiscordMaskPersistenceAndRedaction(t *testing.T) {
 	setting := NotificationCenterDefaultSetting()
 	setting.Channels.Discord = DiscordNotificationChannelSetting{
-		Enabled:    true,
-		BotToken:   "Bot secret-discord-token",
-		Recipients: []string{"https://discordapp.com/api/webhooks/987654321098765432/secretTokenValue"},
+		Enabled:        true,
+		BotToken:       "Bot secret-discord-token",
+		Recipients:     []string{"https://discordapp.com/api/webhooks/987654321098765432/secretTokenValue"},
+		MentionUserIDs: []string{"123456789012345678"},
 	}
 
 	encoded := jsonmap.JSON(NotificationCenterSettingToMap(setting))
 	decoded := DecodeNotificationCenterSetting(encoded, NotificationCenterDefaultSetting())
 	if decoded.Channels.Discord.BotToken != "secret-discord-token" {
 		t.Fatalf("persisted bot token was not normalized/decoded: %q", decoded.Channels.Discord.BotToken)
+	}
+	if !reflect.DeepEqual(decoded.Channels.Discord.MentionUserIDs, []string{"123456789012345678"}) {
+		t.Fatalf("persisted mention_user_ids mismatch: %#v", decoded.Channels.Discord.MentionUserIDs)
 	}
 	if !decoded.Scenes.ProcurementFailed || !decoded.Scenes.ProductAutoDeactivated {
 		t.Fatalf("expected operational scenes enabled by default: %+v", decoded.Scenes)
@@ -69,6 +83,9 @@ func TestNotificationCenterDiscordMaskPersistenceAndRedaction(t *testing.T) {
 	}
 	if discord["has_bot_token"] != true {
 		t.Fatalf("admin response must expose has_bot_token: %#v", discord["has_bot_token"])
+	}
+	if !reflect.DeepEqual(discord["mention_user_ids"], []string{"123456789012345678"}) {
+		t.Fatalf("admin response must expose mention_user_ids: %#v", discord["mention_user_ids"])
 	}
 
 	redacted := RedactDiscordRecipient("https://discord.com/api/v10/webhooks/123456789012345678/super-secret-token")
@@ -127,6 +144,14 @@ func TestValidateNotificationCenterDiscordConfiguration(t *testing.T) {
 			setting: DiscordNotificationChannelSetting{
 				Enabled:    true,
 				Recipients: []string{"http://discord.com/api/webhooks/123456/token"},
+			},
+		},
+		{
+			name: "invalid mention user id rejected",
+			setting: DiscordNotificationChannelSetting{
+				Enabled:        true,
+				Recipients:     []string{"https://discord.com/api/webhooks/123456789012345678/token_abc-123"},
+				MentionUserIDs: []string{"not-a-user-id"},
 			},
 		},
 	}
