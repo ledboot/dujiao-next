@@ -40,15 +40,16 @@ func (r *Store) getRefundAdjustments(startAt, endAt time.Time) ([]refundAdjustme
 	refundDayExpr := dateGroupExpr(r.db, "order_refund_records.created_at", startAt.Location(), startAt)
 	refundRows := make([]refundAggregateRow, 0)
 	timeWhere, timeArgs := timeRangeQuery(r.db, "order_refund_records.created_at", startAt, endAt)
-	if err := r.db.Model(&orderdomain.OrderRefundRecord{}).
-		Select(fmt.Sprintf(`
-			%s as day,
-			order_refund_records.order_id as order_id,
-			COALESCE(SUM(order_refund_records.amount), 0) as refund_amount,
-			COALESCE(SUM(order_refund_records.payment_fee_refunded_amount), 0) as payment_fee_refunded
-		`, refundDayExpr)).
-		Where("order_refund_records.deleted_at IS NULL AND "+timeWhere, timeArgs...).
-		Group(fmt.Sprintf("%s, order_refund_records.order_id", refundDayExpr)).
+	if err := r.applyRefundExclusion(
+		r.db.Model(&orderdomain.OrderRefundRecord{}).
+			Select(fmt.Sprintf(`
+				%s as day,
+				order_refund_records.order_id as order_id,
+				COALESCE(SUM(order_refund_records.amount), 0) as refund_amount,
+				COALESCE(SUM(order_refund_records.payment_fee_refunded_amount), 0) as payment_fee_refunded
+			`, refundDayExpr)).
+			Where("order_refund_records.deleted_at IS NULL AND "+timeWhere, timeArgs...),
+	).Group(fmt.Sprintf("%s, order_refund_records.order_id", refundDayExpr)).
 		Scan(&refundRows).Error; err != nil {
 		return nil, err
 	}
@@ -287,23 +288,27 @@ func (r *Store) GetProfitOverview(startAt, endAt time.Time) (dashboard.ProfitOve
 	result := dashboard.ProfitOverviewRow{}
 	timeWhere, timeArgs := timeRangeQuery(r.db, "orders.created_at", startAt, endAt)
 	args := append(append([]interface{}{}, timeArgs...), profitOrderStatuses())
-	if err := r.db.Model(&orderdomain.OrderItem{}).
-		Select(`
-			COALESCE(SUM(order_items.total_price - order_items.coupon_discount), 0) as total_revenue,
-			COALESCE(SUM(CASE WHEN COALESCE(parent_orders.manual_cost_override, orders.manual_cost_override) IS NULL THEN order_items.cost_price * order_items.quantity ELSE 0 END), 0) as total_cost
-		`).
-		Joins("JOIN orders ON orders.id = order_items.order_id").
-		Joins("LEFT JOIN orders parent_orders ON parent_orders.id = orders.parent_id AND parent_orders.deleted_at IS NULL").
-		Where("order_items.deleted_at IS NULL AND orders.deleted_at IS NULL AND "+timeWhere+" AND orders.status IN ?", args...).
-		Scan(&result).Error; err != nil {
+	if err := r.applyOrderExclusion(
+		r.db.Model(&orderdomain.OrderItem{}).
+			Select(`
+				COALESCE(SUM(order_items.total_price - order_items.coupon_discount), 0) as total_revenue,
+				COALESCE(SUM(CASE WHEN COALESCE(parent_orders.manual_cost_override, orders.manual_cost_override) IS NULL THEN order_items.cost_price * order_items.quantity ELSE 0 END), 0) as total_cost
+			`).
+			Joins("JOIN orders ON orders.id = order_items.order_id").
+			Joins("LEFT JOIN orders parent_orders ON parent_orders.id = orders.parent_id AND parent_orders.deleted_at IS NULL").
+			Where("order_items.deleted_at IS NULL AND orders.deleted_at IS NULL AND "+timeWhere+" AND orders.status IN ?", args...),
+		"orders",
+	).Scan(&result).Error; err != nil {
 		return result, err
 	}
 	var overriddenCost float64
 	overrideArgs := append(append([]interface{}{}, timeArgs...), profitOrderStatuses())
-	if err := r.db.Model(&orderdomain.Order{}).
-		Select("COALESCE(SUM(orders.manual_cost_override), 0)").
-		Where("orders.deleted_at IS NULL AND orders.parent_id IS NULL AND orders.manual_cost_override IS NOT NULL AND "+timeWhere+" AND orders.status IN ?", overrideArgs...).
-		Scan(&overriddenCost).Error; err != nil {
+	if err := r.applyOrderExclusion(
+		r.db.Model(&orderdomain.Order{}).
+			Select("COALESCE(SUM(orders.manual_cost_override), 0)").
+			Where("orders.deleted_at IS NULL AND orders.parent_id IS NULL AND orders.manual_cost_override IS NOT NULL AND "+timeWhere+" AND orders.status IN ?", overrideArgs...),
+		"orders",
+	).Scan(&overriddenCost).Error; err != nil {
 		return result, err
 	}
 	result.TotalCost += overriddenCost
@@ -321,10 +326,11 @@ func (r *Store) GetProfitOverview(startAt, endAt time.Time) (dashboard.ProfitOve
 	}
 	paymentTimeWhere, paymentTimeArgs := timeRangeQuery(r.db, "created_at", startAt, endAt)
 	paymentArgs := append(paymentTimeArgs, constants.PaymentStatusSuccess, constants.PaymentProviderWallet, constants.PaymentFeePolicyMerchantAbsorbed)
-	if err := r.db.Model(&paymentdomain.Payment{}).
-		Select("COALESCE(SUM(fee_amount), 0)").
-		Where("deleted_at IS NULL AND "+paymentTimeWhere+" AND status = ? AND provider_type <> ? AND fee_policy = ?", paymentArgs...).
-		Scan(&result.PaymentFee).Error; err != nil {
+	if err := r.applyPaymentExclusion(
+		r.db.Model(&paymentdomain.Payment{}).
+			Select("COALESCE(SUM(fee_amount), 0)").
+			Where("deleted_at IS NULL AND "+paymentTimeWhere+" AND status = ? AND provider_type <> ? AND fee_policy = ?", paymentArgs...),
+	).Scan(&result.PaymentFee).Error; err != nil {
 		return result, err
 	}
 	result.PaymentFee -= paymentFeeRefunded
@@ -338,15 +344,17 @@ func (r *Store) GetProfitTrends(startAt, endAt time.Time) ([]dashboard.ProfitTre
 	rows := make([]dashboard.ProfitTrendRow, 0)
 	timeWhere, timeArgs := timeRangeQuery(r.db, "orders.created_at", startAt, endAt)
 	args := append(append([]interface{}{}, timeArgs...), profitOrderStatuses())
-	if err := r.db.Model(&orderdomain.OrderItem{}).Select(fmt.Sprintf(`
-		%s as day,
-		COALESCE(SUM(order_items.total_price - order_items.coupon_discount), 0) as revenue,
-		COALESCE(SUM(CASE WHEN COALESCE(parent_orders.manual_cost_override, orders.manual_cost_override) IS NULL THEN order_items.cost_price * order_items.quantity ELSE 0 END), 0) as cost
-	`, orderDayExpr)).
-		Joins("JOIN orders ON orders.id = order_items.order_id").
-		Joins("LEFT JOIN orders parent_orders ON parent_orders.id = orders.parent_id AND parent_orders.deleted_at IS NULL").
-		Where("order_items.deleted_at IS NULL AND orders.deleted_at IS NULL AND "+timeWhere+" AND orders.status IN ?", args...).
-		Group(orderDayExpr).
+	if err := r.applyOrderExclusion(
+		r.db.Model(&orderdomain.OrderItem{}).Select(fmt.Sprintf(`
+			%s as day,
+			COALESCE(SUM(order_items.total_price - order_items.coupon_discount), 0) as revenue,
+			COALESCE(SUM(CASE WHEN COALESCE(parent_orders.manual_cost_override, orders.manual_cost_override) IS NULL THEN order_items.cost_price * order_items.quantity ELSE 0 END), 0) as cost
+		`, orderDayExpr)).
+			Joins("JOIN orders ON orders.id = order_items.order_id").
+			Joins("LEFT JOIN orders parent_orders ON parent_orders.id = orders.parent_id AND parent_orders.deleted_at IS NULL").
+			Where("order_items.deleted_at IS NULL AND orders.deleted_at IS NULL AND "+timeWhere+" AND orders.status IN ?", args...),
+		"orders",
+	).Group(orderDayExpr).
 		Scan(&rows).Error; err != nil {
 		return nil, err
 	}
@@ -356,13 +364,15 @@ func (r *Store) GetProfitTrends(startAt, endAt time.Time) ([]dashboard.ProfitTre
 	}
 	overriddenCostRows := make([]overriddenCostTrendRow, 0)
 	overrideArgs := append(append([]interface{}{}, timeArgs...), profitOrderStatuses())
-	if err := r.db.Model(&orderdomain.Order{}).
-		Select(fmt.Sprintf(`
-			%s as day,
-			COALESCE(SUM(orders.manual_cost_override), 0) as cost
-		`, orderDayExpr)).
-		Where("orders.deleted_at IS NULL AND orders.parent_id IS NULL AND orders.manual_cost_override IS NOT NULL AND "+timeWhere+" AND orders.status IN ?", overrideArgs...).
-		Group(orderDayExpr).
+	if err := r.applyOrderExclusion(
+		r.db.Model(&orderdomain.Order{}).
+			Select(fmt.Sprintf(`
+				%s as day,
+				COALESCE(SUM(orders.manual_cost_override), 0) as cost
+			`, orderDayExpr)).
+			Where("orders.deleted_at IS NULL AND orders.parent_id IS NULL AND orders.manual_cost_override IS NOT NULL AND "+timeWhere+" AND orders.status IN ?", overrideArgs...),
+		"orders",
+	).Group(orderDayExpr).
 		Scan(&overriddenCostRows).Error; err != nil {
 		return nil, err
 	}
@@ -380,13 +390,14 @@ func (r *Store) GetProfitTrends(startAt, endAt time.Time) ([]dashboard.ProfitTre
 	paymentFeeDayExpr := dateGroupExpr(r.db, "payments.created_at", startAt.Location(), startAt)
 	paymentTimeWhere, paymentTimeArgs := timeRangeQuery(r.db, "created_at", startAt, endAt)
 	paymentArgs := append(paymentTimeArgs, constants.PaymentStatusSuccess, constants.PaymentProviderWallet, constants.PaymentFeePolicyMerchantAbsorbed)
-	if err := r.db.Model(&paymentdomain.Payment{}).
-		Select(fmt.Sprintf(`
-			%s as day,
-			COALESCE(SUM(fee_amount), 0) as payment_fee
-		`, paymentFeeDayExpr)).
-		Where("deleted_at IS NULL AND "+paymentTimeWhere+" AND status = ? AND provider_type <> ? AND fee_policy = ?", paymentArgs...).
-		Group(paymentFeeDayExpr).
+	if err := r.applyPaymentExclusion(
+		r.db.Model(&paymentdomain.Payment{}).
+			Select(fmt.Sprintf(`
+				%s as day,
+				COALESCE(SUM(fee_amount), 0) as payment_fee
+			`, paymentFeeDayExpr)).
+			Where("deleted_at IS NULL AND "+paymentTimeWhere+" AND status = ? AND provider_type <> ? AND fee_policy = ?", paymentArgs...),
+	).Group(paymentFeeDayExpr).
 		Scan(&paymentFeeRows).Error; err != nil {
 		return nil, err
 	}

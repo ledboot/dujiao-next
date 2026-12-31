@@ -41,7 +41,7 @@ func (s *Service) GetOverview(ctx context.Context, input reportingdomain.Query) 
 
 	setting := s.loadSetting()
 
-	cacheKey := fmt.Sprintf("dashboard:overview:%s:%d:%d:%s:%d:%d:%d:%d:%t",
+	cacheKey := fmt.Sprintf("dashboard:overview:%s:%d:%d:%s:%d:%d:%d:%d:%t:%s",
 		window.Range,
 		window.StartAt.Unix(),
 		window.EndAt.Unix(),
@@ -51,6 +51,7 @@ func (s *Service) GetOverview(ctx context.Context, input reportingdomain.Query) 
 		setting.Alert.PendingPaymentOrdersThreshold,
 		setting.Alert.PaymentsFailedThreshold,
 		setting.Accounting.RefundReversesCost,
+		strings.Join(setting.Accounting.ExcludedUserEmails, ","),
 	)
 	if !input.ForceRefresh {
 		var cached OverviewResponse
@@ -60,19 +61,20 @@ func (s *Service) GetOverview(ctx context.Context, input reportingdomain.Query) 
 		}
 	}
 
-	overview, err := s.repo.GetOverview(window.StartAt, window.EndAt)
+	repo := s.scopedRepo(setting)
+	overview, err := repo.GetOverview(window.StartAt, window.EndAt)
 	if err != nil {
 		return nil, err
 	}
-	profitOverview, err := s.repo.GetProfitOverview(window.StartAt, window.EndAt)
+	profitOverview, err := repo.GetProfitOverview(window.StartAt, window.EndAt)
 	if err != nil {
 		return nil, err
 	}
-	stockStats, err := s.repo.GetStockStats(setting.Alert.LowStockThreshold)
+	stockStats, err := repo.GetStockStats(setting.Alert.LowStockThreshold)
 	if err != nil {
 		return nil, err
 	}
-	totalUserBalance, err := s.repo.GetTotalUserBalance()
+	totalUserBalance, err := repo.GetTotalUserBalance()
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +166,8 @@ func (s *Service) GetPaymentOrderAlertCounts(_ context.Context, startAt, endAt t
 	if s == nil || s.repo == nil {
 		return dashboardcontract.PaymentOrderAlertCountsRow{}, nil
 	}
-	return s.repo.GetPaymentOrderAlertCounts(startAt, endAt)
+	setting := s.loadSetting()
+	return s.scopedRepo(setting).GetPaymentOrderAlertCounts(startAt, endAt)
 }
 
 // GetTrends 获取仪表盘趋势
@@ -179,7 +182,14 @@ func (s *Service) GetTrends(ctx context.Context, input reportingdomain.Query) (*
 	}
 
 	setting := s.loadSetting()
-	cacheKey := fmt.Sprintf("dashboard:trends:%s:%d:%d:%s:%t", window.Range, window.StartAt.Unix(), window.EndAt.Unix(), window.Timezone, setting.Accounting.RefundReversesCost)
+	cacheKey := fmt.Sprintf("dashboard:trends:%s:%d:%d:%s:%t:%s",
+		window.Range,
+		window.StartAt.Unix(),
+		window.EndAt.Unix(),
+		window.Timezone,
+		setting.Accounting.RefundReversesCost,
+		strings.Join(setting.Accounting.ExcludedUserEmails, ","),
+	)
 	if !input.ForceRefresh {
 		var cached TrendResponse
 		hit, cacheErr := cache.GetJSON(ctx, cacheKey, &cached)
@@ -188,15 +198,16 @@ func (s *Service) GetTrends(ctx context.Context, input reportingdomain.Query) (*
 		}
 	}
 
-	orderRows, err := s.repo.GetOrderTrends(window.StartAt, window.EndAt)
+	repo := s.scopedRepo(setting)
+	orderRows, err := repo.GetOrderTrends(window.StartAt, window.EndAt)
 	if err != nil {
 		return nil, err
 	}
-	paymentRows, err := s.repo.GetPaymentTrends(window.StartAt, window.EndAt)
+	paymentRows, err := repo.GetPaymentTrends(window.StartAt, window.EndAt)
 	if err != nil {
 		return nil, err
 	}
-	profitRows, err := s.repo.GetProfitTrends(window.StartAt, window.EndAt)
+	profitRows, err := repo.GetProfitTrends(window.StartAt, window.EndAt)
 	if err != nil {
 		return nil, err
 	}
@@ -258,13 +269,14 @@ func (s *Service) GetRankings(ctx context.Context, input reportingdomain.Query) 
 
 	setting := s.loadSetting()
 
-	cacheKey := fmt.Sprintf("dashboard:rankings:%s:%d:%d:%s:%d:%d",
+	cacheKey := fmt.Sprintf("dashboard:rankings:%s:%d:%d:%s:%d:%d:%s",
 		window.Range,
 		window.StartAt.Unix(),
 		window.EndAt.Unix(),
 		window.Timezone,
 		setting.Ranking.TopProductsLimit,
 		setting.Ranking.TopChannelsLimit,
+		strings.Join(setting.Accounting.ExcludedUserEmails, ","),
 	)
 	if !input.ForceRefresh {
 		var cached RankingsResponse
@@ -274,11 +286,12 @@ func (s *Service) GetRankings(ctx context.Context, input reportingdomain.Query) 
 		}
 	}
 
-	productRows, err := s.repo.GetTopProducts(window.StartAt, window.EndAt, setting.Ranking.TopProductsLimit)
+	repo := s.scopedRepo(setting)
+	productRows, err := repo.GetTopProducts(window.StartAt, window.EndAt, setting.Ranking.TopProductsLimit)
 	if err != nil {
 		return nil, err
 	}
-	channelRows, err := s.repo.GetTopChannels(window.StartAt, window.EndAt, setting.Ranking.TopChannelsLimit)
+	channelRows, err := repo.GetTopChannels(window.StartAt, window.EndAt, setting.Ranking.TopChannelsLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -333,6 +346,20 @@ func (s *Service) GetRankings(ctx context.Context, input reportingdomain.Query) 
 
 	_ = cache.SetJSON(ctx, cacheKey, response, dashboardCacheTTL)
 	return response, nil
+}
+
+type excludedUserEmailsScoper interface {
+	WithExcludedUserEmails(emails []string) dashboardcontract.Repository
+}
+
+func (s *Service) scopedRepo(setting settingsstorefront.DashboardSetting) dashboardcontract.Repository {
+	if s == nil || s.repo == nil {
+		return nil
+	}
+	if scoper, ok := s.repo.(excludedUserEmailsScoper); ok {
+		return scoper.WithExcludedUserEmails(setting.Accounting.ExcludedUserEmails)
+	}
+	return s.repo
 }
 
 func (s *Service) loadSetting() settingsstorefront.DashboardSetting {

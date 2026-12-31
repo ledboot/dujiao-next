@@ -48,10 +48,12 @@ func (r *Store) GetOverview(startAt, endAt time.Time) (dashboard.OverviewRow, er
 	`, paidIn, constants.OrderStatusCompleted, constants.OrderStatusPendingPayment, processingIn, paidIn)
 
 	timeWhere, timeArgs := timeRangeQuery(r.db, "created_at", startAt, endAt)
-	if err := r.db.Model(&orderdomain.Order{}).
-		Select(orderSelectSQL).
-		Where("deleted_at IS NULL AND parent_id IS NULL AND "+timeWhere, timeArgs...).
-		Scan(&orderAgg).Error; err != nil {
+	if err := r.applyOrderExclusion(
+		r.db.Model(&orderdomain.Order{}).
+			Select(orderSelectSQL).
+			Where("deleted_at IS NULL AND parent_id IS NULL AND "+timeWhere, timeArgs...),
+		"orders",
+	).Scan(&orderAgg).Error; err != nil {
 		return result, err
 	}
 	result.OrdersTotal = orderAgg.OrdersTotal
@@ -73,7 +75,7 @@ func (r *Store) GetOverview(startAt, endAt time.Time) (dashboard.OverviewRow, er
 		COALESCE(SUM(CASE WHEN status = '%s' THEN 1 ELSE 0 END), 0) as payments_failed
 	`, constants.PaymentStatusSuccess, constants.PaymentStatusFailed)
 
-	if err := onlinePaymentBase(r.db, startAt, endAt).
+	if err := r.applyPaymentExclusion(onlinePaymentBase(r.db, startAt, endAt)).
 		Select(paymentSelectSQL).
 		Scan(&paymentAgg).Error; err != nil {
 		return result, err
@@ -96,16 +98,20 @@ func (r *Store) GetOverview(startAt, endAt time.Time) (dashboard.OverviewRow, er
 	}
 
 	timeWhere3, timeArgs3 := timeRangeQuery(r.db, "created_at", startAt, endAt)
-	_ = r.db.Model(&orderdomain.Order{}).
-		Where("deleted_at IS NULL AND parent_id IS NULL AND "+timeWhere3+" AND currency <> ''", timeArgs3...).
-		Order("id DESC").
+	_ = r.applyOrderExclusion(
+		r.db.Model(&orderdomain.Order{}).
+			Where("deleted_at IS NULL AND parent_id IS NULL AND "+timeWhere3+" AND currency <> ''", timeArgs3...),
+		"orders",
+	).Order("id DESC").
 		Limit(1).
 		Pluck("currency", &result.Currency).Error
 	// 时间范围内无订单时，回退到最近一笔订单的币种
 	if result.Currency == "" {
-		_ = r.db.Model(&orderdomain.Order{}).
-			Where("deleted_at IS NULL AND parent_id IS NULL AND currency <> ''").
-			Order("id DESC").
+		_ = r.applyOrderExclusion(
+			r.db.Model(&orderdomain.Order{}).
+				Where("deleted_at IS NULL AND parent_id IS NULL AND currency <> ''"),
+			"orders",
+		).Order("id DESC").
 			Limit(1).
 			Pluck("currency", &result.Currency).Error
 	}
@@ -118,13 +124,15 @@ func (r *Store) GetPaymentOrderAlertCounts(startAt, endAt time.Time) (dashboard.
 	result := dashboard.PaymentOrderAlertCountsRow{}
 
 	timeWhere, timeArgs := timeRangeQuery(r.db, "created_at", startAt, endAt)
-	if err := r.db.Model(&orderdomain.Order{}).
-		Where("deleted_at IS NULL AND parent_id IS NULL AND status = ? AND "+timeWhere, append([]interface{}{constants.OrderStatusPendingPayment}, timeArgs...)...).
-		Count(&result.PendingPaymentOrders).Error; err != nil {
+	if err := r.applyOrderExclusion(
+		r.db.Model(&orderdomain.Order{}).
+			Where("deleted_at IS NULL AND parent_id IS NULL AND status = ? AND "+timeWhere, append([]interface{}{constants.OrderStatusPendingPayment}, timeArgs...)...),
+		"orders",
+	).Count(&result.PendingPaymentOrders).Error; err != nil {
 		return result, err
 	}
 
-	if err := onlinePaymentBase(r.db, startAt, endAt).
+	if err := r.applyPaymentExclusion(onlinePaymentBase(r.db, startAt, endAt)).
 		Where("status = ?", constants.PaymentStatusFailed).
 		Count(&result.PaymentsFailed).Error; err != nil {
 		return result, err

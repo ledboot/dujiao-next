@@ -26,6 +26,7 @@ func TestDashboardSettingCodecPreservesDefaultsAndAcceptedNumberShapes(t *testin
 		},
 		"accounting": map[string]interface{}{
 			"refund_reverses_cost": "yes",
+			"excluded_user_emails": []interface{}{"  Excluded.User@Example.com ", "excluded.user@example.com", "", "a@example.com, B@Example.com"},
 		},
 	}, fallback)
 
@@ -41,6 +42,10 @@ func TestDashboardSettingCodecPreservesDefaultsAndAcceptedNumberShapes(t *testin
 	if !decoded.Accounting.RefundReversesCost {
 		t.Fatalf("dashboard accounting decode mismatch: %#v", decoded.Accounting)
 	}
+	expectedEmails := []string{"a@example.com", "b@example.com", "excluded.user@example.com"}
+	if !reflect.DeepEqual(decoded.Accounting.ExcludedUserEmails, expectedEmails) {
+		t.Fatalf("dashboard excluded user emails decode mismatch: %#v", decoded.Accounting.ExcludedUserEmails)
+	}
 
 	encoded := settingsstorefront.EncodeDashboardSetting(decoded)
 	if !reflect.DeepEqual(encoded["alert"], map[string]interface{}{
@@ -53,8 +58,15 @@ func TestDashboardSettingCodecPreservesDefaultsAndAcceptedNumberShapes(t *testin
 	}
 	if !reflect.DeepEqual(encoded["accounting"], map[string]interface{}{
 		"refund_reverses_cost": true,
+		"excluded_user_emails": expectedEmails,
 	}) {
 		t.Fatalf("dashboard accounting encode mismatch: %#v", encoded)
+	}
+	encodedAccounting := encoded["accounting"].(map[string]interface{})
+	encodedEmails := encodedAccounting["excluded_user_emails"].([]string)
+	encodedEmails[0] = "mutated@example.com"
+	if decoded.Accounting.ExcludedUserEmails[0] != "a@example.com" {
+		t.Fatalf("dashboard encoded excluded user emails share backing storage: %#v", decoded.Accounting.ExcludedUserEmails)
 	}
 }
 

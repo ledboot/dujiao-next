@@ -1,6 +1,7 @@
 package settingsapp
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/dujiao-next/internal/constants"
@@ -23,6 +24,7 @@ func TestUpdateDashboardSettingNormalized(t *testing.T) {
 		},
 		"accounting": map[string]interface{}{
 			"refund_reverses_cost": true,
+			"excluded_user_emails": []interface{}{"  Test@Example.com ", "test@example.com", "alpha@example.com; beta@example.com"},
 		},
 	}
 
@@ -51,6 +53,9 @@ func TestUpdateDashboardSettingNormalized(t *testing.T) {
 	assertSettingIntValue(t, ranking, "top_products_limit", 5)
 	assertSettingIntValue(t, ranking, "top_channels_limit", 5)
 	assertSettingBoolValue(t, accounting, "refund_reverses_cost", true)
+	if !reflect.DeepEqual(accounting["excluded_user_emails"], []string{"alpha@example.com", "beta@example.com", "test@example.com"}) {
+		t.Fatalf("unexpected excluded_user_emails: %#v", accounting["excluded_user_emails"])
+	}
 }
 
 func TestUpdateDashboardSettingFallbackWhenMissing(t *testing.T) {
@@ -82,6 +87,9 @@ func TestUpdateDashboardSettingFallbackWhenMissing(t *testing.T) {
 	assertSettingIntValue(t, ranking, "top_products_limit", 5)
 	assertSettingIntValue(t, ranking, "top_channels_limit", 5)
 	assertSettingBoolValue(t, accounting, "refund_reverses_cost", false)
+	if !reflect.DeepEqual(accounting["excluded_user_emails"], []string{}) {
+		t.Fatalf("expected empty excluded_user_emails, got %#v", accounting["excluded_user_emails"])
+	}
 }
 
 func assertSettingIntValue(t *testing.T, data map[string]interface{}, key string, expected int) {

@@ -23,10 +23,12 @@ func (r *Store) GetOrderTrends(startAt, endAt time.Time) ([]dashboard.OrderTrend
 	`, dayExpr, paidIn)
 
 	timeWhere, timeArgs := timeRangeQuery(r.db, "created_at", startAt, endAt)
-	if err := r.db.Model(&orderdomain.Order{}).
-		Select(selectSQL).
-		Where("deleted_at IS NULL AND parent_id IS NULL AND "+timeWhere, timeArgs...).
-		Group(dayExpr).
+	if err := r.applyOrderExclusion(
+		r.db.Model(&orderdomain.Order{}).
+			Select(selectSQL).
+			Where("deleted_at IS NULL AND parent_id IS NULL AND "+timeWhere, timeArgs...),
+		"orders",
+	).Group(dayExpr).
 		Order("day ASC").
 		Scan(&rows).Error; err != nil {
 		return nil, err
@@ -46,7 +48,7 @@ func (r *Store) GetPaymentTrends(startAt, endAt time.Time) ([]dashboard.PaymentT
 		COALESCE(SUM(CASE WHEN status = '%s' THEN amount ELSE 0 END), 0) as gmv_paid
 	`, dayExpr, constants.PaymentStatusSuccess, constants.PaymentStatusFailed, constants.PaymentStatusSuccess)
 
-	if err := onlinePaymentBase(r.db, startAt, endAt).
+	if err := r.applyPaymentExclusion(onlinePaymentBase(r.db, startAt, endAt)).
 		Select(selectSQL).
 		Group(dayExpr).
 		Order("day ASC").

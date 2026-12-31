@@ -317,6 +317,7 @@ const orderEmailTemplateData = reactive({
 const dashboardForm = reactive({
   accounting: {
     refund_reverses_cost: false,
+    excluded_user_emails_text: '',
   },
   alert: {
     low_stock_threshold: 5,
@@ -359,6 +360,26 @@ const splitAllowedEmailDomains = (raw: string): string[] => {
 const joinAllowedEmailDomains = (raw: unknown): string => {
   if (!Array.isArray(raw)) return ''
   return raw.map((item) => String(item || '').trim()).filter(Boolean).join('\n')
+}
+
+const splitExcludedUserEmails = (raw: string): string[] => {
+  const seen = new Set<string>()
+  const result: string[] = []
+  raw
+    .split(/[\s,，;；]+/)
+    .map((item) => item.trim().toLowerCase())
+    .filter(Boolean)
+    .forEach((email) => {
+      if (seen.has(email)) return
+      seen.add(email)
+      result.push(email)
+    })
+  return result
+}
+
+const joinExcludedUserEmails = (raw: unknown): string => {
+  if (!Array.isArray(raw)) return ''
+  return raw.map((item) => String(item || '').trim().toLowerCase()).filter(Boolean).join('\n')
 }
 
 const clampNumber = (value: unknown, min: number, max: number, fallback: number) => {
@@ -557,6 +578,7 @@ const fetchSettings = async () => {
       const dashAlert = dashboard.alert as Record<string, unknown> | undefined
       const dashRanking = dashboard.ranking as Record<string, unknown> | undefined
       dashboardForm.accounting.refund_reverses_cost = dashAccounting?.refund_reverses_cost === true
+      dashboardForm.accounting.excluded_user_emails_text = joinExcludedUserEmails(dashAccounting?.excluded_user_emails)
       dashboardForm.alert.low_stock_threshold = clampNumber(dashAlert?.low_stock_threshold, 1, 500, 5)
       dashboardForm.alert.out_of_stock_products_threshold = clampNumber(dashAlert?.out_of_stock_products_threshold, 1, 10000, 1)
       dashboardForm.alert.pending_payment_orders_threshold = clampNumber(dashAlert?.pending_payment_orders_threshold, 1, 100000, 20)
@@ -743,9 +765,11 @@ const saveGoogleAuthSettings = async () => {
 }
 
 const saveDashboardSettings = async () => {
+  const excludedUserEmails = splitExcludedUserEmails(dashboardForm.accounting.excluded_user_emails_text)
   const normalized = {
     accounting: {
       refund_reverses_cost: dashboardForm.accounting.refund_reverses_cost === true,
+      excluded_user_emails: excludedUserEmails,
     },
     alert: {
       low_stock_threshold: clampNumber(dashboardForm.alert.low_stock_threshold, 1, 500, 5),
@@ -760,6 +784,7 @@ const saveDashboardSettings = async () => {
   }
 
   dashboardForm.accounting.refund_reverses_cost = normalized.accounting.refund_reverses_cost
+  dashboardForm.accounting.excluded_user_emails_text = joinExcludedUserEmails(normalized.accounting.excluded_user_emails)
   dashboardForm.alert.low_stock_threshold = normalized.alert.low_stock_threshold
   dashboardForm.alert.out_of_stock_products_threshold = normalized.alert.out_of_stock_products_threshold
   dashboardForm.alert.pending_payment_orders_threshold = normalized.alert.pending_payment_orders_threshold
@@ -1527,13 +1552,23 @@ onMounted(() => {
             <div class="border-b border-border bg-muted/30 px-4 py-3">
               <h3 class="text-sm font-semibold">{{ t('admin.settings.dashboard.accounting.title') }}</h3>
             </div>
-            <div class="p-4">
+            <div class="space-y-4 p-4">
               <div class="flex flex-col gap-3 rounded-lg border border-border bg-muted/20 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                 <div class="space-y-1">
                   <Label for="dashboard-refund-reverses-cost" class="text-sm font-medium">{{ t('admin.settings.dashboard.accounting.refundReversesCost') }}</Label>
                   <p class="text-xs text-muted-foreground">{{ t('admin.settings.dashboard.accounting.refundReversesCostHint') }}</p>
                 </div>
                 <Switch id="dashboard-refund-reverses-cost" v-model="dashboardForm.accounting.refund_reverses_cost" />
+              </div>
+              <div class="space-y-2 rounded-lg border border-border bg-muted/20 px-4 py-3">
+                <Label for="dashboard-excluded-user-emails" class="text-sm font-medium">{{ t('admin.settings.dashboard.accounting.excludedUserEmails') }}</Label>
+                <Textarea
+                  id="dashboard-excluded-user-emails"
+                  v-model="dashboardForm.accounting.excluded_user_emails_text"
+                  rows="3"
+                  :placeholder="t('admin.settings.dashboard.accounting.excludedUserEmailsPlaceholder')"
+                />
+                <p class="text-xs text-muted-foreground">{{ t('admin.settings.dashboard.accounting.excludedUserEmailsHint') }}</p>
               </div>
             </div>
           </div>

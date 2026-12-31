@@ -3599,6 +3599,9 @@ const messages = {
             title: '财务统计规则',
             refundReversesCost: '退款时冲回成本',
             refundReversesCostHint: '开启后按退款金额占订单实付金额的比例冲回成本；全额退款冲回全部成本。',
+            excludedUserEmails: '统计排除用户邮箱',
+            excludedUserEmailsPlaceholder: '每行一个邮箱，或使用逗号、分号分隔',
+            excludedUserEmailsHint: '匹配注册用户邮箱或游客下单邮箱的订单、支付与退款将不计入仪表盘总览、趋势、排行与告警统计（不区分大小写）。',
           },
           alert: {
             title: '告警规则',
@@ -8399,6 +8402,9 @@ const messages = {
             title: '財務統計規則',
             refundReversesCost: '退款時沖回成本',
             refundReversesCostHint: '開啟後依退款金額占訂單實付金額的比例沖回成本；全額退款沖回全部成本。',
+            excludedUserEmails: '統計排除使用者信箱',
+            excludedUserEmailsPlaceholder: '每行一個信箱，或使用逗號、分號分隔',
+            excludedUserEmailsHint: '符合註冊使用者信箱或訪客下單信箱的訂單、支付與退款將不計入儀表板總覽、趨勢、排行與告警統計（不分大小寫）。',
           },
           alert: {
             title: '告警規則',
@@ -13199,6 +13205,9 @@ const messages = {
             title: 'Financial Metrics',
             refundReversesCost: 'Reverse cost on refund',
             refundReversesCostHint: 'When enabled, cost is reversed in proportion to the refunded share of the paid order amount; full refunds reverse all cost.',
+            excludedUserEmails: 'Excluded user emails',
+            excludedUserEmailsPlaceholder: 'One email per line, or separated by commas or semicolons',
+            excludedUserEmailsHint: 'Orders, payments, and refunds matching these registered user emails or guest order emails are excluded from dashboard overview, trends, rankings, and alerts (case-insensitive).',
           },
           alert: {
             title: 'Alert Rules',

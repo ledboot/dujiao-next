@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"reflect"
 	"testing"
 	"time"
 
@@ -282,6 +283,59 @@ func TestDashboardProfitCombinesRefundCostReversalAndPaymentFees(t *testing.T) {
 	}
 	if response.KPI.TotalCost != "33.00" || response.KPI.PaymentFee != "3.00" || response.KPI.TotalProfit != "67.00" || response.KPI.ProfitMargin != "67.00" {
 		t.Fatalf("unexpected combined profit KPI: %+v", response.KPI)
+	}
+}
+
+type dashboardScopingRepoStub struct {
+	dashboardServiceRepoStub
+	scopedEmails *[][]string
+}
+
+func (s dashboardScopingRepoStub) WithExcludedUserEmails(emails []string) dashboardcontract.Repository {
+	if s.scopedEmails != nil {
+		copied := append([]string(nil), emails...)
+		*s.scopedEmails = append(*s.scopedEmails, copied)
+	}
+	return s
+}
+
+func TestDashboardServiceScopesRepoWithExcludedUserEmails(t *testing.T) {
+	recorded := make([][]string, 0, 4)
+	repo := dashboardScopingRepoStub{
+		scopedEmails: &recorded,
+	}
+	setting := settingsstorefront.DefaultDashboardSetting()
+	setting.Accounting.ExcludedUserEmails = []string{"  Excluded.User@Example.com ", "excluded.user@example.com"}
+
+	service := NewService(repo, dashboardSettingReaderStub{setting: setting})
+	query := reportingdomain.Query{
+		Range:        "today",
+		Timezone:     "UTC",
+		ForceRefresh: true,
+	}
+	now := time.Now().UTC()
+
+	if _, err := service.GetOverview(context.Background(), query); err != nil {
+		t.Fatalf("GetOverview failed: %v", err)
+	}
+	if _, err := service.GetTrends(context.Background(), query); err != nil {
+		t.Fatalf("GetTrends failed: %v", err)
+	}
+	if _, err := service.GetRankings(context.Background(), query); err != nil {
+		t.Fatalf("GetRankings failed: %v", err)
+	}
+	if _, err := service.GetPaymentOrderAlertCounts(context.Background(), now.Add(-time.Hour), now.Add(time.Hour)); err != nil {
+		t.Fatalf("GetPaymentOrderAlertCounts failed: %v", err)
+	}
+
+	expected := []string{"excluded.user@example.com"}
+	if len(recorded) != 4 {
+		t.Fatalf("expected 4 scoped repo calls, got %d (%#v)", len(recorded), recorded)
+	}
+	for i, got := range recorded {
+		if !reflect.DeepEqual(got, expected) {
+			t.Fatalf("call %d excluded emails want %#v got %#v", i, expected, got)
+		}
 	}
 }
 

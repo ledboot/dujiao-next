@@ -1,8 +1,17 @@
 package settingsstorefront
 
 import (
+	"sort"
+	"strings"
+	"unicode"
+
 	settingsvalue "github.com/dujiao-next/internal/modules/settings/schema/value"
 	"github.com/dujiao-next/internal/shared/jsonmap"
+)
+
+const (
+	dashboardExcludedEmailsMaxSize = 100
+	dashboardExcludedEmailMaxRune  = 254
 )
 
 // DashboardAlertSetting 描述仪表盘告警阈值。
@@ -21,7 +30,8 @@ type DashboardRankingSetting struct {
 
 // DashboardAccountingSetting 描述仪表盘财务统计口径。
 type DashboardAccountingSetting struct {
-	RefundReversesCost bool `json:"refund_reverses_cost"`
+	RefundReversesCost bool     `json:"refund_reverses_cost"`
+	ExcludedUserEmails []string `json:"excluded_user_emails"`
 }
 
 // DashboardSetting 是仪表盘设置的 typed representation。
@@ -46,6 +56,7 @@ func DefaultDashboardSetting() DashboardSetting {
 		},
 		Accounting: DashboardAccountingSetting{
 			RefundReversesCost: false,
+			ExcludedUserEmails: []string{},
 		},
 	})
 }
@@ -70,6 +81,7 @@ func NormalizeDashboardSetting(setting DashboardSetting) DashboardSetting {
 	if setting.Ranking.TopChannelsLimit < 1 || setting.Ranking.TopChannelsLimit > 20 {
 		setting.Ranking.TopChannelsLimit = 5
 	}
+	setting.Accounting.ExcludedUserEmails = normalizeDashboardExcludedUserEmails(setting.Accounting.ExcludedUserEmails)
 	return setting
 }
 
@@ -104,6 +116,18 @@ func DecodeDashboardSetting(raw jsonmap.JSON, fallback DashboardSetting) Dashboa
 			"refund_reverses_cost",
 			result.Accounting.RefundReversesCost,
 		)
+		if rawEmails, exists := accounting["excluded_user_emails"]; exists {
+			switch typed := rawEmails.(type) {
+			case string:
+				result.Accounting.ExcludedUserEmails = []string{typed}
+			default:
+				result.Accounting.ExcludedUserEmails = settingsvalue.ReadStringList(
+					accounting,
+					"excluded_user_emails",
+					result.Accounting.ExcludedUserEmails,
+				)
+			}
+		}
 	}
 	return NormalizeDashboardSetting(result)
 }
@@ -124,6 +148,7 @@ func EncodeDashboardSetting(setting DashboardSetting) jsonmap.JSON {
 		},
 		"accounting": map[string]interface{}{
 			"refund_reverses_cost": normalized.Accounting.RefundReversesCost,
+			"excluded_user_emails": settingsvalue.CloneStringSlice(normalized.Accounting.ExcludedUserEmails),
 		},
 	}
 }
@@ -131,4 +156,37 @@ func EncodeDashboardSetting(setting DashboardSetting) jsonmap.JSON {
 // NormalizeDashboardSettingJSON 是 Registry 使用的原始 JSON 写入策略。
 func NormalizeDashboardSettingJSON(raw jsonmap.JSON) jsonmap.JSON {
 	return EncodeDashboardSetting(DecodeDashboardSetting(raw, DefaultDashboardSetting()))
+}
+
+func splitExcludedUserEmailTokens(raw string) []string {
+	return strings.FieldsFunc(raw, func(r rune) bool {
+		return unicode.IsSpace(r) || r == ',' || r == '，' || r == ';' || r == '；'
+	})
+}
+
+func normalizeDashboardExcludedUserEmails(emails []string) []string {
+	if len(emails) == 0 {
+		return []string{}
+	}
+	result := make([]string, 0, len(emails))
+	seen := make(map[string]struct{}, len(emails))
+	for _, raw := range emails {
+		for _, token := range splitExcludedUserEmailTokens(raw) {
+			value := strings.ToLower(settingsvalue.NormalizeTextWithRuneLimit(token, dashboardExcludedEmailMaxRune))
+			if value == "" {
+				continue
+			}
+			if _, exists := seen[value]; exists {
+				continue
+			}
+			seen[value] = struct{}{}
+			result = append(result, value)
+			if len(result) >= dashboardExcludedEmailsMaxSize {
+				sort.Strings(result)
+				return result
+			}
+		}
+	}
+	sort.Strings(result)
+	return result
 }
