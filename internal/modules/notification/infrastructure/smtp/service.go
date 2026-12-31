@@ -108,10 +108,20 @@ func (s *Service) getHTTPClient() *http.Client {
 	return &http.Client{Timeout: 20 * time.Second}
 }
 
-// SendVerifyCode 发送邮箱验证码
+// SendVerifyCode 发送邮箱验证码（HTML 卡片 + 纯文本回退）
 func (s *Service) SendVerifyCode(toEmail, code, purpose, locale string, brand mailbrand.Brand) error {
-	subject, body := buildVerifyCodeContent(code, purpose, locale, brand)
-	return s.sendTextEmail(toEmail, subject, body, brand)
+	expireMinutes := s.currentConfig().VerifyCode.ExpireMinutes
+	if expireMinutes <= 0 {
+		expireMinutes = 10
+	}
+	subject, textBody, htmlBody := buildVerifyCodeEmail(code, purpose, locale, expireMinutes, brand)
+	return s.sendEmail(outgoingEmail{
+		To:       toEmail,
+		Subject:  subject,
+		TextBody: textBody,
+		HTMLBody: htmlBody,
+		Brand:    brand,
+	})
 }
 
 // SendOrderStatusEmail 发送订单状态通知
