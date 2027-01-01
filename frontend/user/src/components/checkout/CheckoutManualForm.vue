@@ -1,80 +1,127 @@
 <template>
-  <div
+  <section
     v-if="manualFormProducts.length"
-    class="rounded-2xl border bg-card text-card-foreground p-6"
+    class="rounded-2xl border border-border bg-card p-5 text-card-foreground md:p-6 classic:rounded-lg classic:shadow-[var(--ui-shadow-1)]"
   >
-    <h2 class="mb-2 text-lg font-bold text-foreground">{{ t('checkout.manualFormTitle') }}</h2>
-    <p class="mb-4 text-xs text-muted-foreground">{{ t('checkout.manualFormTip') }}</p>
-    <div class="space-y-5">
+    <h2 class="text-lg font-bold text-foreground">{{ t('checkout.manualFormTitle') }}</h2>
+    <p class="mt-1.5 text-sm text-ink-secondary">{{ t('checkout.manualFormTip') }}</p>
+    <div class="mt-5 space-y-5">
       <div
         v-for="manualItem in manualFormProducts"
         :key="manualItem.itemKey"
-        class="rounded-xl border bg-secondary p-4"
+        class="rounded-xl border border-border bg-secondary p-4 classic:rounded-md"
       >
-        <h3 class="mb-3 text-sm font-semibold text-foreground">{{ manualItemTitle(manualItem) }}</h3>
+        <h3 class="mb-4 text-base font-semibold text-foreground [overflow-wrap:anywhere]">{{ manualItemTitle(manualItem) }}</h3>
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div v-for="field in manualItem.fields" :key="`${manualItem.itemKey}-${field.key}`" class="space-y-1.5">
-            <label class="text-xs font-semibold text-muted-foreground">
+          <div
+            v-for="field in manualItem.fields"
+            :key="`${manualItem.itemKey}-${field.key}`"
+            class="min-w-0 space-y-2"
+            :class="field.type === 'textarea' ? 'md:col-span-2' : ''"
+          >
+            <label
+              v-if="field.type !== 'radio' && field.type !== 'checkbox'"
+              :for="fieldDomId(manualItem.itemKey, field.key)"
+              class="block text-sm font-semibold text-foreground"
+            >
               {{ getManualFieldLabel(field) }}
-              <span v-if="field.required" class="ml-1 text-destructive">*</span>
+              <span v-if="field.required" class="ml-1 text-danger" aria-hidden="true">*</span>
             </label>
+            <div v-else class="block text-sm font-semibold text-foreground">
+              {{ getManualFieldLabel(field) }}
+              <span v-if="field.required" class="ml-1 text-danger" aria-hidden="true">*</span>
+            </div>
 
             <Textarea
               v-if="field.type === 'textarea'"
+              :id="fieldDomId(manualItem.itemKey, field.key)"
               :model-value="getFieldValue(manualItem.itemKey, field.key)"
               @update:model-value="updateFieldValue(manualItem.itemKey, field.key, $event)"
               rows="3"
               :placeholder="getManualFieldPlaceholder(field)"
+              :aria-invalid="hasFieldError(manualItem.itemKey, field.key) ? 'true' : undefined"
+              :aria-describedby="hasFieldError(manualItem.itemKey, field.key) ? fieldErrorId(manualItem.itemKey, field.key) : undefined"
             />
 
             <select
               v-else-if="field.type === 'select'"
+              :id="fieldDomId(manualItem.itemKey, field.key)"
               :value="getFieldValue(manualItem.itemKey, field.key)"
               @change="updateFieldValue(manualItem.itemKey, field.key, ($event.target as HTMLSelectElement).value)"
-              :class="selectClass"
+              :class="[
+                selectClass,
+                hasFieldError(manualItem.itemKey, field.key) ? 'border-danger' : '',
+              ]"
+              :aria-invalid="hasFieldError(manualItem.itemKey, field.key) ? 'true' : undefined"
+              :aria-describedby="hasFieldError(manualItem.itemKey, field.key) ? fieldErrorId(manualItem.itemKey, field.key) : undefined"
             >
               <option value="">{{ t('checkout.manualFormSelectPlaceholder') }}</option>
               <option v-for="option in field.options" :key="option" :value="option">{{ option }}</option>
             </select>
 
-            <div v-else-if="field.type === 'radio'" class="space-y-2 rounded-xl border bg-secondary p-3">
-              <label v-for="option in field.options" :key="option" class="flex items-center gap-2 text-sm text-muted-foreground">
+            <div
+              v-else-if="field.type === 'radio'"
+              role="radiogroup"
+              :aria-label="getManualFieldLabel(field)"
+              class="space-y-1 rounded-md border bg-card p-2"
+              :class="hasFieldError(manualItem.itemKey, field.key) ? 'border-danger' : 'border-input'"
+            >
+              <label
+                v-for="option in field.options"
+                :key="option"
+                class="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-2 text-sm text-foreground transition-colors hover:bg-secondary"
+              >
                 <input
                   :checked="getFieldValue(manualItem.itemKey, field.key) === option"
                   @change="updateFieldValue(manualItem.itemKey, field.key, option)"
                   type="radio"
                   :name="`manual-radio-${manualItem.itemKey}-${field.key}`"
                   :value="option"
-                  class="h-4 w-4 accent-primary"
+                  class="h-4 w-4 shrink-0 accent-primary"
                 />
-                <span>{{ option }}</span>
+                <span class="min-w-0 [overflow-wrap:anywhere]">{{ option }}</span>
               </label>
             </div>
 
-            <div v-else-if="field.type === 'checkbox'" class="space-y-2 rounded-xl border bg-secondary p-3">
-              <label v-for="option in field.options" :key="option" class="flex items-center gap-2 text-sm text-muted-foreground">
+            <div
+              v-else-if="field.type === 'checkbox'"
+              role="group"
+              :aria-label="getManualFieldLabel(field)"
+              class="space-y-1 rounded-md border bg-card p-2"
+              :class="hasFieldError(manualItem.itemKey, field.key) ? 'border-danger' : 'border-input'"
+            >
+              <label
+                v-for="option in field.options"
+                :key="option"
+                class="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-2 text-sm text-foreground transition-colors hover:bg-secondary"
+              >
                 <input
                   :checked="isCheckboxChecked(manualItem.itemKey, field.key, option)"
                   @change="toggleCheckboxValue(manualItem.itemKey, field.key, option, ($event.target as HTMLInputElement).checked)"
                   type="checkbox"
                   :value="option"
-                  class="h-4 w-4 accent-primary"
+                  class="h-4 w-4 shrink-0 accent-primary"
                 />
-                <span>{{ option }}</span>
+                <span class="min-w-0 [overflow-wrap:anywhere]">{{ option }}</span>
               </label>
             </div>
 
             <Input
               v-else
+              :id="fieldDomId(manualItem.itemKey, field.key)"
               :model-value="getFieldValue(manualItem.itemKey, field.key)"
               @update:model-value="updateFieldValue(manualItem.itemKey, field.key, $event)"
               :type="field.type === 'number' ? 'number' : field.type === 'email' ? 'email' : field.type === 'phone' ? 'tel' : 'text'"
               :placeholder="getManualFieldPlaceholder(field)"
+              :aria-invalid="hasFieldError(manualItem.itemKey, field.key) ? 'true' : undefined"
+              :aria-describedby="hasFieldError(manualItem.itemKey, field.key) ? fieldErrorId(manualItem.itemKey, field.key) : undefined"
             />
 
             <p
-              v-if="submitAttempted && manualFieldError(manualItem.itemKey, field.key)"
-              class="text-xs text-destructive"
+              v-if="hasFieldError(manualItem.itemKey, field.key)"
+              :id="fieldErrorId(manualItem.itemKey, field.key)"
+              role="alert"
+              class="mt-1.5 text-xs font-medium text-danger"
             >
               {{ manualFieldError(manualItem.itemKey, field.key) }}
             </p>
@@ -82,7 +129,7 @@
         </div>
       </div>
     </div>
-  </div>
+  </section>
 </template>
 
 <script setup lang="ts">
@@ -92,7 +139,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 
 const selectClass =
-  'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
+  'block h-11 min-h-11 w-full min-w-0 max-w-full rounded-md border border-input bg-card px-3 py-2 text-base md:text-sm text-foreground transition-colors duration-[var(--ui-duration-fast)] hover:border-leaf focus-visible:border-leaf focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/15 classic:focus-visible:ring-0 classic:focus-visible:outline-solid classic:focus-visible:outline-2 classic:focus-visible:outline-offset-[3px] classic:focus-visible:outline-ring'
 
 interface ManualFormField {
   key: string
@@ -136,6 +183,14 @@ const manualItemTitle = (manualItem: ManualFormProduct) => {
   if (manualItem.skuCount <= 1) return productTitle
   return `${productTitle} (${t('checkout.manualFormAppliesToSkuCount', { count: manualItem.skuCount })})`
 }
+
+const fieldDomId = (itemKey: string, fieldKey: string) =>
+  `manual-field-${String(itemKey).replace(/[^a-zA-Z0-9_-]/g, '-')}-${String(fieldKey).replace(/[^a-zA-Z0-9_-]/g, '-')}`
+
+const fieldErrorId = (itemKey: string, fieldKey: string) => `${fieldDomId(itemKey, fieldKey)}-error`
+
+const hasFieldError = (itemKey: string, fieldKey: string) =>
+  Boolean(props.submitAttempted && props.manualFieldError(itemKey, fieldKey))
 
 const getFieldValue = (itemKey: string, fieldKey: string) => {
   return props.modelValue[itemKey]?.[fieldKey] ?? ''

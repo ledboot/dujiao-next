@@ -4,48 +4,120 @@
 
     <Alert
       v-if="alert"
-      :variant="alert.level === 'error' ? 'destructive' : 'default'"
-      :class="alert.level === 'success' ? 'border-success/40 text-success' : ''"
+      :variant="pageAlertVariant(alert.level)"
+      :class="pageAlertToneClass(alert.level)"
     >
       <AlertDescription>{{ alert.message }}</AlertDescription>
     </Alert>
 
     <Card class="p-4 sm:p-5">
-      <Alert v-if="!withdrawEnabled" class="mb-4 border-warning/40 text-warning">
+      <Alert v-if="!withdrawEnabled" class="mb-4 border-warning/30 bg-warning-soft text-warning">
         <AlertDescription>{{ withdrawDisabledReasonText }}</AlertDescription>
       </Alert>
 
-      <div v-if="selectedAvailable !== null" class="mb-4 flex items-center justify-between gap-3 rounded-xl bg-muted px-4 py-3">
-        <span class="text-xs text-muted-foreground">{{ t('resellerConsole.withdraws.available') }}</span>
-        <span class="font-mono text-sm font-bold text-foreground">{{ formatResellerConsoleAmount(selectedAvailable, form.currency) }}</span>
+      <div v-if="selectedAvailable !== null" class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-secondary px-4 py-3">
+        <span class="text-xs font-medium text-ink-secondary">{{ t('resellerConsole.withdraws.available') }}</span>
+        <span class="font-mono text-base font-bold tabular-nums whitespace-nowrap text-foreground">{{ formatResellerConsoleAmount(selectedAvailable, form.currency) }}</span>
       </div>
 
-      <form class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5" @submit.prevent="onSubmit">
-        <div class="flex flex-col gap-1">
+      <form class="space-y-4" @submit.prevent="onSubmit">
+        <!-- Row 1: Amount + Readonly Currency + Readonly Channel -->
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div class="flex min-w-0 flex-col gap-1.5">
+            <label for="reseller-withdraw-amount" class="text-sm font-semibold text-foreground">
+              {{ t('personalCenter.reseller.withdrawAmountLabel') }}
+            </label>
+            <Input
+              id="reseller-withdraw-amount"
+              v-model.trim="form.amount"
+              inputmode="decimal"
+              class="min-h-11 font-mono tabular-nums text-base sm:text-sm"
+              :aria-invalid="amountError || belowMinimum || undefined"
+              :aria-describedby="amountDescribedBy"
+              :class="amountError || belowMinimum ? 'border-danger' : ''"
+              :placeholder="t('personalCenter.reseller.withdrawAmountPlaceholder')"
+              :disabled="!withdrawEnabled || submittingWithdraw"
+            />
+            <span
+              v-if="amountError"
+              id="reseller-withdraw-amount-error"
+              role="alert"
+              class="text-xs font-medium text-danger"
+            >
+              {{ t('resellerConsole.withdraws.exceedAvailable') }}
+            </span>
+          </div>
+          <div class="flex min-w-0 flex-col gap-1.5">
+            <label for="reseller-withdraw-currency" class="text-sm font-semibold text-foreground">
+              {{ t('personalCenter.reseller.withdrawCurrencyLabel') }}
+            </label>
+            <Input
+              id="reseller-withdraw-currency"
+              model-value="CNY"
+              readonly
+              class="min-h-11 bg-secondary font-mono text-base text-ink-secondary sm:text-sm"
+            />
+          </div>
+          <div class="flex min-w-0 flex-col gap-1.5">
+            <label for="reseller-withdraw-channel" class="text-sm font-semibold text-foreground">
+              {{ t('personalCenter.reseller.withdrawChannelLabel') }}
+            </label>
+            <Input
+              id="reseller-withdraw-channel"
+              model-value="BSC USDT (BEP20)"
+              readonly
+              class="min-h-11 bg-secondary text-base text-ink-secondary sm:text-sm"
+            />
+          </div>
+        </div>
+
+        <!-- Row 2: Full-width BSC Address -->
+        <div class="flex flex-col gap-1.5">
+          <label for="reseller-withdraw-account" class="text-sm font-semibold text-foreground">
+            {{ t('personalCenter.reseller.withdrawAccountLabel') }}
+          </label>
           <Input
-            v-model.trim="form.amount"
-            inputmode="decimal"
-            :class="amountError ? 'border-destructive ring-1 ring-destructive' : ''"
-            :placeholder="t('personalCenter.reseller.withdrawAmountPlaceholder')"
+            id="reseller-withdraw-account"
+            v-model.trim="form.account"
+            class="min-h-11 font-mono text-base sm:text-sm"
+            :aria-invalid="addressError || undefined"
+            :aria-describedby="addressError ? 'reseller-withdraw-account-error' : undefined"
+            :class="addressError ? 'border-danger' : ''"
+            :placeholder="t('resellerConsole.withdraws.bscAddress')"
             :disabled="!withdrawEnabled || submittingWithdraw"
+            required
           />
-          <span v-if="amountError" class="text-xs text-destructive">{{ t('resellerConsole.withdraws.exceedAvailable') }}</span>
+          <span
+            v-if="addressError"
+            id="reseller-withdraw-account-error"
+            role="alert"
+            class="text-xs font-medium text-danger"
+          >
+            {{ t('resellerConsole.withdraws.addressInvalid') }}
+          </span>
         </div>
-        <Input model-value="CNY" readonly :aria-label="t('personalCenter.reseller.withdrawCurrencyPlaceholder')" />
-        <Input model-value="BSC USDT (BEP20)" readonly :aria-label="t('personalCenter.reseller.withdrawChannelPlaceholder')" />
-        <div class="flex flex-col gap-1">
-          <Input v-model.trim="form.account" :placeholder="t('resellerConsole.withdraws.bscAddress')" :disabled="!withdrawEnabled || submittingWithdraw" required />
-          <span v-if="addressError" class="text-xs text-destructive">{{ t('resellerConsole.withdraws.addressInvalid') }}</span>
+
+        <!-- Quote, errors, and estimated USDT before submit -->
+        <div class="space-y-2 rounded-md border border-border bg-secondary/50 px-4 py-3 text-sm">
+          <p v-if="quote" class="text-ink-secondary">{{ t('resellerConsole.withdraws.rateTip', { markup: quote.markup_amount, percent: Number(quote.markup_percent) > 0 ? ` × (1 + ${quote.markup_percent}%)` : '', rate: quote.rate, minimum: quote.minimum_cny }) }}</p>
+          <p v-else role="alert" class="font-medium text-danger">{{ t('resellerConsole.withdraws.rateUnavailable') }}</p>
+          <p v-if="belowMinimum" id="reseller-withdraw-minimum-error" role="alert" class="font-medium text-danger">{{ t('resellerConsole.withdraws.minimumTip', { amount: quote?.minimum_cny }) }}</p>
+          <p v-if="validAmount && quote" class="font-mono font-semibold tabular-nums text-foreground">{{ t('resellerConsole.withdraws.estimatedUSDT', { amount: estimatedUSDT }) }}</p>
         </div>
-        <Button type="submit" :disabled="submittingWithdraw || !withdrawEnabled || amountError || belowMinimum || addressError || !validAmount || !quote || balanceCurrencies.length === 0">
-          {{ submittingWithdraw ? t('personalCenter.reseller.withdrawing') : t('personalCenter.reseller.withdrawSubmit') }}
-        </Button>
+
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <Button
+            type="submit"
+            class="min-h-11 w-full font-semibold sm:w-auto sm:min-w-40"
+            :disabled="submittingWithdraw || !withdrawEnabled || amountError || belowMinimum || addressError || !validAmount || !quote || balanceCurrencies.length === 0"
+          >
+            {{ submittingWithdraw ? t('personalCenter.reseller.withdrawing') : t('personalCenter.reseller.withdrawSubmit') }}
+          </Button>
+          <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer" class="theme-link text-xs">
+            {{ t('classic.rateSource') }}
+          </a>
+        </div>
       </form>
-      <p v-if="quote" class="mt-4 text-sm text-muted-foreground">{{ t('resellerConsole.withdraws.rateTip', { markup: quote.markup_amount, percent: Number(quote.markup_percent) > 0 ? ` × (1 + ${quote.markup_percent}%)` : '', rate: quote.rate, minimum: quote.minimum_cny }) }}</p>
-      <p v-else class="mt-4 text-sm text-destructive">{{ t('resellerConsole.withdraws.rateUnavailable') }}</p>
-      <p v-if="belowMinimum" class="mt-2 text-sm text-destructive">{{ t('resellerConsole.withdraws.minimumTip', { amount: quote?.minimum_cny }) }}</p>
-      <p v-if="validAmount && quote" class="mt-2 text-sm">{{ t('resellerConsole.withdraws.estimatedUSDT', { amount: estimatedUSDT }) }}</p>
-      <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer" class="mt-2 inline-block text-xs text-muted-foreground underline">Rates By Exchange Rate API</a>
     </Card>
 
     <ResellerPageState v-if="withdrawsLoading" loading :title="t('resellerConsole.common.loading')" />
@@ -55,8 +127,8 @@
       <!-- 桌面表 -->
       <ResellerDataTable class="hidden lg:block">
         <TableHeader>
-          <TableRow class="bg-muted/50">
-            <TableHead class="px-4 text-right">{{ t('personalCenter.reseller.withdrawTable.amount') }}</TableHead>
+          <TableRow class="bg-secondary/60">
+            <TableHead class="px-4 text-end">{{ t('personalCenter.reseller.withdrawTable.amount') }}</TableHead>
             <TableHead class="px-4">{{ t('personalCenter.reseller.withdrawTable.channel') }}</TableHead>
             <TableHead class="px-4">{{ t('personalCenter.reseller.withdrawTable.status') }}</TableHead>
             <TableHead class="px-4">{{ t('personalCenter.reseller.withdrawTable.createdAt') }}</TableHead>
@@ -65,22 +137,26 @@
         </TableHeader>
         <TableBody>
           <TableRow v-for="item in withdraws" :key="item.id">
-            <TableCell class="px-4 py-3 text-right font-mono text-xs text-foreground">{{ formatResellerConsoleAmount(item.amount, item.currency) }}</TableCell>
-            <TableCell class="px-4 py-3 text-xs text-foreground">{{ item.channel }}
-              <div v-if="item.channel === 'BSC_USDT'" class="mt-1 text-xs text-muted-foreground">{{ t('resellerConsole.withdraws.estimatedUSDT', { amount: item.estimated_usdt_amount }) }}<br />{{ item.account }}</div>
-              <div v-if="Number(item.payout_usdt_amount) > 0" class="mt-1">{{ t('resellerConsole.withdraws.paidUSDT', { amount: item.payout_usdt_amount, rate: item.payout_rate }) }}</div>
+            <TableCell class="px-4 py-3 text-end font-mono text-sm font-semibold tabular-nums whitespace-nowrap text-foreground">{{ formatResellerConsoleAmount(item.amount, item.currency) }}</TableCell>
+            <TableCell class="px-4 py-3 text-xs text-foreground">
+              <div class="font-medium">{{ item.channel }}</div>
+              <div v-if="item.channel === 'BSC_USDT'" class="mt-1 space-y-0.5 text-xs text-ink-secondary">
+                <div class="font-mono tabular-nums">{{ t('resellerConsole.withdraws.estimatedUSDT', { amount: item.estimated_usdt_amount }) }}</div>
+                <div class="select-all font-mono [overflow-wrap:anywhere]">{{ item.account }}</div>
+              </div>
+              <div v-if="Number(item.payout_usdt_amount) > 0" class="mt-1 font-mono font-medium tabular-nums text-success">{{ t('resellerConsole.withdraws.paidUSDT', { amount: item.payout_usdt_amount, rate: item.payout_rate }) }}</div>
             </TableCell>
             <TableCell class="px-4 py-3">
               <ResellerStatusBadge :label="withdrawStatusLabel(item.status)" :tone="withdrawTone(item.status)" />
               <span
                 v-if="item.status === RESELLER_WITHDRAW_STATUS_REJECTED && item.reject_reason"
-                class="mt-1 block max-w-[16rem] break-all text-xs text-destructive"
+                class="mt-1 block max-w-[16rem] text-xs font-medium text-danger [overflow-wrap:anywhere]"
               >
                 {{ t('personalCenter.reseller.withdrawTable.rejectReason') }}：{{ item.reject_reason }}
               </span>
             </TableCell>
-            <TableCell class="px-4 py-3 text-xs text-muted-foreground">{{ formatResellerConsoleDate(item.created_at) }}</TableCell>
-            <TableCell class="px-4 py-3 text-xs text-muted-foreground">{{ formatResellerConsoleDate(item.processed_at) }}</TableCell>
+            <TableCell class="px-4 py-3 font-mono text-xs tabular-nums whitespace-nowrap text-muted-foreground">{{ formatResellerConsoleDate(item.created_at) }}</TableCell>
+            <TableCell class="px-4 py-3 font-mono text-xs tabular-nums whitespace-nowrap text-muted-foreground">{{ formatResellerConsoleDate(item.processed_at) }}</TableCell>
           </TableRow>
         </TableBody>
       </ResellerDataTable>
@@ -89,27 +165,31 @@
       <div class="space-y-3 lg:hidden">
         <ResellerRecordCard v-for="item in withdraws" :key="item.id">
           <template #header>
-            <span class="font-mono text-sm font-bold text-foreground">{{ formatResellerConsoleAmount(item.amount, item.currency) }}</span>
+            <span class="font-mono text-sm font-bold tabular-nums whitespace-nowrap text-foreground">{{ formatResellerConsoleAmount(item.amount, item.currency) }}</span>
             <ResellerStatusBadge :label="withdrawStatusLabel(item.status)" :tone="withdrawTone(item.status)" />
           </template>
           <div class="col-span-2">
             <dt class="text-muted-foreground">{{ t('personalCenter.reseller.withdrawTable.channel') }}</dt>
-            <dd class="mt-0.5 break-all text-foreground">{{ item.channel }}
-              <div v-if="item.channel === 'BSC_USDT'" class="mt-1 text-xs text-muted-foreground">{{ t('resellerConsole.withdraws.estimatedUSDT', { amount: item.estimated_usdt_amount }) }}<br />{{ item.account }}</div>
-              <div v-if="Number(item.payout_usdt_amount) > 0" class="mt-1">{{ t('resellerConsole.withdraws.paidUSDT', { amount: item.payout_usdt_amount, rate: item.payout_rate }) }}</div>
+            <dd class="mt-0.5 text-foreground">
+              <div class="font-medium">{{ item.channel }}</div>
+              <div v-if="item.channel === 'BSC_USDT'" class="mt-1 space-y-0.5 text-xs text-ink-secondary">
+                <div class="font-mono tabular-nums">{{ t('resellerConsole.withdraws.estimatedUSDT', { amount: item.estimated_usdt_amount }) }}</div>
+                <div class="select-all font-mono [overflow-wrap:anywhere]">{{ item.account }}</div>
+              </div>
+              <div v-if="Number(item.payout_usdt_amount) > 0" class="mt-1 font-mono font-medium tabular-nums text-success">{{ t('resellerConsole.withdraws.paidUSDT', { amount: item.payout_usdt_amount, rate: item.payout_rate }) }}</div>
             </dd>
           </div>
           <div v-if="item.status === RESELLER_WITHDRAW_STATUS_REJECTED && item.reject_reason" class="col-span-2">
             <dt class="text-muted-foreground">{{ t('personalCenter.reseller.withdrawTable.rejectReason') }}</dt>
-            <dd class="mt-0.5 break-all text-destructive">{{ item.reject_reason }}</dd>
+            <dd class="mt-0.5 font-medium text-danger [overflow-wrap:anywhere]">{{ item.reject_reason }}</dd>
           </div>
           <div>
             <dt class="text-muted-foreground">{{ t('personalCenter.reseller.withdrawTable.createdAt') }}</dt>
-            <dd class="mt-0.5 text-foreground">{{ formatResellerConsoleDate(item.created_at) }}</dd>
+            <dd class="mt-0.5 font-mono tabular-nums text-foreground">{{ formatResellerConsoleDate(item.created_at) }}</dd>
           </div>
           <div>
             <dt class="text-muted-foreground">{{ t('personalCenter.reseller.withdrawTable.processedAt') }}</dt>
-            <dd class="mt-0.5 text-foreground">{{ formatResellerConsoleDate(item.processed_at) }}</dd>
+            <dd class="mt-0.5 font-mono tabular-nums text-foreground">{{ formatResellerConsoleDate(item.processed_at) }}</dd>
           </div>
         </ResellerRecordCard>
       </div>
@@ -135,7 +215,7 @@ import ResellerStatusBadge, { type ResellerBadgeTone } from '../../components/re
 import { useResellerFinance } from '../../composables/reseller/useResellerFinance'
 import { useConfirmDialog } from '../../composables/useConfirmDialog'
 import { RESELLER_WITHDRAW_STATUS_PAID, RESELLER_WITHDRAW_STATUS_PENDING, RESELLER_WITHDRAW_STATUS_REJECTED } from '../../constants/reseller'
-import { type PageAlert } from '../../utils/alerts'
+import { pageAlertToneClass, pageAlertVariant, type PageAlert } from '../../utils/alerts'
 import { formatResellerConsoleAmount, formatResellerConsoleDate } from '../../utils/resellerConsole'
 import { getResellerWithdrawDisabledReasonKey, isResellerWithdrawEnabled } from '../../utils/resellerFinance'
 
@@ -174,6 +254,13 @@ const amountError = computed(() => {
   if (!form.amount || Number.isNaN(amount)) return false
   if (selectedAvailable.value === null) return false
   return amount > selectedAvailable.value
+})
+
+const amountDescribedBy = computed(() => {
+  const ids: string[] = []
+  if (amountError.value) ids.push('reseller-withdraw-amount-error')
+  if (belowMinimum.value) ids.push('reseller-withdraw-minimum-error')
+  return ids.length > 0 ? ids.join(' ') : undefined
 })
 
 const onSubmit = async () => {

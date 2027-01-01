@@ -1,13 +1,15 @@
 <template>
   <slot v-if="!error" />
-  <div v-else class="flex flex-col items-center justify-center py-16 px-4 text-center">
-    <Card class="rounded-2xl p-8 max-w-md w-full">
-      <AlertCircle class="mx-auto h-12 w-12 text-muted-foreground opacity-50" :stroke-width="1.5" />
+  <div v-else class="flex flex-col items-center justify-center py-12 px-4 text-center">
+    <Card role="alert" class="w-full max-w-md p-6 sm:p-8">
+      <div class="mx-auto flex size-12 items-center justify-center rounded-lg bg-danger-soft text-danger" aria-hidden="true">
+        <AlertCircle class="size-6" :stroke-width="1.75" />
+      </div>
       <h3 class="mt-4 text-lg font-bold text-foreground">{{ t('common.error') }}</h3>
-      <p class="mt-2 text-sm text-muted-foreground">{{ displayMessage }}</p>
-      <Button class="mt-6" @click="retry">
-        <RotateCw />
-        {{ t('errorBoundary.retry') }}
+      <p class="mt-2 text-sm leading-relaxed text-ink-secondary text-pretty">{{ displayMessage }}</p>
+      <Button type="button" class="mt-6" @click="retry">
+        <RotateCw class="size-4" :stroke-width="2" aria-hidden="true" />
+        <span>{{ t('errorBoundary.retry') }}</span>
       </Button>
     </Card>
   </div>

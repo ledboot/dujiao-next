@@ -1,5 +1,12 @@
 <template>
-  <div id="app" class="min-h-screen bg-background text-foreground flex flex-col">
+  <div
+    class="min-h-screen bg-background text-foreground flex flex-col"
+    :class="{
+      'classic-ui': !isVault || isResellerConsole,
+      'classic-reseller-console': isResellerConsole,
+      'classic-dock-clearance': !isVault && !isResellerConsole,
+    }"
+  >
     <StorefrontGate>
       <!-- 首次访问还不知道站点用哪套模板时先不渲染外壳，等配置返回（见 shellReady） -->
       <template v-if="shellReady">
@@ -17,7 +24,7 @@
         <!-- classic 模板 / 分销控制台（保持原有结构不变） -->
         <template v-else>
           <Navbar v-if="!isResellerConsole" />
-          <main class="flex-1" :class="isResellerConsole ? '' : 'pb-14 lg:pb-0'">
+          <main class="flex-1">
             <ErrorBoundary>
               <RouterView v-slot="{ Component }">
                 <Transition name="page-fade" :mode="route.name === 'payment' ? undefined : 'out-in'" :css="route.name !== 'payment'">
@@ -106,6 +113,20 @@ watch(() => appStore.config?.storefront_template, (value) => rememberTemplate(va
 .page-fade-leave-to {
   opacity: 0;
   transform: translate3d(0, -3px, 0);
+}
+
+.classic-ui .page-fade-enter-active {
+  transition: opacity var(--ui-duration-normal, 160ms) var(--ui-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.classic-ui .page-fade-leave-active {
+  transition: opacity var(--ui-duration-fast, 120ms) var(--ui-ease-exit, cubic-bezier(0.4, 0, 1, 1));
+}
+
+.classic-ui .page-fade-enter-from,
+.classic-ui .page-fade-leave-to {
+  opacity: 0;
+  transform: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,6 +1,6 @@
 <template>
   <form
-    class="rounded-xl border bg-card p-4 shadow-sm"
+    class="rounded-lg border border-border bg-card p-4 shadow-[var(--ui-shadow-1)]"
     @submit.prevent="$emit('search')"
   >
     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -8,11 +8,11 @@
     </div>
     <div class="mt-3 flex flex-wrap items-center justify-end gap-2">
       <Button type="button" variant="outline" size="sm" @click="$emit('reset')">
-        <RotateCcw class="h-4 w-4" />
+        <RotateCcw class="h-4 w-4" aria-hidden="true" />
         {{ t('resellerConsole.common.reset') }}
       </Button>
       <Button type="submit" size="sm">
-        <Search class="h-4 w-4" />
+        <Search class="h-4 w-4" aria-hidden="true" />
         {{ t('orders.filters.search') }}
       </Button>
     </div>

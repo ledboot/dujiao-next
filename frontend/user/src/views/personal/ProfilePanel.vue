@@ -1,5 +1,5 @@
 <template>
-  <div class="rounded-2xl border bg-card p-7 shadow-sm">
+  <div class="rounded-2xl border border-border bg-card p-5 shadow-sm classic:rounded-lg classic:shadow-[var(--ui-shadow-1)] sm:p-6">
     <PanelHeading :title="t('personalCenter.profile.title')" :description="t('personalCenter.profile.subtitle')" :icon="UserCircle">
       <template #actions>
         <Badge variant="accent" size="sm">{{ t('personalCenter.tabs.profile') }}</Badge>
@@ -10,41 +10,27 @@
       <AlertDescription>{{ profileAlert.message }}</AlertDescription>
     </Alert>
 
-    <form class="space-y-6" @submit.prevent="handleSaveProfile">
-      <div class="grid grid-cols-1 gap-5 md:grid-cols-2">
-        <div class="md:col-span-2">
-          <Label class="mb-2 block">{{ t('personalCenter.profile.emailLabel') }}</Label>
-          <Input :model-value="userProfileStore.profile?.email || ''" disabled class="h-11" />
+    <form class="max-w-[560px] space-y-5" @submit.prevent="handleSaveProfile">
+      <div class="space-y-4">
+        <div>
+          <Label class="mb-2 block text-sm font-semibold">{{ t('personalCenter.profile.emailLabel') }}</Label>
+          <Input :model-value="userProfileStore.profile?.email || ''" disabled class="min-h-11 text-base sm:text-sm" />
         </div>
 
         <div>
-          <Label class="mb-2 block">{{ t('personalCenter.profile.nicknameLabel') }}</Label>
+          <Label class="mb-2 block text-sm font-semibold">{{ t('personalCenter.profile.nicknameLabel') }}</Label>
           <Input
             v-model="profileForm.nickname"
             :placeholder="t('personalCenter.profile.nicknamePlaceholder')"
             maxlength="32"
-            class="h-11"
+            class="min-h-11 text-base sm:text-sm"
           />
-        </div>
-
-        <div>
-          <Label class="mb-2 block">{{ t('personalCenter.profile.localeLabel') }}</Label>
-          <Select v-model="profileForm.locale">
-            <SelectTrigger class="h-11 w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="zh-CN">简体中文</SelectItem>
-              <SelectItem value="zh-TW">繁體中文</SelectItem>
-              <SelectItem value="en-US">English</SelectItem>
-            </SelectContent>
-          </Select>
         </div>
       </div>
 
-      <div class="flex flex-col gap-3 border-t pt-5 sm:flex-row sm:items-center sm:justify-between">
+      <div class="flex flex-col gap-3 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
         <p class="text-xs text-muted-foreground">{{ t('personalCenter.profile.subtitle') }}</p>
-        <Button type="submit" :disabled="userProfileStore.savingProfile" class="h-11 font-bold">
+        <Button type="submit" :disabled="userProfileStore.savingProfile" class="min-h-11 w-full font-semibold sm:w-auto">
           {{ userProfileStore.savingProfile ? t('personalCenter.profile.saving') : t('personalCenter.profile.save') }}
         </Button>
       </div>
@@ -64,14 +50,12 @@ import { Badge } from '@/components/ui/badge'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 const { t } = useI18n()
 const userProfileStore = useUserProfileStore()
 
 const profileForm = reactive({
   nickname: '',
-  locale: 'zh-CN',
 })
 
 const profileAlert = ref<PageAlert | null>(null)
@@ -80,7 +64,7 @@ const handleSaveProfile = async () => {
   profileAlert.value = null
   const payload = {
     nickname: profileForm.nickname.trim(),
-    locale: profileForm.locale,
+    locale: 'zh-CN',
   }
   const ok = await userProfileStore.saveProfile(payload)
   if (!ok) {
@@ -101,7 +85,6 @@ watch(
   (profile) => {
     if (!profile) return
     profileForm.nickname = profile.nickname || ''
-    profileForm.locale = profile.locale || 'zh-CN'
   },
   { immediate: true }
 )

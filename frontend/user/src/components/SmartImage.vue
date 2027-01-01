@@ -38,11 +38,11 @@ const handleError = () => { errored.value = true }
   />
   <slot v-else name="fallback">
     <div
-      class="flex h-full w-full items-center justify-center text-muted-foreground bg-muted"
+      class="flex h-full w-full items-center justify-center bg-secondary text-muted-foreground"
       role="img"
       :aria-label="alt || undefined"
     >
-      <ImageIcon class="h-8 w-8 opacity-60" :stroke-width="1.5" aria-hidden="true" />
+      <ImageIcon class="size-7" :stroke-width="1.5" aria-hidden="true" />
     </div>
   </slot>
 </template>

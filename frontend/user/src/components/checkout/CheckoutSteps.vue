@@ -1,35 +1,39 @@
 <template>
   <ol
-    class="rounded-2xl border border-border/80 bg-card/85 px-5 py-4 shadow-sm backdrop-blur-xl flex items-center list-none"
+    class="flex items-center list-none rounded-lg border border-border bg-card px-4 py-3.5 shadow-[var(--ui-shadow-1)] sm:px-5 sm:py-4"
     :aria-label="t('checkoutSteps.label')"
   >
     <template v-for="(step, idx) in steps" :key="step.key">
       <li
-        class="flex items-center gap-2.5"
+        class="flex min-w-0 items-center gap-2.5"
         :class="idx === 0 ? '' : 'flex-1'"
         :aria-current="step.status === 'current' ? 'step' : undefined"
       >
         <div
           v-if="idx > 0"
           aria-hidden="true"
-          class="flex-1 h-0.5 rounded-full transition-colors duration-500"
-          :class="step.status !== 'upcoming' ? 'bg-primary' : 'bg-muted'"
+          class="h-0.5 flex-1 rounded-full transition-colors duration-[var(--ui-duration-normal)]"
+          :class="step.status !== 'upcoming' ? 'bg-primary' : 'bg-border'"
         ></div>
-        <div class="flex items-center gap-2.5 shrink-0">
+        <div class="flex shrink-0 items-center gap-2">
           <span
-            class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border transition-all duration-300 tabular-nums"
+            class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border font-mono text-xs font-bold tabular-nums transition-colors duration-[var(--ui-duration-fast)]"
             :class="step.status === 'current'
-              ? 'bg-primary text-primary-foreground border-transparent ring-4 ring-primary/15'
+              ? 'border-transparent bg-primary text-primary-foreground shadow-[0_0_0_3px_var(--ui-accent-soft)]'
               : step.status === 'done'
-                ? 'bg-primary text-primary-foreground border-transparent'
-                : 'border-border bg-secondary/60 text-muted-foreground'"
+                ? 'border-transparent bg-primary text-primary-foreground'
+                : 'border-input bg-card text-muted-foreground'"
           >
-            <Check v-if="step.status === 'done'" class="w-3.5 h-3.5" :stroke-width="3" />
+            <Check v-if="step.status === 'done'" class="h-3.5 w-3.5" :stroke-width="2.5" aria-hidden="true" />
             <span v-else>{{ idx + 1 }}</span>
           </span>
           <span
-            class="text-sm font-medium hidden sm:inline transition-colors"
-            :class="step.status === 'current' ? 'text-foreground font-semibold' : step.status === 'done' ? 'text-foreground' : 'text-muted-foreground'"
+            class="text-sm leading-snug transition-colors duration-[var(--ui-duration-fast)]"
+            :class="step.status === 'current'
+              ? 'inline font-semibold text-foreground'
+              : step.status === 'done'
+                ? 'hidden font-medium text-ink-secondary sm:inline'
+                : 'hidden font-medium text-muted-foreground sm:inline'"
           >
             {{ step.label }}
           </span>

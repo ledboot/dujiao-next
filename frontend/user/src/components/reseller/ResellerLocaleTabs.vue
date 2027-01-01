@@ -1,14 +1,15 @@
 <template>
-  <div class="inline-flex rounded-lg border border-border bg-muted/40 p-0.5">
+  <div class="inline-flex flex-wrap rounded-md border border-border bg-secondary p-1">
     <button
       v-for="loc in locales"
       :key="loc"
       type="button"
-      class="rounded-md px-3 py-1 text-xs font-semibold transition-colors"
+      :aria-pressed="loc === modelValue"
+      class="min-h-11 rounded-sm border px-3 py-1.5 text-sm font-semibold transition-[background-color,border-color,color] duration-[var(--ui-duration-fast)]"
       :class="
         loc === modelValue
-          ? 'bg-background text-foreground shadow-sm'
-          : 'text-muted-foreground hover:text-foreground'
+          ? 'border-leaf bg-primary-soft text-leaf'
+          : 'border-transparent text-ink-secondary hover:bg-card hover:text-foreground'
       "
       @click="emit('update:modelValue', loc)"
     >

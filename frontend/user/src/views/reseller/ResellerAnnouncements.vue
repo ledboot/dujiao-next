@@ -3,14 +3,14 @@
     <ResellerSectionHeader :title="t(`${key}.title`)" :description="t(`${key}.description`)">
       <template #actions><Button size="sm" :disabled="busy" @click="edit()">{{ t(`${key}.create`) }}</Button></template>
     </ResellerSectionHeader>
-    <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
-    <p v-if="success" role="status" class="text-sm text-success">{{ success }}</p>
+    <div v-if="error" role="alert" class="rounded-md border border-danger/30 bg-danger-soft px-4 py-3 text-sm font-medium text-danger">{{ error }}</div>
+    <div v-if="success" role="status" class="rounded-md border border-success/30 bg-success-soft px-4 py-3 text-sm font-medium text-success">{{ success }}</div>
     <Card v-if="form" class="space-y-5 p-5">
       <h2 class="text-base font-bold text-foreground">{{ t(`${key}.${form.id ? 'editTitle' : 'create'}`) }}</h2>
       <div class="block">
-        <label for="announcement-type" class="mb-2 block text-sm font-medium text-muted-foreground">{{ t(`${key}.type`) }}</label>
+        <label for="announcement-type" class="mb-2 block text-sm font-semibold text-foreground">{{ t(`${key}.type`) }}</label>
         <Select v-model="form.type">
-          <SelectTrigger id="announcement-type" class="h-11">
+          <SelectTrigger id="announcement-type" class="min-h-11 w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -20,35 +20,38 @@
         </Select>
       </div>
       <label class="block">
-        <span class="mb-2 block text-sm font-medium text-muted-foreground">{{ t(`${key}.heading`) }}</span>
-        <Input v-model="form.title[language]" class="h-11 text-base font-semibold" required />
-        <span class="mt-2 block text-xs text-muted-foreground">{{ postTextLength(form.title[language] || '') }}/120 · {{ t(`${key}.titleHint`) }}</span>
+        <span class="mb-2 block text-sm font-semibold text-foreground">{{ t(`${key}.heading`) }}</span>
+        <Input v-model="form.title[language]" class="min-h-11 text-base font-semibold" required />
+        <span class="mt-2 block font-mono text-xs tabular-nums text-muted-foreground">{{ postTextLength(form.title[language] || '') }}/120 · <span class="font-sans">{{ t(`${key}.titleHint`) }}</span></span>
       </label>
       <label class="block">
-        <span class="mb-2 block text-sm font-medium text-muted-foreground">{{ t(`${key}.summary`) }}</span>
-        <Input v-model="form.summary[language]" class="h-11" />
-        <span class="mt-2 block text-xs text-muted-foreground">{{ postTextLength(form.summary[language] || '') }}/300 · {{ t(`${key}.optional`) }}</span>
+        <span class="mb-2 block text-sm font-semibold text-foreground">{{ t(`${key}.summary`) }}</span>
+        <Input v-model="form.summary[language]" class="min-h-11 text-base sm:text-sm" />
+        <span class="mt-2 block font-mono text-xs tabular-nums text-muted-foreground">{{ postTextLength(form.summary[language] || '') }}/300 · <span class="font-sans">{{ t(`${key}.optional`) }}</span></span>
       </label>
       <div class="block">
-        <p class="mb-2 text-sm font-medium text-muted-foreground">{{ t(`${key}.content`) }}</p>
+        <p class="mb-2 text-sm font-semibold text-foreground">{{ t(`${key}.content`) }}</p>
         <ResellerRichText :key="`${form.id}-${language}-${editorVersion}`" :model-value="form.content[language] || ''" @update:model-value="form.content[language] = $event" />
-        <p class="mt-2 text-xs text-muted-foreground">{{ postContentLength(form.content[language] || '') }}/10000 · {{ t(`${key}.contentHint`) }}</p>
+        <p class="mt-2 font-mono text-xs tabular-nums text-muted-foreground">{{ postContentLength(form.content[language] || '') }}/10000 · <span class="font-sans">{{ t(`${key}.contentHint`) }}</span></p>
       </div>
-      <div class="flex flex-wrap gap-3 border-t pt-4">
+      <div class="flex flex-wrap gap-2.5 border-t border-border pt-4">
         <Button size="sm" :disabled="busy" @click="save(true)">{{ t(`${key}.publish`) }}</Button>
         <Button variant="outline" size="sm" :disabled="busy" @click="save(false)">{{ t(`${key}.saveDraft`) }}</Button>
         <Button variant="ghost" size="sm" :disabled="busy" @click="form = null">{{ t(`${key}.cancel`) }}</Button>
       </div>
     </Card>
-    <p v-if="loading" role="status" class="text-muted-foreground">{{ t(`${key}.loading`) }}</p>
-    <Card v-else-if="!rows.length" class="p-8 text-center text-muted-foreground">{{ t(`${key}.empty`) }}</Card>
+    <ResellerPageState v-if="loading" loading :title="t(`${key}.loading`)" :skeleton-cards="2" />
+    <ResellerPageState v-else-if="!rows.length" :title="t(`${key}.empty`)" />
     <div v-else class="space-y-3">
-      <Card v-for="row in rows" :key="row.id" class="flex flex-wrap items-center justify-between gap-4 p-5">
+      <Card v-for="row in rows" :key="row.id" class="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
         <div class="min-w-0 flex-1">
-          <h2 class="break-words font-semibold">{{ localized(row.title) }}</h2>
-          <p class="mt-1 text-sm text-muted-foreground">{{ t(`${key}.${row.type}`) }} · {{ t(`${key}.${row.is_published ? 'published' : 'draft'}`) }}</p>
+          <h2 class="text-base font-semibold text-foreground [overflow-wrap:anywhere]">{{ localized(row.title) }}</h2>
+          <div class="mt-2 flex flex-wrap items-center gap-2">
+            <ResellerStatusBadge :label="t(`${key}.${row.type}`)" tone="info" />
+            <ResellerStatusBadge :label="t(`${key}.${row.is_published ? 'published' : 'draft'}`)" :tone="row.is_published ? 'success' : 'neutral'" />
+          </div>
         </div>
-        <div class="flex gap-2">
+        <div class="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" :disabled="busy" @click="edit(row)">{{ t(`${key}.edit`) }}</Button>
           <Button variant="destructive" size="sm" :disabled="busy" @click="remove(row)">{{ t(`${key}.delete`) }}</Button>
         </div>
@@ -69,7 +72,9 @@ import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import PaginationNav from '../../components/PaginationNav.vue'
+import ResellerPageState from '../../components/reseller-console/ResellerPageState.vue'
 import ResellerSectionHeader from '../../components/reseller-console/ResellerSectionHeader.vue'
+import ResellerStatusBadge from '../../components/reseller-console/ResellerStatusBadge.vue'
 import ResellerRichText from '../../components/reseller/ResellerRichText.vue'
 
 const { t, locale } = useI18n()

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { RefreshCw } from 'lucide-vue-next'
 import { captchaAPI, type CaptchaPayload } from '../../api'
+import { Input } from '@/components/ui/input'
 
 const { t } = useI18n()
 
@@ -72,27 +74,32 @@ defineExpose({
 </script>
 
 <template>
-  <div class="space-y-2">
-    <div class="flex items-center gap-3">
+  <div class="space-y-2.5">
+    <div class="flex flex-wrap items-center gap-3">
       <img
         v-if="imageBase64"
         :src="imageBase64"
-        alt="captcha"
-        class="h-10 rounded-md border bg-muted dark:border-white/10 dark:bg-white/5"
+        :alt="t('classic.captchaImage')"
+        class="h-11 w-auto max-w-full rounded-md border border-border bg-secondary object-contain"
       />
       <button
         type="button"
-        class="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+        class="theme-link inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 text-sm font-medium disabled:pointer-events-none disabled:text-muted-foreground"
         :disabled="disabled || loading"
         @click="refresh()"
       >
-        {{ loading ? t('auth.common.captchaRefreshing') : t('auth.common.captchaRefresh') }}
+        <RefreshCw
+          class="size-4 shrink-0"
+          :class="{ 'motion-safe:animate-[spin_960ms_linear_infinite]': loading }"
+          :stroke-width="1.75"
+          aria-hidden="true"
+        />
+        <span>{{ loading ? t('auth.common.captchaRefreshing') : t('auth.common.captchaRefresh') }}</span>
       </button>
     </div>
-    <input
+    <Input
       v-model="captchaCode"
       type="text"
-      class="h-10 w-full rounded-xl border bg-background px-3 text-sm text-foreground dark:border-white/10 dark:bg-black/20"
       :placeholder="t('auth.common.captchaCodePlaceholder')"
       :disabled="disabled"
       autocomplete="off"

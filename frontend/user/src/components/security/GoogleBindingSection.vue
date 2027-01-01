@@ -1,36 +1,36 @@
 <template>
-  <div class="mb-6 rounded-2xl border p-4">
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+  <div class="mb-5 rounded-2xl border border-border bg-secondary/40 p-4 classic:rounded-lg classic:bg-secondary/50 sm:p-5">
+    <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
       <div class="min-w-0">
         <h3 class="text-base font-semibold text-foreground">{{ t('personalCenter.security.googleTitle') }}</h3>
-        <p class="mt-1 text-xs text-muted-foreground">
+        <p class="mt-1 text-sm text-ink-secondary">
           {{ googleEnabled ? t('personalCenter.security.googleSubtitle') : t('personalCenter.security.googleDisabledTip') }}
         </p>
       </div>
-      <Badge :variant="googleBound ? 'success' : 'warning'" size="sm">
+      <Badge :variant="googleBound ? 'success' : 'warning'" size="sm" class="self-start sm:self-center">
         {{ googleBound ? t('personalCenter.security.googleBound') : t('personalCenter.security.googleUnbound') }}
       </Badge>
     </div>
 
-    <div v-if="loadingGoogleBinding" class="mt-4 rounded-xl border border-dashed px-4 py-4 text-sm text-muted-foreground">
+    <div v-if="loadingGoogleBinding" class="mt-4 rounded-md border border-dashed border-hairline-strong px-4 py-4 text-sm text-ink-secondary" role="status">
       {{ t('personalCenter.security.googleLoading') }}
     </div>
 
-    <div v-else-if="googleBound" class="mt-4 space-y-4 rounded-xl border bg-card p-4">
+    <div v-else-if="googleBound" class="mt-4 space-y-4 rounded-md border border-border bg-card p-4">
       <div class="flex min-w-0 items-center gap-3">
         <img
           v-if="avatarUrl"
           :src="avatarUrl"
           :alt="t('personalCenter.security.googleAvatarAlt')"
-          class="h-11 w-11 shrink-0 rounded-full border object-cover"
+          class="theme-img-edge h-11 w-11 shrink-0 rounded-full object-cover"
         />
-        <div v-else class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border bg-background text-sm font-bold text-foreground">
+        <div v-else class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-secondary text-sm font-bold text-foreground">
           G
         </div>
         <div class="min-w-0">
-          <p class="truncate text-sm font-semibold text-foreground">{{ googleDisplayName }}</p>
-          <p v-if="email" class="break-all text-xs text-muted-foreground">{{ email }}</p>
-          <p class="break-all text-xs text-muted-foreground">
+          <p class="text-sm font-semibold text-foreground [overflow-wrap:anywhere]">{{ googleDisplayName }}</p>
+          <p v-if="email" class="text-xs text-ink-secondary [overflow-wrap:anywhere]">{{ email }}</p>
+          <p class="font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">
             {{ t('personalCenter.security.googleBindID', { id: providerUserId }) }}
           </p>
         </div>
@@ -53,7 +53,7 @@
     </div>
 
     <div v-else class="mt-4 space-y-3">
-      <p class="text-xs text-muted-foreground">
+      <p class="text-sm text-ink-secondary">
         {{
           !googleEnabled
             ? t('personalCenter.security.googleDisabledTip')
@@ -75,7 +75,7 @@
         @credential="$emit('credential', $event)"
         @error="$emit('scriptError')"
       />
-      <p v-if="bindingGoogle" class="text-xs text-muted-foreground" role="status">
+      <p v-if="bindingGoogle" class="text-xs text-ink-secondary" role="status">
         {{ t('personalCenter.security.googleBinding') }}
       </p>
     </div>

@@ -8,7 +8,7 @@ const props = defineProps<{
 </script>
 
 <template>
-  <caption :class="cn('mt-4 text-sm text-muted-foreground', props.class)">
+  <caption :class="cn('mt-4 text-sm text-muted-foreground classic:mt-3 classic:text-[13px]', props.class)">
     <slot />
   </caption>
 </template>

@@ -1,41 +1,42 @@
 <template>
-  <Card :class="embedded ? 'p-5 sm:p-6' : 'p-6 sm:p-7'">
+  <Card :class="embedded ? 'p-5 sm:p-6' : 'p-5 sm:p-6'">
     <Alert
       v-if="panelAlert"
       class="mb-5"
-      :variant="panelAlert.level === 'error' ? 'destructive' : 'default'"
-      :class="panelAlert.level === 'success' ? 'border-success/40 text-success' : ''"
+      :variant="pageAlertVariant(panelAlert.level)"
+      :class="pageAlertToneClass(panelAlert.level)"
     >
       <AlertDescription>{{ panelAlert.message }}</AlertDescription>
     </Alert>
 
-    <div class="mb-6 flex flex-col gap-4 md:flex-row md:items-center" :class="embedded ? 'md:justify-end' : 'md:justify-between'">
-      <div v-if="!embedded">
+    <div class="mb-5 flex flex-col gap-3 md:flex-row md:items-center" :class="embedded ? 'md:justify-end' : 'md:justify-between'">
+      <div v-if="!embedded" class="min-w-0">
         <h2 class="text-xl font-bold text-foreground">{{ t('personalCenter.reseller.productSettings.title') }}</h2>
-        <p class="mt-1 text-sm text-muted-foreground">{{ t('personalCenter.reseller.productSettings.subtitle') }}</p>
+        <p class="mt-1 text-sm text-ink-secondary">{{ t('personalCenter.reseller.productSettings.subtitle') }}</p>
       </div>
       <Button type="button" variant="outline" size="sm" :disabled="loading" @click="loadRows(pagination.page)">
         {{ t('orders.filters.refresh') }}
       </Button>
     </div>
 
-    <div class="mb-4 grid grid-cols-1 gap-3 md:grid-cols-[1fr_auto]">
+    <div class="mb-4 grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
       <Input
         v-model.trim="filters.keyword"
         type="text"
+        class="min-h-11 text-base sm:text-sm"
         :placeholder="t('personalCenter.reseller.productSettings.searchPlaceholder')"
         @keyup.enter="searchRows"
       />
-      <Button type="button" :disabled="loading" @click="searchRows">
+      <Button type="button" class="min-h-11 font-semibold" :disabled="loading" @click="searchRows">
         {{ t('orders.filters.search') }}
       </Button>
     </div>
 
-    <div v-if="loading" class="space-y-3">
-      <div v-for="idx in 3" :key="idx" class="h-20 animate-pulse rounded-xl border bg-muted"></div>
+    <div v-if="loading" class="space-y-3" aria-busy="true">
+      <div v-for="idx in 3" :key="idx" aria-hidden="true" class="theme-skeleton h-20 rounded-md border border-border"></div>
     </div>
 
-    <div v-else-if="rows.length === 0" class="rounded-xl border border-dashed px-4 py-8 text-sm text-muted-foreground">
+    <div v-else-if="rows.length === 0" class="rounded-md border border-dashed border-hairline-strong px-4 py-8 text-center text-sm text-ink-secondary">
       {{ t('personalCenter.reseller.productSettings.empty') }}
     </div>
 
@@ -44,17 +45,17 @@
         v-for="row in rows"
         :id="`reseller-product-row-${row.product.id}`"
         :key="row.product.id"
-        class="rounded-xl border bg-card p-4 shadow-sm"
+        class="rounded-lg border border-border bg-card p-4 shadow-[var(--ui-shadow-1)]"
       >
         <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
-              <div class="truncate font-bold text-foreground">{{ getProductTitle({ ...row.product.title, ...row.product_setting?.title }) }}</div>
+              <div class="font-bold text-foreground [overflow-wrap:anywhere]">{{ getProductTitle({ ...row.product.title, ...row.product_setting?.title }) }}</div>
               <Badge :variant="countListedSkus(row) > 0 ? 'success' : 'neutral'" size="xs">
                 {{ countListedSkus(row) > 0 ? t('personalCenter.reseller.productSettings.displayed') : t('personalCenter.reseller.productSettings.hidden') }}
               </Badge>
             </div>
-            <div class="mt-1 break-all text-xs text-muted-foreground">#{{ row.product.id }} / {{ row.product.slug }}</div>
+            <div class="mt-1 font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">#{{ row.product.id }} / {{ row.product.slug }}</div>
           </div>
           <Button
             type="button"
@@ -66,32 +67,32 @@
           </Button>
         </div>
         <div class="mt-4 grid gap-3 sm:grid-cols-3">
-          <div class="rounded-lg border bg-muted/30 px-3 py-2">
-            <div class="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{{ t('personalCenter.reseller.productSettings.basePrice') }}</div>
-            <div class="mt-1 font-mono text-sm font-bold text-foreground">{{ row.product.base_price_amount ?? row.product.price_amount }}</div>
+          <div class="rounded-md border border-border bg-secondary/50 px-3 py-2.5">
+            <div class="text-xs font-medium text-muted-foreground">{{ t('personalCenter.reseller.productSettings.basePrice') }}</div>
+            <div class="mt-1 font-mono text-sm font-bold tabular-nums whitespace-nowrap text-foreground">{{ row.product.base_price_amount ?? row.product.price_amount }}</div>
           </div>
-          <div class="rounded-lg border border-primary/20 bg-primary/5 px-3 py-2">
-            <div class="text-[11px] font-semibold uppercase tracking-[0.12em] text-primary">{{ t('personalCenter.reseller.productSettings.effectivePrice') }}</div>
-            <div class="mt-1 font-mono text-sm font-bold text-primary">{{ summarizeProductEffectivePrice(row) }}</div>
+          <div class="rounded-md border border-border bg-primary-soft px-3 py-2.5">
+            <div class="text-xs font-medium text-leaf">{{ t('personalCenter.reseller.productSettings.effectivePrice') }}</div>
+            <div class="mt-1 font-mono text-sm font-bold tabular-nums whitespace-nowrap text-foreground">{{ summarizeProductEffectivePrice(row) }}</div>
             <Alert v-if="summarizeProductEffectivePrice(row) === '-'" variant="destructive" class="mt-2"><AlertDescription>{{ t('personalCenter.reseller.productSettings.priceNotSetHint') }}</AlertDescription></Alert>
           </div>
-          <div class="rounded-lg border bg-muted/30 px-3 py-2">
-            <div class="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{{ t('personalCenter.reseller.productSettings.listedSkuCount') }}</div>
-            <div class="mt-1 font-mono text-sm font-bold text-foreground">{{ countListedSkus(row) }} / {{ countActiveSkus(row) }}</div>
+          <div class="rounded-md border border-border bg-secondary/50 px-3 py-2.5">
+            <div class="text-xs font-medium text-muted-foreground">{{ t('personalCenter.reseller.productSettings.listedSkuCount') }}</div>
+            <div class="mt-1 font-mono text-sm font-bold tabular-nums whitespace-nowrap text-foreground">{{ countListedSkus(row) }} / {{ countActiveSkus(row) }}</div>
           </div>
         </div>
 
         <div
           v-if="editing?.product.id === row.product.id"
           data-testid="reseller-product-editor"
-          class="mt-4 rounded-xl border bg-muted/30 p-4"
+          class="mt-4 rounded-md border border-border bg-secondary/40 p-4"
         >
-          <div class="mb-4 flex items-center justify-between gap-3">
+          <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div class="min-w-0">
-              <h3 class="truncate text-base font-bold text-foreground">{{ t('personalCenter.reseller.productSettings.editorTitle') }}</h3>
+              <h3 class="text-base font-bold text-foreground">{{ t('personalCenter.reseller.productSettings.editorTitle') }}</h3>
               <div class="mt-1 flex flex-wrap items-center gap-2">
-                <span class="truncate text-xs text-muted-foreground">{{ getProductTitle(editing.product.title) }}</span>
-                <Badge variant="accent" size="xs">{{ t('personalCenter.reseller.productSettings.effectivePrice') }} {{ summarizeProductEffectivePrice(editing) }}</Badge>
+                <span class="text-xs text-ink-secondary [overflow-wrap:anywhere]">{{ getProductTitle(editing.product.title) }}</span>
+                <Badge variant="accent" size="xs" class="font-mono tabular-nums">{{ t('personalCenter.reseller.productSettings.effectivePrice') }} {{ summarizeProductEffectivePrice(editing) }}</Badge>
               </div>
             </div>
             <Button type="button" variant="outline" size="sm" :disabled="saving || imageUploads > 0" @click="closeEditor">
@@ -99,20 +100,20 @@
             </Button>
           </div>
 
-          <div v-if="detailLoading" class="h-24 animate-pulse rounded-xl border bg-muted"></div>
+          <div v-if="detailLoading" class="theme-skeleton h-24 rounded-md border border-border" aria-busy="true" aria-hidden="true"></div>
           <div v-else class="space-y-4">
             <fieldset class="space-y-3" :disabled="saving">
-              <p class="text-sm font-medium">{{ t('personalCenter.reseller.productSettings.customTitle') }}</p>
+              <p class="text-sm font-semibold text-foreground">{{ t('personalCenter.reseller.productSettings.customTitle') }}</p>
               <p class="text-xs text-muted-foreground">{{ t('personalCenter.reseller.productSettings.titleHint') }}</p>
-              <label v-for="lang in resellerLocales" :key="lang" class="block space-y-1">
-                <span class="text-xs text-muted-foreground">{{ t(`personalCenter.reseller.productSettings.titleLocales.${lang}`) }}</span>
-                <Input v-model="productTitle[lang]" :maxlength="200" :placeholder="editing.product.title[lang] || getProductTitle(editing.product.title)" />
+              <label v-for="lang in resellerLocales" :key="lang" class="block space-y-1.5">
+                <span class="text-xs font-medium text-ink-secondary">{{ t(`personalCenter.reseller.productSettings.titleLocales.${lang}`) }}</span>
+                <Input v-model="productTitle[lang]" :maxlength="200" class="min-h-11 text-base sm:text-sm" :placeholder="editing.product.title[lang] || getProductTitle(editing.product.title)" />
               </label>
             </fieldset>
             <fieldset class="space-y-3" :disabled="saving || imageUploads > 0">
-              <p class="text-sm font-medium">{{ t('personalCenter.reseller.productSettings.images') }}</p>
+              <p class="text-sm font-semibold text-foreground">{{ t('personalCenter.reseller.productSettings.images') }}</p>
               <p class="text-xs text-muted-foreground">{{ t('personalCenter.reseller.productSettings.imagesHint') }}</p>
-              <div class="rounded-xl border-2 border-dashed border-border p-4 transition-colors hover:border-primary/40">
+              <div class="rounded-md border border-dashed border-hairline-strong bg-card p-4 transition-colors duration-[var(--ui-duration-fast)] hover:border-leaf">
                 <div class="flex flex-wrap gap-3">
                   <ResellerImageField
                     v-for="(_, index) in productImages"
@@ -135,7 +136,7 @@
               :invalid="previewInvalidFor(0)"
               :error-code="previewErrorFor(0)"
             />
-            <div v-for="sku in editing.skus" :key="sku.id" class="rounded-xl border bg-card p-3">
+            <div v-for="sku in editing.skus" :key="sku.id" class="rounded-md border border-border bg-card p-3.5">
               <ResellerProductRuleEditor
                 :model-value="skuFormFor(sku.id)"
                 :label="buildSkuLabel(sku)"
@@ -146,11 +147,11 @@
                 @update:model-value="updateSkuForm(sku.id, $event)"
               />
             </div>
-            <div class="flex flex-wrap gap-3">
-              <Button type="button" :disabled="saving || imageUploads > 0" @click="saveEditing">
+            <div class="flex flex-wrap gap-2.5 pt-1">
+              <Button type="button" class="min-h-11 font-semibold" :disabled="saving || imageUploads > 0" @click="saveEditing">
                 {{ saving ? t('personalCenter.reseller.productSettings.saving') : t('personalCenter.reseller.productSettings.save') }}
               </Button>
-              <Button type="button" variant="outline" :disabled="saving || imageUploads > 0" @click="resetProductRule">
+              <Button type="button" variant="outline" class="min-h-11 font-semibold" :disabled="saving || imageUploads > 0" @click="resetProductRule">
                 {{ t('personalCenter.reseller.productSettings.resetProductRule') }}
               </Button>
             </div>
@@ -163,7 +164,7 @@
       <Button type="button" variant="outline" size="sm" :disabled="pagination.page <= 1" @click="goPage(pagination.page - 1)">
         {{ t('orders.prevPage') }}
       </Button>
-      <span class="rounded-full border bg-card px-4 py-1.5 text-sm text-muted-foreground">
+      <span class="rounded-md border border-border bg-secondary px-4 py-2 font-mono text-sm tabular-nums text-ink-secondary" aria-live="polite">
         {{ t('orders.pageInfo', { page: pagination.page, total: pagination.total_page }) }}
       </span>
       <Button type="button" variant="outline" size="sm" :disabled="pagination.page >= pagination.total_page" @click="goPage(pagination.page + 1)">
@@ -191,7 +192,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { type PageAlert } from '../../utils/alerts'
+import { pageAlertToneClass, pageAlertVariant, type PageAlert } from '../../utils/alerts'
 import { getLocalizedText, normalizeLocalizedTextForForm, resellerLocales } from '../../utils/resellerSiteConfig'
 import {
   buildResellerProductSettingPayload,
@@ -334,8 +335,9 @@ watch(
 
 const scrollProductRowIntoView = async (productID: number) => {
   await nextTick()
+  const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   document.getElementById(`reseller-product-row-${productID}`)?.scrollIntoView({
-    behavior: 'smooth',
+    behavior: reduced ? 'auto' : 'smooth',
     block: 'nearest',
   })
 }

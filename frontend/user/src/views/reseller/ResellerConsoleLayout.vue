@@ -1,13 +1,13 @@
 <template>
-  <div class="flex min-h-screen flex-col bg-background">
+  <div class="flex min-h-screen flex-col bg-background text-foreground">
     <ResellerConsoleTopbar :title="currentTitle" :nav-groups="navGroups" />
 
-    <div class="mx-auto flex w-full max-w-7xl flex-1 gap-6 px-0 lg:px-6 lg:py-6">
-      <aside class="hidden w-60 shrink-0 lg:block">
-        <div class="sticky top-20 rounded-2xl border border-border/80 bg-card/90 backdrop-blur-xl p-3 shadow-sm">
-          <nav class="space-y-4">
+    <div class="theme-container flex flex-1 gap-6 py-5 lg:py-6">
+      <aside class="hidden w-[224px] shrink-0 lg:block">
+        <div class="sticky top-20 rounded-lg border border-border bg-card p-2.5 shadow-[var(--ui-shadow-1)]">
+          <nav :aria-label="t('resellerConsole.title')" class="space-y-4">
             <div v-for="group in navGroups" :key="group.key">
-              <p class="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+              <p class="px-3 pb-1.5 text-xs font-semibold text-muted-foreground">
                 {{ group.title }}
               </p>
               <div class="space-y-1">
@@ -15,17 +15,19 @@
                   v-for="item in group.items"
                   :key="item.to"
                   :to="item.to"
-                  class="group relative flex items-center gap-2.5 rounded-xl py-2 pl-4 pr-3 text-sm font-medium transition-all duration-150"
+                  :aria-current="isActive(item.to) ? 'page' : undefined"
+                  class="group relative flex min-h-11 items-center gap-2.5 rounded-md py-2 ps-4 pe-3 text-sm font-semibold transition-[background-color,color] duration-[var(--ui-duration-fast)] ease-out"
                   :class="isActive(item.to)
-                    ? 'bg-primary/10 text-primary font-semibold'
-                    : 'text-muted-foreground hover:bg-secondary/80 hover:text-foreground'"
+                    ? 'bg-primary-soft text-leaf'
+                    : 'text-ink-secondary hover:bg-secondary hover:text-foreground'"
                 >
                   <span
-                    class="absolute left-0 top-1/2 h-4 w-1 -translate-y-1/2 rounded-r-full transition-all"
-                    :class="isActive(item.to) ? 'bg-primary' : 'bg-transparent'"
+                    aria-hidden="true"
+                    class="absolute start-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-e-sm transition-colors duration-[var(--ui-duration-fast)]"
+                    :class="isActive(item.to) ? 'bg-leaf' : 'bg-transparent'"
                   ></span>
-                  <component :is="item.icon" class="h-4.5 w-4.5 shrink-0" />
-                  <span class="truncate">{{ item.label }}</span>
+                  <component :is="item.icon" class="h-[18px] w-[18px] shrink-0" :stroke-width="isActive(item.to) ? 2 : 1.75" aria-hidden="true" />
+                  <span class="min-w-0 truncate">{{ item.label }}</span>
                 </RouterLink>
               </div>
             </div>
@@ -33,16 +35,16 @@
         </div>
       </aside>
 
-      <main class="min-w-0 flex-1 px-4 py-6 lg:px-0 lg:py-0">
+      <main class="min-w-0 flex-1">
         <ResellerPageState v-if="!profileReady || profileLoading" loading :title="t('resellerConsole.common.loading')" />
         <RouterView v-else-if="canRenderCurrentModule" />
         <Card v-else class="p-6 sm:p-8">
           <div class="mx-auto max-w-xl text-center">
-            <span class="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <span class="mx-auto flex h-12 w-12 items-center justify-center rounded-lg bg-primary-soft text-leaf" aria-hidden="true">
               <ClipboardCheck class="h-6 w-6" />
             </span>
             <h2 class="mt-4 text-lg font-bold text-foreground">{{ t('resellerConsole.dashboard.inactiveTitle') }}</h2>
-            <p class="mt-2 text-sm text-muted-foreground">{{ t('resellerConsole.dashboard.inactiveDescription') }}</p>
+            <p class="mt-2 text-sm text-ink-secondary">{{ t('resellerConsole.dashboard.inactiveDescription') }}</p>
             <Button as-child class="mt-5">
               <RouterLink to="/reseller/apply">{{ t('resellerConsole.nav.apply') }}</RouterLink>
             </Button>

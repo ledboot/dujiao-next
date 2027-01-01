@@ -1,12 +1,12 @@
 <template>
-  <div role="note" class="mt-4 w-full max-w-xl rounded-xl border-2 border-warning/60 bg-warning/10 p-4 text-center text-foreground">
+  <div role="note" class="mt-4 w-full max-w-xl rounded-xl border border-warning/45 bg-warning-soft p-4 text-center text-foreground classic:rounded-lg">
     <div class="flex items-center justify-center gap-2 text-sm font-bold text-warning">
-      <TriangleAlert class="h-5 w-5 shrink-0" aria-hidden="true" />
+      <TriangleAlert class="h-5 w-5 shrink-0" :stroke-width="1.75" aria-hidden="true" />
       <p>{{ t('payment.pay502AmountNoticeTitle') }}</p>
     </div>
-    <p class="my-2 break-words text-3xl font-bold tabular-nums">{{ amount }}</p>
-    <p class="mb-2 text-sm font-semibold">{{ t('payment.pay502ValidityHint') }}</p>
-    <p class="text-sm leading-relaxed">{{ t('payment.pay502AmountNoticeHint') }}</p>
+    <p class="my-2 font-mono text-2xl font-bold tabular-nums text-foreground [overflow-wrap:anywhere] sm:text-3xl">{{ amount }}</p>
+    <p class="mb-1.5 text-sm font-semibold text-foreground text-pretty">{{ t('payment.pay502ValidityHint') }}</p>
+    <p class="text-sm leading-relaxed text-ink-secondary text-pretty">{{ t('payment.pay502AmountNoticeHint') }}</p>
   </div>
 </template>
 

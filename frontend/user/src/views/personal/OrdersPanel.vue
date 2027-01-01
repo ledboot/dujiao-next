@@ -1,33 +1,49 @@
 <template>
-  <div class="space-y-4">
+  <div class="space-y-5">
     <PanelHeading :title="t('orders.title')" :description="t('orders.subtitle')" :icon="ShoppingBag">
       <template #actions>
-        <Badge variant="neutral" size="sm" class="rounded-full">
+        <Badge variant="neutral" size="sm" class="font-mono tabular-nums">
           {{ t('orders.pageInfo', { page: activePagination.page, total: activePagination.total_page }) }}
         </Badge>
-        <Button as-child variant="ghost" size="sm" class="rounded-full">
+        <Button as-child variant="outline" size="sm">
           <router-link to="/products">{{ t('orders.continueShopping') }}</router-link>
         </Button>
       </template>
     </PanelHeading>
 
     <!-- Tab 切换 -->
-    <div class="flex rounded-xl border bg-card overflow-hidden">
+    <div class="grid grid-cols-2 rounded-xl border border-border bg-card p-1 classic:rounded-md">
       <button
         type="button"
-        class="flex-1 py-3 text-sm font-semibold text-center transition-colors"
-        :class="activeTab === 'product' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
+        :aria-pressed="activeTab === 'product'"
+        class="relative min-h-11 rounded-lg px-3 py-2 text-center text-sm font-semibold transition-[background-color,color] duration-[var(--ui-duration-fast)] classic:rounded-sm"
+        :class="activeTab === 'product'
+          ? 'bg-primary text-primary-foreground classic:bg-primary-soft classic:text-leaf'
+          : 'text-ink-secondary hover:bg-secondary hover:text-foreground'"
         @click="switchTab('product')"
       >
         {{ t('orders.tabs.product') }}
+        <span
+          v-if="activeTab === 'product'"
+          aria-hidden="true"
+          class="hidden classic:block absolute inset-x-4 bottom-0 h-[3px] rounded-t-sm bg-leaf"
+        ></span>
       </button>
       <button
         type="button"
-        class="flex-1 py-3 text-sm font-semibold text-center transition-colors"
-        :class="activeTab === 'recharge' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'"
+        :aria-pressed="activeTab === 'recharge'"
+        class="relative min-h-11 rounded-lg px-3 py-2 text-center text-sm font-semibold transition-[background-color,color] duration-[var(--ui-duration-fast)] classic:rounded-sm"
+        :class="activeTab === 'recharge'
+          ? 'bg-primary text-primary-foreground classic:bg-primary-soft classic:text-leaf'
+          : 'text-ink-secondary hover:bg-secondary hover:text-foreground'"
         @click="switchTab('recharge')"
       >
         {{ t('orders.tabs.recharge') }}
+        <span
+          v-if="activeTab === 'recharge'"
+          aria-hidden="true"
+          class="hidden classic:block absolute inset-x-4 bottom-0 h-[3px] rounded-t-sm bg-leaf"
+        ></span>
       </button>
     </div>
 
@@ -40,24 +56,24 @@
         <StatCard :label="t('orders.stats.finished')" :value="finishedCount" :icon="CheckCircle2" tone="success" mono />
       </div>
 
-      <div class="rounded-2xl border bg-card p-4 shadow-sm">
+      <div class="rounded-2xl border border-border bg-card p-4 shadow-sm classic:rounded-lg classic:shadow-[var(--ui-shadow-1)]">
         <div class="flex flex-col gap-3 lg:flex-row lg:items-end">
-          <div class="w-full lg:max-w-sm">
-            <Label class="mb-1 block text-xs font-semibold text-muted-foreground">{{ t('orders.filters.keyword') }}</Label>
+          <div class="w-full min-w-0 lg:max-w-sm">
+            <Label class="mb-1.5 block text-xs font-semibold text-ink-secondary">{{ t('orders.filters.keyword') }}</Label>
             <Input
               v-model="orderFilters.orderNo"
               type="text"
               :placeholder="t('orders.filters.orderNoPlaceholder')"
-              class="h-11"
+              class="min-h-11 text-base sm:text-sm"
               @input="handleOrderNoInput"
               @keyup.enter="applyOrderFilters"
             />
           </div>
 
           <div class="w-full lg:w-56">
-            <Label class="mb-1 block text-xs font-semibold text-muted-foreground">{{ t('orders.filters.status') }}</Label>
+            <Label class="mb-1.5 block text-xs font-semibold text-ink-secondary">{{ t('orders.filters.status') }}</Label>
             <Select v-model="orderStatusProxy">
-              <SelectTrigger class="h-11 w-full"><SelectValue /></SelectTrigger>
+              <SelectTrigger class="min-h-11 w-full"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem v-for="item in orderStatusOptions" :key="item.value || 'all'" :value="item.value || 'all'">
                   {{ item.label }}
@@ -67,13 +83,13 @@
           </div>
 
           <div class="flex w-full flex-wrap items-center gap-2 lg:w-auto">
-            <Button type="button" class="h-11 font-bold" @click="applyOrderFilters">
+            <Button type="button" class="min-h-11 font-semibold" @click="applyOrderFilters">
               {{ t('orders.filters.search') }}
             </Button>
-            <Button type="button" variant="outline" class="h-11 font-semibold" @click="resetOrderFilters">
+            <Button type="button" variant="outline" class="min-h-11 font-semibold" @click="resetOrderFilters">
               {{ t('orders.filters.reset') }}
             </Button>
-            <Button type="button" variant="outline" class="h-11 font-semibold" @click="refreshOrdersCurrentPage">
+            <Button type="button" variant="outline" class="min-h-11 font-semibold" @click="refreshOrdersCurrentPage">
               {{ t('orders.filters.refresh') }}
             </Button>
           </div>
@@ -84,8 +100,8 @@
         </div>
       </div>
 
-      <div v-if="orderLoading" class="space-y-4">
-        <div v-for="i in 3" :key="i" class="h-24 animate-pulse rounded-2xl border bg-muted"></div>
+      <div v-if="orderLoading" class="space-y-3" aria-busy="true">
+        <div v-for="i in 3" :key="i" aria-hidden="true" class="theme-skeleton h-24 rounded-lg border border-border"></div>
       </div>
 
       <EmptyState
@@ -96,28 +112,33 @@
         action-to="/products"
       />
 
-      <div v-else class="space-y-4">
-        <div
+      <div v-else class="space-y-3">
+        <article
           v-for="order in orders"
           :key="order.order_no"
-          class="rounded-2xl border bg-card p-6 shadow-sm transition-all transition hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md"
+          class="rounded-2xl border border-border bg-card p-5 shadow-sm transition-[border-color,background-color] duration-[var(--ui-duration-fast)] hover:border-hairline-strong classic:rounded-lg classic:shadow-[var(--ui-shadow-1)] sm:p-6"
         >
           <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div>
-              <div class="text-xs uppercase tracking-[0.16em] text-muted-foreground">{{ t('orders.orderNo') }}：{{ order.order_no }}</div>
-              <div class="mt-2 text-lg font-bold text-foreground"><span class="mr-2 text-xs font-normal text-muted-foreground">{{ t(order.paid_at ? 'orderDetail.amountTotal' : 'orderDetail.amountPayable') }}</span>{{ formatMoney(orderDisplayAmount(order), order.currency) }}</div>
-              <div v-if="hasDiscount(order)" class="mt-2 flex flex-wrap gap-2 text-xs text-muted-foreground">
-                <Badge v-if="hasDiscountAmount(order.discount_amount)" variant="success" size="sm">
+            <div class="min-w-0">
+              <div class="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                {{ t('orders.orderNo') }}：<bdi class="font-mono text-ink-secondary">{{ order.order_no }}</bdi>
+              </div>
+              <div class="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                <span class="text-xs text-muted-foreground">{{ t(order.paid_at ? 'orderDetail.amountTotal' : 'orderDetail.amountPayable') }}</span>
+                <span class="font-mono text-lg font-bold tabular-nums whitespace-nowrap text-foreground">{{ formatMoney(orderDisplayAmount(order), order.currency) }}</span>
+              </div>
+              <div v-if="hasDiscount(order)" class="mt-2 flex flex-wrap gap-2 text-xs">
+                <Badge v-if="hasDiscountAmount(order.discount_amount)" variant="success" size="sm" class="font-mono tabular-nums">
                   {{ t('orderDetail.couponDiscountLabel') }}：{{ formatDiscountMoney(order.discount_amount, order.currency) }}
                 </Badge>
-                <Badge v-if="hasDiscountAmount(order.promotion_discount_amount)" variant="danger" size="sm">
+                <Badge v-if="hasDiscountAmount(order.promotion_discount_amount)" variant="danger" size="sm" class="font-mono tabular-nums">
                   {{ t('orderDetail.promotionDiscountLabel') }}：{{ formatDiscountMoney(order.promotion_discount_amount, order.currency) }}
                 </Badge>
               </div>
-              <div class="mt-2 text-xs text-muted-foreground">{{ formatDate(order.created_at) }}</div>
+              <div class="mt-2 font-mono text-xs tabular-nums text-muted-foreground">{{ formatDate(order.created_at) }}</div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-3">
+            <div class="flex flex-wrap items-center gap-2.5">
               <Badge :variant="statusVariant(order.status)" size="sm">
                 {{ statusLabel(order.status) }}
               </Badge>
@@ -129,7 +150,7 @@
               </Button>
             </div>
           </div>
-        </div>
+        </article>
       </div>
 
       <PaginationNav
@@ -149,24 +170,24 @@
         <StatCard :label="t('orders.stats.pendingPayment')" :value="rechargePendingCount" :icon="Clock" tone="warning" mono />
       </div>
 
-      <div class="rounded-2xl border bg-card p-4 shadow-sm">
+      <div class="rounded-2xl border border-border bg-card p-4 shadow-sm classic:rounded-lg classic:shadow-[var(--ui-shadow-1)]">
         <div class="flex flex-col gap-3 lg:flex-row lg:items-end">
-          <div class="w-full lg:max-w-sm">
-            <Label class="mb-1 block text-xs font-semibold text-muted-foreground">{{ t('orders.rechargeFilters.keyword') }}</Label>
+          <div class="w-full min-w-0 lg:max-w-sm">
+            <Label class="mb-1.5 block text-xs font-semibold text-ink-secondary">{{ t('orders.rechargeFilters.keyword') }}</Label>
             <Input
               v-model="rechargeFilters.rechargeNo"
               type="text"
               :placeholder="t('orders.rechargeFilters.rechargeNoPlaceholder')"
-              class="h-11"
+              class="min-h-11 text-base sm:text-sm"
               @input="handleRechargeNoInput"
               @keyup.enter="applyRechargeFilters"
             />
           </div>
 
           <div class="w-full lg:w-56">
-            <Label class="mb-1 block text-xs font-semibold text-muted-foreground">{{ t('orders.filters.status') }}</Label>
+            <Label class="mb-1.5 block text-xs font-semibold text-ink-secondary">{{ t('orders.filters.status') }}</Label>
             <Select v-model="rechargeStatusProxy">
-              <SelectTrigger class="h-11 w-full"><SelectValue /></SelectTrigger>
+              <SelectTrigger class="min-h-11 w-full"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem v-for="item in rechargeStatusOptions" :key="item.value || 'all'" :value="item.value || 'all'">
                   {{ item.label }}
@@ -176,21 +197,21 @@
           </div>
 
           <div class="flex w-full flex-wrap items-center gap-2 lg:w-auto">
-            <Button type="button" class="h-11 font-bold" @click="applyRechargeFilters">
+            <Button type="button" class="min-h-11 font-semibold" @click="applyRechargeFilters">
               {{ t('orders.filters.search') }}
             </Button>
-            <Button type="button" variant="outline" class="h-11 font-semibold" @click="resetRechargeFilters">
+            <Button type="button" variant="outline" class="min-h-11 font-semibold" @click="resetRechargeFilters">
               {{ t('orders.filters.reset') }}
             </Button>
-            <Button type="button" variant="outline" class="h-11 font-semibold" @click="refreshRechargeCurrentPage">
+            <Button type="button" variant="outline" class="min-h-11 font-semibold" @click="refreshRechargeCurrentPage">
               {{ t('orders.filters.refresh') }}
             </Button>
           </div>
         </div>
       </div>
 
-      <div v-if="rechargeLoading" class="space-y-4">
-        <div v-for="i in 3" :key="i" class="h-24 animate-pulse rounded-2xl border bg-muted"></div>
+      <div v-if="rechargeLoading" class="space-y-3" aria-busy="true">
+        <div v-for="i in 3" :key="i" aria-hidden="true" class="theme-skeleton h-24 rounded-lg border border-border"></div>
       </div>
 
       <EmptyState
@@ -201,20 +222,22 @@
         action-to="/me/wallet"
       />
 
-      <div v-else class="space-y-4">
-        <div
+      <div v-else class="space-y-3">
+        <article
           v-for="ro in rechargeOrders"
           :key="ro.recharge_no"
-          class="rounded-2xl border bg-card p-6 shadow-sm transition-all transition hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md"
+          class="rounded-2xl border border-border bg-card p-5 shadow-sm transition-[border-color,background-color] duration-[var(--ui-duration-fast)] hover:border-hairline-strong classic:rounded-lg classic:shadow-[var(--ui-shadow-1)] sm:p-6"
         >
           <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div>
-              <div class="text-xs uppercase tracking-[0.16em] text-muted-foreground">{{ t('personalCenter.wallet.rechargeNoLabel') }}：{{ ro.recharge_no }}</div>
-              <div class="mt-2 text-lg font-bold text-foreground">{{ formatMoney(ro.amount, ro.currency) }}</div>
-              <div class="mt-2 text-xs text-muted-foreground">{{ formatDate(ro.created_at) }}</div>
+            <div class="min-w-0">
+              <div class="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                {{ t('personalCenter.wallet.rechargeNoLabel') }}：<bdi class="font-mono text-ink-secondary">{{ ro.recharge_no }}</bdi>
+              </div>
+              <div class="mt-2 font-mono text-lg font-bold tabular-nums whitespace-nowrap text-foreground">{{ formatMoney(ro.amount, ro.currency) }}</div>
+              <div class="mt-2 font-mono text-xs tabular-nums text-muted-foreground">{{ formatDate(ro.created_at) }}</div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-3">
+            <div class="flex flex-wrap items-center gap-2.5">
               <Badge :variant="rechargeStatusVariant(ro.status)" size="sm">
                 {{ rechargeStatusText(ro.status) }}
               </Badge>
@@ -226,7 +249,7 @@
               </Button>
             </div>
           </div>
-        </div>
+        </article>
       </div>
 
       <PaginationNav

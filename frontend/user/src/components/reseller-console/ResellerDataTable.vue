@@ -1,5 +1,5 @@
 <template>
-  <div class="overflow-hidden rounded-xl border bg-card shadow-sm">
+  <div class="overflow-hidden rounded-lg border border-border bg-card shadow-[var(--ui-shadow-1)]">
     <Table>
       <slot />
     </Table>

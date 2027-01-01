@@ -1,41 +1,41 @@
 <template>
   <nav
-    class="text-sm text-muted-foreground font-medium"
+    class="text-sm font-medium text-ink-secondary"
     :aria-label="t('breadcrumb.label')"
   >
     <!-- Desktop: full breadcrumb trail -->
-    <ol class="hidden md:flex items-center space-x-2 flex-wrap">
-      <li v-for="(item, idx) in items" :key="idx" class="flex items-center space-x-2">
+    <ol class="hidden md:flex flex-wrap items-center gap-x-2 gap-y-1">
+      <li v-for="(item, idx) in items" :key="idx" class="flex items-center gap-2 min-w-0">
         <router-link
           v-if="item.to && idx < items.length - 1"
           :to="item.to"
-          class="text-muted-foreground transition-colors hover:text-foreground"
+          class="inline-flex min-h-8 items-center text-ink-secondary underline-offset-[3px] transition-colors duration-[var(--ui-duration-fast)] hover:text-foreground hover:underline"
         >{{ item.label }}</router-link>
         <span
           v-else
-          class="text-foreground truncate max-w-[240px]"
+          class="text-foreground font-semibold truncate max-w-[280px]"
           :aria-current="idx === items.length - 1 ? 'page' : undefined"
         >{{ item.label }}</span>
-        <span v-if="idx < items.length - 1" aria-hidden="true" class="text-muted-foreground/60">/</span>
+        <span v-if="idx < items.length - 1" aria-hidden="true" class="text-muted-foreground">/</span>
       </li>
     </ol>
 
-    <!-- Mobile: compact back-style -->
-    <div class="md:hidden flex items-center gap-2">
+    <!-- Mobile: compact back-to-parent + current label -->
+    <div class="md:hidden flex items-center gap-1.5 min-w-0">
       <button
         v-if="parent"
         type="button"
-        class="inline-flex items-center gap-1.5 text-muted-foreground transition-colors hover:text-foreground active:opacity-70"
+        class="inline-flex min-h-11 shrink-0 items-center gap-1 -ml-1.5 px-1.5 rounded-md text-leaf transition-colors duration-[var(--ui-duration-fast)] hover:bg-secondary hover:text-foreground"
         :aria-label="t('breadcrumb.back', { name: parent.label })"
         @click="handleBack"
       >
-        <ChevronLeft class="w-4 h-4 shrink-0" :stroke-width="2" aria-hidden="true" />
-        <span class="truncate max-w-[40vw]">{{ parent.label }}</span>
+        <ChevronLeft class="size-4 shrink-0" :stroke-width="2" aria-hidden="true" />
+        <span class="truncate max-w-[42vw]">{{ parent.label }}</span>
       </button>
-      <span v-if="parent && current" aria-hidden="true" class="text-muted-foreground/60">/</span>
+      <span v-if="parent && current" aria-hidden="true" class="shrink-0 text-muted-foreground">/</span>
       <span
         v-if="current"
-        class="text-foreground truncate flex-1"
+        class="min-w-0 flex-1 truncate font-medium text-foreground"
         aria-current="page"
       >{{ current.label }}</span>
     </div>

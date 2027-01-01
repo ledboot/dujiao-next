@@ -4,10 +4,10 @@
       <TooltipTrigger as-child>
         <button
           type="button"
-          class="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full align-middle text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          class="inline-flex h-11 w-11 -mx-2.5 -my-2.5 shrink-0 items-center justify-center rounded-md align-middle text-muted-foreground transition-colors duration-[var(--ui-duration-fast)] hover:text-foreground"
           :aria-label="text"
         >
-          <Info class="h-4 w-4" />
+          <Info class="h-4 w-4" aria-hidden="true" />
         </button>
       </TooltipTrigger>
       <TooltipContent class="max-w-xs leading-relaxed">

@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-6">
-    <div class="rounded-2xl border bg-card p-7 shadow-sm">
+    <div class="rounded-2xl border border-border bg-card p-5 shadow-sm classic:rounded-lg classic:shadow-[var(--ui-shadow-1)] sm:p-6">
       <PanelHeading :title="t('personalCenter.affiliate.title')" :description="t('personalCenter.affiliate.subtitle')" :icon="Megaphone">
         <template #actions>
           <Badge variant="accent" size="sm">{{ t('personalCenter.tabs.affiliate') }}</Badge>
@@ -11,70 +11,70 @@
         <AlertDescription>{{ panelAlert.message }}</AlertDescription>
       </Alert>
 
-      <div v-if="loading" class="space-y-3">
-        <div v-for="idx in 3" :key="idx" class="h-16 animate-pulse rounded-xl border bg-muted"></div>
+      <div v-if="loading" class="space-y-3" aria-busy="true">
+        <div v-for="idx in 3" :key="idx" aria-hidden="true" class="theme-skeleton h-16 rounded-md border border-border"></div>
       </div>
 
       <template v-else-if="dashboard?.opened">
-        <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <div class="rounded-xl border p-4 md:col-span-2">
-            <div class="text-xs text-muted-foreground">{{ t('personalCenter.affiliate.affiliateCode') }}</div>
+        <div class="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-3">
+          <div class="rounded-md border border-border bg-secondary/40 p-4 md:col-span-2">
+            <div class="text-xs font-medium text-muted-foreground">{{ t('personalCenter.affiliate.affiliateCode') }}</div>
             <div class="mt-2 flex flex-wrap items-center gap-2">
-              <span class="rounded-lg border border-border bg-muted/30 px-2 py-1 font-mono text-sm text-foreground">{{ dashboard?.affiliate_code || '-' }}</span>
+              <span class="rounded-sm border border-border bg-card px-2.5 py-1.5 font-mono text-sm font-semibold text-foreground">{{ dashboard?.affiliate_code || '-' }}</span>
               <Button type="button" variant="outline" size="sm" @click="copyPromotionUrl">
                 {{ t('personalCenter.affiliate.copyPromotionUrl') }}
               </Button>
             </div>
-            <div class="mt-3 text-xs text-muted-foreground break-all">{{ promotionUrl }}</div>
+            <div class="mt-3 font-mono text-xs text-ink-secondary [overflow-wrap:anywhere]">{{ promotionUrl }}</div>
           </div>
-          <div class="rounded-xl border p-4">
-            <div class="text-xs text-muted-foreground">{{ t('personalCenter.affiliate.conversionRate') }}</div>
-            <div class="mt-2 text-lg font-bold text-foreground">{{ conversionRateText }}</div>
-            <div class="mt-2 text-xs text-muted-foreground">
+          <div class="rounded-md border border-border bg-card p-4">
+            <div class="text-xs font-medium text-muted-foreground">{{ t('personalCenter.affiliate.conversionRate') }}</div>
+            <div class="mt-2 font-mono text-xl font-bold tabular-nums whitespace-nowrap text-foreground">{{ conversionRateText }}</div>
+            <div class="mt-1.5 text-xs text-muted-foreground">
               {{ t('personalCenter.affiliate.conversionDetail', { clicks: dashboard?.click_count || 0, orders: dashboard?.valid_order_count || 0 }) }}
             </div>
           </div>
-          <div class="rounded-xl border p-4">
-            <div class="text-xs text-muted-foreground">{{ t('personalCenter.affiliate.pendingCommission') }}</div>
-            <div class="mt-2 text-lg font-bold text-foreground">{{ dashboard?.pending_commission || '0.00' }}</div>
+          <div class="rounded-md border border-border bg-card p-4">
+            <div class="text-xs font-medium text-muted-foreground">{{ t('personalCenter.affiliate.pendingCommission') }}</div>
+            <div class="mt-2 font-mono text-xl font-bold tabular-nums whitespace-nowrap text-foreground">{{ dashboard?.pending_commission || '0.00' }}</div>
           </div>
-          <div class="rounded-xl border p-4">
-            <div class="text-xs text-muted-foreground">{{ t('personalCenter.affiliate.availableCommission') }}</div>
-            <div class="mt-2 text-lg font-bold text-foreground">{{ dashboard?.available_commission || '0.00' }}</div>
+          <div class="rounded-md border border-border bg-card p-4">
+            <div class="text-xs font-medium text-muted-foreground">{{ t('personalCenter.affiliate.availableCommission') }}</div>
+            <div class="mt-2 font-mono text-xl font-bold tabular-nums whitespace-nowrap text-leaf">{{ dashboard?.available_commission || '0.00' }}</div>
           </div>
-          <div class="rounded-xl border p-4">
-            <div class="text-xs text-muted-foreground">{{ t('personalCenter.affiliate.withdrawnCommission') }}</div>
-            <div class="mt-2 text-lg font-bold text-foreground">{{ dashboard?.withdrawn_commission || '0.00' }}</div>
+          <div class="rounded-md border border-border bg-card p-4">
+            <div class="text-xs font-medium text-muted-foreground">{{ t('personalCenter.affiliate.withdrawnCommission') }}</div>
+            <div class="mt-2 font-mono text-xl font-bold tabular-nums whitespace-nowrap text-foreground">{{ dashboard?.withdrawn_commission || '0.00' }}</div>
           </div>
         </div>
       </template>
 
-      <div v-else class="rounded-xl border border-dashed p-5">
-        <p class="text-sm text-muted-foreground">{{ t('personalCenter.affiliate.notOpened') }}</p>
-        <Button type="button" :disabled="opening" class="mt-4 font-bold" @click="openAffiliate">
+      <div v-else class="rounded-md border border-dashed border-hairline-strong p-5">
+        <p class="text-sm text-ink-secondary">{{ t('personalCenter.affiliate.notOpened') }}</p>
+        <Button type="button" :disabled="opening" class="mt-4 min-h-11 font-semibold" @click="openAffiliate">
           {{ opening ? t('personalCenter.affiliate.opening') : t('personalCenter.affiliate.openButton') }}
         </Button>
       </div>
     </div>
 
-    <div v-if="dashboard?.opened" class="rounded-2xl border bg-card p-7 shadow-sm">
+    <div v-if="dashboard?.opened" class="rounded-2xl border border-border bg-card p-5 shadow-sm classic:rounded-lg classic:shadow-[var(--ui-shadow-1)] sm:p-6">
       <h3 class="text-lg font-bold text-foreground">{{ t('personalCenter.affiliate.withdrawTitle') }}</h3>
-      <p class="mt-1 text-sm text-muted-foreground">{{ t('personalCenter.affiliate.withdrawSubtitle') }}</p>
+      <p class="mt-1 text-sm text-ink-secondary">{{ t('personalCenter.affiliate.withdrawSubtitle') }}</p>
       <form class="mt-5 grid grid-cols-1 gap-4 md:grid-cols-4" @submit.prevent="handleApplyWithdraw">
-        <div>
-          <Label class="mb-2 block">{{ t('personalCenter.affiliate.withdrawAmountLabel') }}</Label>
+        <div class="min-w-0">
+          <Label class="mb-2 block text-sm font-semibold">{{ t('personalCenter.affiliate.withdrawAmountLabel') }}</Label>
           <Input
             v-model="withdrawForm.amount"
             type="text"
             inputmode="decimal"
-            class="h-11"
+            class="min-h-11 font-mono tabular-nums text-base sm:text-sm"
             :placeholder="t('personalCenter.affiliate.withdrawAmountPlaceholder')"
           />
         </div>
-        <div>
-          <Label class="mb-2 block">{{ t('personalCenter.affiliate.withdrawChannelLabel') }}</Label>
+        <div class="min-w-0">
+          <Label class="mb-2 block text-sm font-semibold">{{ t('personalCenter.affiliate.withdrawChannelLabel') }}</Label>
           <Select v-if="channelOptions.length > 0" v-model="withdrawForm.channel">
-            <SelectTrigger class="h-11 w-full"><SelectValue :placeholder="t('personalCenter.affiliate.withdrawChannelPlaceholder')" /></SelectTrigger>
+            <SelectTrigger class="min-h-11 w-full"><SelectValue :placeholder="t('personalCenter.affiliate.withdrawChannelPlaceholder')" /></SelectTrigger>
             <SelectContent>
               <SelectItem v-for="channel in channelOptions" :key="channel" :value="channel">{{ channel }}</SelectItem>
             </SelectContent>
@@ -83,65 +83,79 @@
             v-else
             v-model="withdrawForm.channel"
             type="text"
-            class="h-11"
+            class="min-h-11 text-base sm:text-sm"
             :placeholder="t('personalCenter.affiliate.withdrawChannelPlaceholder')"
           />
         </div>
-        <div>
-          <Label class="mb-2 block">{{ t('personalCenter.affiliate.withdrawAccountLabel') }}</Label>
+        <div class="min-w-0">
+          <Label class="mb-2 block text-sm font-semibold">{{ t('personalCenter.affiliate.withdrawAccountLabel') }}</Label>
           <Input
             v-model="withdrawForm.account"
             type="text"
-            class="h-11"
+            class="min-h-11 text-base sm:text-sm"
             :placeholder="t('personalCenter.affiliate.withdrawAccountPlaceholder')"
           />
         </div>
         <div class="flex items-end">
-          <Button type="submit" :disabled="submittingWithdraw" class="h-11 w-full px-5 font-bold">
+          <Button type="submit" :disabled="submittingWithdraw" class="min-h-11 w-full px-5 font-semibold">
             {{ submittingWithdraw ? t('personalCenter.affiliate.withdrawing') : t('personalCenter.affiliate.withdrawSubmit') }}
           </Button>
         </div>
       </form>
     </div>
 
-    <div v-if="dashboard?.opened" class="rounded-2xl border bg-card p-7 shadow-sm">
-      <div class="mb-4 flex items-center justify-between">
+    <div v-if="dashboard?.opened" class="rounded-2xl border border-border bg-card p-5 shadow-sm classic:rounded-lg classic:shadow-[var(--ui-shadow-1)] sm:p-6">
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h3 class="text-lg font-bold text-foreground">{{ t('personalCenter.affiliate.commissionTitle') }}</h3>
         <Button type="button" variant="outline" size="sm" @click="loadCommissions(commissionsPagination.page)">
           {{ t('orders.filters.refresh') }}
         </Button>
       </div>
 
-      <div v-if="commissionsLoading" class="space-y-3">
-        <div v-for="idx in 3" :key="idx" class="h-14 animate-pulse rounded-xl border bg-muted"></div>
+      <div v-if="commissionsLoading" class="space-y-3" aria-busy="true">
+        <div v-for="idx in 3" :key="idx" aria-hidden="true" class="theme-skeleton h-14 rounded-md border border-border"></div>
       </div>
-      <div v-else-if="commissions.length === 0" class="rounded-xl border border-dashed px-4 py-6 text-sm text-muted-foreground">
+      <div v-else-if="commissions.length === 0" class="rounded-md border border-dashed border-hairline-strong px-4 py-6 text-center text-sm text-ink-secondary">
         {{ t('personalCenter.affiliate.commissionEmpty') }}
       </div>
-      <div v-else class="overflow-x-auto rounded-xl border">
-        <Table>
-          <TableHeader>
-            <TableRow class="bg-muted/50">
-              <TableHead class="px-4">{{ t('personalCenter.affiliate.table.orderNo') }}</TableHead>
-              <TableHead class="px-4">{{ t('personalCenter.affiliate.table.amount') }}</TableHead>
-              <TableHead class="px-4">{{ t('personalCenter.affiliate.table.status') }}</TableHead>
-              <TableHead class="px-4">{{ t('personalCenter.affiliate.table.createdAt') }}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            <TableRow v-for="item in commissions" :key="item.id">
-              <TableCell class="px-4 font-mono text-xs text-foreground">-</TableCell>
-              <TableCell class="px-4 font-mono text-xs text-foreground">{{ item.commission_amount }}</TableCell>
-              <TableCell class="px-4">
-                <Badge :variant="commissionStatusVariant(item.status)" size="sm">
-                  {{ commissionStatusLabel(item.status) }}
-                </Badge>
-              </TableCell>
-              <TableCell class="px-4 text-xs text-muted-foreground">{{ formatDate(item.created_at) }}</TableCell>
-            </TableRow>
-          </TableBody>
-        </Table>
-      </div>
+      <template v-else>
+        <div class="space-y-3 md:hidden">
+          <article v-for="item in commissions" :key="item.id" class="rounded-md border border-border bg-card p-3.5">
+            <div class="flex items-center justify-between gap-2">
+              <Badge :variant="commissionStatusVariant(item.status)" size="sm">
+                {{ commissionStatusLabel(item.status) }}
+              </Badge>
+              <span class="font-mono text-sm font-bold tabular-nums whitespace-nowrap text-foreground">{{ item.commission_amount }}</span>
+            </div>
+            <div class="mt-2 font-mono text-xs tabular-nums text-muted-foreground">{{ formatDate(item.created_at) }}</div>
+          </article>
+        </div>
+
+        <div class="hidden overflow-x-auto rounded-md border border-border md:block">
+          <Table>
+            <TableHeader>
+              <TableRow class="bg-secondary/60">
+                <TableHead class="px-4">{{ t('personalCenter.affiliate.table.orderNo') }}</TableHead>
+                <TableHead class="px-4 text-end">{{ t('personalCenter.affiliate.table.amount') }}</TableHead>
+                <TableHead class="px-4">{{ t('personalCenter.affiliate.table.status') }}</TableHead>
+                <TableHead class="px-4">{{ t('personalCenter.affiliate.table.createdAt') }}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow v-for="item in commissions" :key="item.id">
+                <TableCell class="px-4 font-mono text-xs text-foreground">-</TableCell>
+                <TableCell class="px-4 text-end font-mono text-sm font-semibold tabular-nums whitespace-nowrap text-foreground">{{ item.commission_amount }}</TableCell>
+                <TableCell class="px-4">
+                  <Badge :variant="commissionStatusVariant(item.status)" size="sm">
+                    {{ commissionStatusLabel(item.status) }}
+                  </Badge>
+                </TableCell>
+                <TableCell class="px-4 font-mono text-xs tabular-nums whitespace-nowrap text-muted-foreground">{{ formatDate(item.created_at) }}</TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </div>
+      </template>
 
       <PaginationNav
         :current-page="commissionsPagination.page"
@@ -152,44 +166,61 @@
       />
     </div>
 
-    <div v-if="dashboard?.opened" class="rounded-2xl border bg-card p-7 shadow-sm">
-      <div class="mb-4 flex items-center justify-between">
+    <div v-if="dashboard?.opened" class="rounded-2xl border border-border bg-card p-5 shadow-sm classic:rounded-lg classic:shadow-[var(--ui-shadow-1)] sm:p-6">
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h3 class="text-lg font-bold text-foreground">{{ t('personalCenter.affiliate.withdrawRecordTitle') }}</h3>
         <Button type="button" variant="outline" size="sm" @click="loadWithdraws(withdrawsPagination.page)">
           {{ t('orders.filters.refresh') }}
         </Button>
       </div>
 
-      <div v-if="withdrawsLoading" class="space-y-3">
-        <div v-for="idx in 3" :key="idx" class="h-14 animate-pulse rounded-xl border bg-muted"></div>
+      <div v-if="withdrawsLoading" class="space-y-3" aria-busy="true">
+        <div v-for="idx in 3" :key="idx" aria-hidden="true" class="theme-skeleton h-14 rounded-md border border-border"></div>
       </div>
-      <div v-else-if="withdraws.length === 0" class="rounded-xl border border-dashed px-4 py-6 text-sm text-muted-foreground">
+      <div v-else-if="withdraws.length === 0" class="rounded-md border border-dashed border-hairline-strong px-4 py-6 text-center text-sm text-ink-secondary">
         {{ t('personalCenter.affiliate.withdrawEmpty') }}
       </div>
-      <div v-else class="overflow-x-auto rounded-xl border">
-        <Table>
-          <TableHeader>
-            <TableRow class="bg-muted/50">
-              <TableHead class="px-4">{{ t('personalCenter.affiliate.withdrawTable.amount') }}</TableHead>
-              <TableHead class="px-4">{{ t('personalCenter.affiliate.withdrawTable.channel') }}</TableHead>
-              <TableHead class="px-4">{{ t('personalCenter.affiliate.withdrawTable.status') }}</TableHead>
-              <TableHead class="px-4">{{ t('personalCenter.affiliate.withdrawTable.createdAt') }}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            <TableRow v-for="item in withdraws" :key="item.id">
-              <TableCell class="px-4 font-mono text-xs text-foreground">{{ item.amount }}</TableCell>
-              <TableCell class="px-4 text-xs text-muted-foreground">{{ item.channel }}</TableCell>
-              <TableCell class="px-4">
+      <template v-else>
+        <div class="space-y-3 md:hidden">
+          <article v-for="item in withdraws" :key="item.id" class="rounded-md border border-border bg-card p-3.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-2">
                 <Badge :variant="withdrawStatusVariant(item.status)" size="sm">
                   {{ withdrawStatusLabel(item.status) }}
                 </Badge>
-              </TableCell>
-              <TableCell class="px-4 text-xs text-muted-foreground">{{ formatDate(item.created_at) }}</TableCell>
-            </TableRow>
-          </TableBody>
-        </Table>
-      </div>
+                <span class="text-xs text-ink-secondary">{{ item.channel }}</span>
+              </div>
+              <span class="font-mono text-sm font-bold tabular-nums whitespace-nowrap text-foreground">{{ item.amount }}</span>
+            </div>
+            <div class="mt-2 font-mono text-xs tabular-nums text-muted-foreground">{{ formatDate(item.created_at) }}</div>
+          </article>
+        </div>
+
+        <div class="hidden overflow-x-auto rounded-md border border-border md:block">
+          <Table>
+            <TableHeader>
+              <TableRow class="bg-secondary/60">
+                <TableHead class="px-4 text-end">{{ t('personalCenter.affiliate.withdrawTable.amount') }}</TableHead>
+                <TableHead class="px-4">{{ t('personalCenter.affiliate.withdrawTable.channel') }}</TableHead>
+                <TableHead class="px-4">{{ t('personalCenter.affiliate.withdrawTable.status') }}</TableHead>
+                <TableHead class="px-4">{{ t('personalCenter.affiliate.withdrawTable.createdAt') }}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow v-for="item in withdraws" :key="item.id">
+                <TableCell class="px-4 text-end font-mono text-sm font-semibold tabular-nums whitespace-nowrap text-foreground">{{ item.amount }}</TableCell>
+                <TableCell class="px-4 text-sm text-ink-secondary">{{ item.channel }}</TableCell>
+                <TableCell class="px-4">
+                  <Badge :variant="withdrawStatusVariant(item.status)" size="sm">
+                    {{ withdrawStatusLabel(item.status) }}
+                  </Badge>
+                </TableCell>
+                <TableCell class="px-4 font-mono text-xs tabular-nums whitespace-nowrap text-muted-foreground">{{ formatDate(item.created_at) }}</TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </div>
+      </template>
 
       <PaginationNav
         :current-page="withdrawsPagination.page"

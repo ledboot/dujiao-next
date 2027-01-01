@@ -1,89 +1,86 @@
 <template>
-  <div class="space-y-6 gift-card-panel-enter">
-    <div class="rounded-2xl border bg-card p-7 shadow-sm">
-      <div>
-        <div>
-          <PanelHeading :title="t('personalCenter.giftCard.title')" :description="t('personalCenter.giftCard.subtitle')" :icon="Gift">
-            <template #actions>
-              <Badge variant="accent" size="sm">{{ t('personalCenter.tabs.giftCard') }}</Badge>
-            </template>
-          </PanelHeading>
+  <div class="space-y-6">
+    <div class="rounded-2xl border border-border bg-card p-5 shadow-sm classic:rounded-lg classic:shadow-[var(--ui-shadow-1)] sm:p-6">
+      <PanelHeading :title="t('personalCenter.giftCard.title')" :description="t('personalCenter.giftCard.subtitle')" :icon="Gift">
+        <template #actions>
+          <Badge variant="accent" size="sm">{{ t('personalCenter.tabs.giftCard') }}</Badge>
+        </template>
+      </PanelHeading>
 
-          <Alert v-if="panelAlert" class="mb-5" :variant="pageAlertVariant(panelAlert.level)" :class="pageAlertToneClass(panelAlert.level)">
-            <AlertDescription>{{ panelAlert.message }}</AlertDescription>
-          </Alert>
+      <Alert v-if="panelAlert" class="mb-5" :variant="pageAlertVariant(panelAlert.level)" :class="pageAlertToneClass(panelAlert.level)">
+        <AlertDescription>{{ panelAlert.message }}</AlertDescription>
+      </Alert>
 
-          <div
-            v-if="lastRedeem"
-            class="mb-6 rounded-2xl border border-success/25 bg-success/10 p-4 shadow-sm success-burst"
-          >
-            <div class="flex items-start gap-3">
-              <div class="mt-0.5 flex h-7 w-7 items-center justify-center rounded-full bg-success text-white">
-                <Check class="h-4 w-4" />
+      <div
+        v-if="lastRedeem"
+        class="mb-6 rounded-lg border border-success/30 bg-success-soft p-4"
+        role="status"
+      >
+        <div class="flex items-start gap-3">
+          <div class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-success text-primary-foreground" aria-hidden="true">
+            <Check class="h-4 w-4" />
+          </div>
+          <div class="min-w-0 flex-1 space-y-2">
+            <h3 class="text-sm font-semibold text-success">{{ t('personalCenter.giftCard.successTitle') }}</h3>
+            <div class="grid grid-cols-1 gap-2.5 text-sm sm:grid-cols-3">
+              <div class="min-w-0">
+                <div class="text-xs text-ink-secondary">{{ t('personalCenter.giftCard.successCode') }}</div>
+                <div class="mt-0.5 font-mono font-semibold text-foreground [overflow-wrap:anywhere]">{{ String(lastRedeem.gift_card?.code || '-').toUpperCase() }}</div>
               </div>
-              <div class="flex-1 space-y-2">
-                <h3 class="text-sm font-semibold text-success">{{ t('personalCenter.giftCard.successTitle') }}</h3>
-                <div class="grid grid-cols-1 gap-2 text-xs text-success/90 md:grid-cols-3">
-                  <div>
-                    <div class="opacity-75">{{ t('personalCenter.giftCard.successCode') }}</div>
-                    <div class="mt-0.5 font-mono">{{ String(lastRedeem.gift_card?.code || '-').toUpperCase() }}</div>
-                  </div>
-                  <div>
-                    <div class="opacity-75">{{ t('personalCenter.giftCard.successAmount') }}</div>
-                    <div class="mt-0.5 font-semibold">{{ redeemedAmountText }}</div>
-                  </div>
-                  <div>
-                    <div class="opacity-75">{{ t('personalCenter.giftCard.successBalance') }}</div>
-                    <div class="mt-0.5 font-semibold">{{ currentBalanceText }}</div>
-                  </div>
-                </div>
+              <div class="min-w-0">
+                <div class="text-xs text-ink-secondary">{{ t('personalCenter.giftCard.successAmount') }}</div>
+                <div class="mt-0.5 font-mono font-semibold tabular-nums whitespace-nowrap text-foreground">{{ redeemedAmountText }}</div>
+              </div>
+              <div class="min-w-0">
+                <div class="text-xs text-ink-secondary">{{ t('personalCenter.giftCard.successBalance') }}</div>
+                <div class="mt-0.5 font-mono font-semibold tabular-nums whitespace-nowrap text-foreground">{{ currentBalanceText }}</div>
               </div>
             </div>
           </div>
-
-          <form class="space-y-4" @submit.prevent="submitRedeem">
-            <div>
-              <Label class="mb-2 block">{{ t('personalCenter.giftCard.codeLabel') }}</Label>
-              <Input
-                v-model="redeemForm.code"
-                type="text"
-                maxlength="80"
-                autocomplete="off"
-                :placeholder="t('personalCenter.giftCard.codePlaceholder')"
-                class="h-11 font-mono uppercase tracking-[0.08em]"
-              />
-            </div>
-
-            <div v-if="redeemCaptchaEnabled" class="rounded-xl border px-4 py-3">
-              <p class="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">{{ t('auth.common.captchaLabel') }}</p>
-              <div class="mt-2">
-                <ImageCaptcha
-                  v-if="captchaProvider === 'image'"
-                  ref="imageCaptchaRef"
-                  v-model="captchaPayload"
-                  :disabled="submitting"
-                  @config-stale="handleCaptchaConfigStale"
-                />
-                <TurnstileCaptcha
-                  v-else-if="captchaProvider === 'turnstile'"
-                  ref="turnstileRef"
-                  v-model="turnstileToken"
-                  :site-key="turnstileSiteKey"
-                />
-              </div>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-3 pt-1">
-              <Button type="submit" :disabled="submitting" class="h-11 px-5 font-bold">
-                {{ submitting ? t('personalCenter.giftCard.redeeming') : t('personalCenter.giftCard.redeemButton') }}
-              </Button>
-              <Button type="button" variant="outline" :disabled="submitting" class="h-11 font-semibold" @click="resetForm">
-                {{ t('personalCenter.giftCard.resetButton') }}
-              </Button>
-            </div>
-          </form>
         </div>
       </div>
+
+      <form class="max-w-[496px] space-y-4" @submit.prevent="submitRedeem">
+        <div>
+          <Label class="mb-2 block text-sm font-semibold">{{ t('personalCenter.giftCard.codeLabel') }}</Label>
+          <Input
+            v-model="redeemForm.code"
+            type="text"
+            maxlength="80"
+            autocomplete="off"
+            :placeholder="t('personalCenter.giftCard.codePlaceholder')"
+            class="min-h-11 font-mono text-base sm:text-sm"
+          />
+        </div>
+
+        <div v-if="redeemCaptchaEnabled" class="rounded-md border border-border bg-secondary/40 px-4 py-3">
+          <p class="text-xs font-semibold text-ink-secondary">{{ t('auth.common.captchaLabel') }}</p>
+          <div class="mt-2">
+            <ImageCaptcha
+              v-if="captchaProvider === 'image'"
+              ref="imageCaptchaRef"
+              v-model="captchaPayload"
+              :disabled="submitting"
+              @config-stale="handleCaptchaConfigStale"
+            />
+            <TurnstileCaptcha
+              v-else-if="captchaProvider === 'turnstile'"
+              ref="turnstileRef"
+              v-model="turnstileToken"
+              :site-key="turnstileSiteKey"
+            />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3 pt-1">
+          <Button type="submit" :disabled="submitting" class="min-h-11 px-5 font-semibold">
+            {{ submitting ? t('personalCenter.giftCard.redeeming') : t('personalCenter.giftCard.redeemButton') }}
+          </Button>
+          <Button type="button" variant="outline" :disabled="submitting" class="min-h-11 font-semibold" @click="resetForm">
+            {{ t('personalCenter.giftCard.resetButton') }}
+          </Button>
+        </div>
+      </form>
     </div>
   </div>
 </template>
@@ -245,35 +242,3 @@ onMounted(() => {
   }
 })
 </script>
-
-<style scoped>
-.gift-card-panel-enter {
-  animation: gift-card-panel-enter 0.45s ease both;
-}
-
-.success-burst {
-  animation: gift-card-success-burst 0.45s ease both;
-}
-
-@keyframes gift-card-panel-enter {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes gift-card-success-burst {
-  0% {
-    opacity: 0;
-    transform: translateY(8px) scale(0.98);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-</style>

@@ -133,36 +133,36 @@ export const resellerOrderStatusTone = (status?: string) => {
 
 // 纯 CSS/SVG 可视化共用调色板（明暗主题均可读）
 export const RESELLER_CHART_PALETTE = [
-  '#6366f1',
-  '#10b981',
-  '#f59e0b',
-  '#0ea5e9',
-  '#ec4899',
-  '#8b5cf6',
-  '#14b8a6',
-  '#ef4444',
+  'var(--ui-chart-1)',
+  'var(--ui-chart-2)',
+  'var(--ui-chart-3)',
+  'var(--ui-chart-4)',
+  'var(--ui-chart-5)',
+  'var(--ui-chart-6)',
+  'var(--ui-chart-7)',
+  'var(--ui-chart-8)',
 ]
 
 export const resellerOrderStatusColor = (status?: string): string => {
   switch (status) {
     case 'paid':
-      return '#10b981'
+      return 'var(--ui-chart-2)'
     case 'completed':
-      return '#0ea5e9'
+      return 'var(--ui-chart-1)'
     case 'delivered':
-      return '#14b8a6'
+      return 'var(--ui-chart-4)'
     case 'pending_payment':
-      return '#f59e0b'
+      return 'var(--ui-chart-3)'
     case 'partially_refunded':
-      return '#f97316'
+      return 'var(--ui-chart-7)'
     case 'refunded':
-      return '#ef4444'
+      return 'var(--ui-chart-5)'
     case 'canceled':
-      return '#94a3b8'
+      return 'var(--ui-chart-8)'
     default:
-      return '#6366f1'
+      return 'var(--ui-chart-6)'
   }
 }
 
 export const resellerCurrencyColor = (index: number): string =>
-  RESELLER_CHART_PALETTE[index % RESELLER_CHART_PALETTE.length] ?? '#6366f1'
+  RESELLER_CHART_PALETTE[index % RESELLER_CHART_PALETTE.length] ?? 'var(--ui-chart-1)'

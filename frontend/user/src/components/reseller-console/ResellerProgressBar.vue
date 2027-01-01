@@ -1,18 +1,18 @@
 <template>
-  <div class="space-y-2">
-    <div class="flex h-2.5 w-full overflow-hidden rounded-full bg-muted">
+  <div class="space-y-2.5">
+    <div class="flex h-2.5 w-full overflow-hidden rounded-full bg-muted" aria-hidden="true">
       <div
-        v-for="(seg, i) in normalizedSegments"
+        v-for="(seg, i) in visibleSegments"
         :key="i"
-        class="h-full transition-all"
+        class="h-full border-e-2 border-card transition-[width] duration-300 ease-out last:border-e-0"
         :style="{ width: `${seg.pct}%`, background: seg.color }"
       ></div>
     </div>
-    <ul v-if="showLegend" class="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-      <li v-for="(seg, i) in normalizedSegments" :key="i" class="flex items-center gap-1.5">
-        <span class="h-2 w-2 rounded-sm" :style="{ background: seg.color }"></span>
-        <span class="text-muted-foreground">{{ seg.label }}</span>
-        <span class="font-mono text-foreground">{{ seg.display ?? seg.value }}</span>
+    <ul v-if="showLegend" class="flex flex-wrap gap-x-4 gap-y-1.5 text-xs">
+      <li v-for="(seg, i) in normalizedSegments" :key="i" class="flex min-w-0 items-center gap-1.5">
+        <span class="h-2.5 w-2.5 shrink-0 rounded-xs" :style="{ background: seg.color }" aria-hidden="true"></span>
+        <span class="text-ink-secondary [overflow-wrap:anywhere]">{{ seg.label }}</span>
+        <span class="font-mono font-semibold tabular-nums whitespace-nowrap text-foreground">{{ seg.display ?? seg.value }}</span>
       </li>
     </ul>
   </div>
@@ -37,4 +37,6 @@ const normalizedSegments = computed(() =>
     pct: total.value > 0 ? (Math.max(s.value, 0) / total.value) * 100 : 0,
   })),
 )
+
+const visibleSegments = computed(() => normalizedSegments.value.filter((s) => s.pct > 0))
 </script>

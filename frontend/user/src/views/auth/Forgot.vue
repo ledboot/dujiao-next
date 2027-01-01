@@ -1,54 +1,66 @@
 <template>
-  <div class="relative flex min-h-screen items-center justify-center bg-background text-foreground theme-auth-page px-4 py-16 sm:px-6">
-    <div class="relative z-10 w-full max-w-lg">
-      <div class="mb-4 flex items-center justify-between px-1">
-        <Button as-child variant="ghost" size="sm" class="rounded-full gap-1 text-muted-foreground">
+  <div class="theme-auth-page flex flex-col items-center justify-center bg-background text-foreground px-3 min-[360px]:px-4 pt-[76px] md:pt-[96px] pb-12 md:pb-16">
+    <div class="w-full max-w-[448px]">
+      <!-- Top Back Action -->
+      <div class="mb-3 flex items-center justify-between gap-2">
+        <Button as-child variant="ghost" size="sm" class="-ml-2 text-ink-secondary hover:text-foreground">
           <router-link to="/">
-            <ArrowLeft class="h-4 w-4" />
-            {{ t('auth.login.backHome') }}
+            <ArrowLeft class="size-4" :stroke-width="1.75" aria-hidden="true" />
+            <span>{{ t('auth.login.backHome') }}</span>
           </router-link>
         </Button>
-        <Badge variant="neutral" size="sm" class="rounded-full">
-          {{ t('auth.forgot.title') }}
-        </Badge>
       </div>
 
-      <Card class="rounded-3xl border-border/85 bg-card/92 p-7 shadow-xl backdrop-blur-xl sm:p-9 theme-fade-scale">
-        <div class="mb-8 text-center">
-          <p class="text-xs font-semibold uppercase tracking-[0.22em] text-primary">{{ brandSiteName }}</p>
-          <h1 class="mt-3 text-3xl font-black text-foreground">{{ t('auth.forgot.title') }}</h1>
-          <p class="mt-2 text-sm text-muted-foreground">{{ t('auth.forgot.subtitle') }}</p>
-        </div>
+      <Card class="w-full px-4 py-6 min-[360px]:p-6 sm:p-8">
+        <!-- Header -->
+        <header class="mb-6">
+          <p class="text-[13px] font-semibold text-leaf">{{ brandSiteName }}</p>
+          <h1 class="mt-1.5 text-2xl font-bold leading-[1.3] tracking-[-0.015em] text-foreground text-balance">
+            {{ t('auth.forgot.title') }}
+          </h1>
+          <p class="mt-1.5 text-sm leading-relaxed text-ink-secondary text-pretty">
+            {{ t('auth.forgot.subtitle') }}
+          </p>
+        </header>
 
-        <Alert v-if="!emailVerificationEnabled" variant="destructive" class="text-center">
-          <AlertDescription class="block">
-            <p class="text-sm font-medium">{{ t('auth.forgot.disabled') }}</p>
-            <router-link to="/auth/login" class="mt-3 inline-block text-muted-foreground transition-colors hover:text-foreground text-sm">
+        <!-- Disabled State -->
+        <div v-if="!emailVerificationEnabled" class="space-y-4">
+          <Alert variant="destructive">
+            <AlertCircle class="size-[18px]" :stroke-width="1.75" aria-hidden="true" />
+            <AlertDescription class="min-w-0 [overflow-wrap:anywhere]">
+              {{ t('auth.forgot.disabled') }}
+            </AlertDescription>
+          </Alert>
+          <Button as-child variant="outline" size="lg" class="w-full">
+            <router-link to="/auth/login">
               {{ t('auth.forgot.backLogin') }}
             </router-link>
-          </AlertDescription>
-        </Alert>
+          </Button>
+        </div>
 
-        <form v-else class="space-y-6" @submit.prevent="handleReset">
-          <div>
-            <label class="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-              <Mail class="h-3.5 w-3.5 opacity-60" />
-              {{ t('auth.forgot.emailLabel') }}
-            </label>
-            <Input
-              v-model="email"
-              type="email"
-              required
-              class="h-11"
-              :placeholder="t('auth.forgot.emailPlaceholder')"
-            />
-          </div>
+        <!-- Reset Password Form -->
+        <form v-else class="space-y-5" @submit.prevent="handleReset">
+          <FormField :label="t('auth.forgot.emailLabel')">
+            <template #icon>
+              <AtSign class="size-4" :stroke-width="1.75" aria-hidden="true" />
+            </template>
+            <template #default="{ id }">
+              <Input
+                :id="id"
+                v-model="email"
+                type="email"
+                autocomplete="email"
+                required
+                :placeholder="t('auth.forgot.emailPlaceholder')"
+              />
+            </template>
+          </FormField>
 
           <div v-if="sendCodeCaptchaEnabled">
-            <label class="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-              <ShieldCheck class="h-3.5 w-3.5 opacity-60" />
-              {{ t('auth.common.captchaLabel') }}
-            </label>
+            <p class="mb-2 flex items-center gap-1.5 text-sm font-semibold text-foreground">
+              <ShieldCheck class="size-4 shrink-0 text-muted-foreground" :stroke-width="1.75" aria-hidden="true" />
+              <span>{{ t('auth.common.captchaLabel') }}</span>
+            </p>
             <ImageCaptcha
               v-if="captchaProvider === 'image'"
               ref="imageCaptchaRef"
@@ -64,60 +76,79 @@
             />
           </div>
 
-          <div>
-            <label class="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-              <ShieldCheck class="h-3.5 w-3.5 opacity-60" />
-              {{ t('auth.forgot.codeLabel') }}
-            </label>
-            <div class="flex flex-col gap-2 sm:flex-row">
-              <Input
-                v-model="code"
-                type="text"
-                required
-                class="h-11 min-w-0 flex-1"
-                :placeholder="t('auth.forgot.codePlaceholder')"
-              />
-              <Button
-                type="button"
-                variant="secondary"
-                class="h-11 whitespace-nowrap"
-                @click="handleSendCode"
-                :disabled="sending || countdown > 0"
-              >
-                {{ countdown > 0 ? t('auth.common.countdown', { seconds: countdown }) : t('auth.common.sendCode') }}
-              </Button>
-            </div>
-          </div>
+          <FormField :label="t('auth.forgot.codeLabel')">
+            <template #icon>
+              <ShieldCheck class="size-4" :stroke-width="1.75" aria-hidden="true" />
+            </template>
+            <template #default="{ id }">
+              <div class="flex flex-col gap-2 sm:flex-row">
+                <Input
+                  :id="id"
+                  v-model="code"
+                  type="text"
+                  autocomplete="one-time-code"
+                  required
+                  class="min-w-0 flex-1"
+                  :placeholder="t('auth.forgot.codePlaceholder')"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  class="w-full shrink-0 whitespace-nowrap font-mono tabular-nums sm:w-auto sm:min-w-[120px]"
+                  :disabled="sending || countdown > 0"
+                  @click="handleSendCode"
+                >
+                  {{ countdown > 0 ? t('auth.common.countdown', { seconds: countdown }) : t('auth.common.sendCode') }}
+                </Button>
+              </div>
+            </template>
+          </FormField>
 
-          <div>
-            <label class="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-              <KeyRound class="h-3.5 w-3.5 opacity-60" />
-              {{ t('auth.forgot.newPasswordLabel') }}
-            </label>
-            <Input
-              v-model="newPassword"
-              type="password"
-              required
-              class="h-11"
-              :placeholder="t('auth.forgot.newPasswordPlaceholder')"
-            />
-          </div>
+          <FormField :label="t('auth.forgot.newPasswordLabel')">
+            <template #icon>
+              <KeyRound class="size-4" :stroke-width="1.75" aria-hidden="true" />
+            </template>
+            <template #default="{ id }">
+              <div class="relative">
+                <Input
+                  :id="id"
+                  v-model="newPassword"
+                  :type="showPassword ? 'text' : 'password'"
+                  autocomplete="new-password"
+                  required
+                  class="pr-[52px]"
+                  :placeholder="t('auth.forgot.newPasswordPlaceholder')"
+                />
+                <button
+                  type="button"
+                  class="absolute right-0 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors duration-[var(--ui-duration-fast)] hover:text-foreground"
+                  :aria-label="showPassword ? t('auth.common.hidePassword') : t('auth.common.showPassword')"
+                  @click="showPassword = !showPassword"
+                >
+                  <EyeOff v-if="showPassword" class="size-[18px]" :stroke-width="1.75" aria-hidden="true" />
+                  <Eye v-else class="size-[18px]" :stroke-width="1.75" aria-hidden="true" />
+                </button>
+              </div>
+            </template>
+          </FormField>
 
-          <Alert v-if="error" variant="destructive" class="text-center">
-            <AlertDescription>{{ error }}</AlertDescription>
+          <Alert v-if="error" variant="destructive">
+            <AlertCircle class="size-[18px]" :stroke-width="1.75" aria-hidden="true" />
+            <AlertDescription class="min-w-0 [overflow-wrap:anywhere]">{{ error }}</AlertDescription>
           </Alert>
 
-          <Button type="submit" :disabled="userAuthStore.loading" class="h-11 w-full font-bold">
-            <RotateCw v-if="!userAuthStore.loading" class="h-4 w-4" />
-            {{ userAuthStore.loading ? t('auth.forgot.submitting') : t('auth.forgot.submit') }}
+          <Button type="submit" size="lg" :disabled="userAuthStore.loading" class="w-full">
+            <RotateCw v-if="!userAuthStore.loading" class="size-[18px]" :stroke-width="1.75" aria-hidden="true" />
+            <span>{{ userAuthStore.loading ? t('auth.forgot.submitting') : t('auth.forgot.submit') }}</span>
           </Button>
         </form>
       </Card>
 
+      <!-- Back to Login -->
       <div class="mt-4 text-center">
         <router-link
           to="/auth/login"
-          class="text-muted-foreground transition-colors hover:text-foreground text-sm"
+          class="theme-link inline-flex min-h-11 items-center text-sm font-medium"
         >
           {{ t('auth.forgot.backLogin') }}
         </router-link>
@@ -127,18 +158,22 @@
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ImageCaptcha from '../../components/captcha/ImageCaptcha.vue'
 import TurnstileCaptcha from '../../components/captcha/TurnstileCaptcha.vue'
-import { ArrowLeft, Mail, ShieldCheck, KeyRound, RotateCw } from 'lucide-vue-next'
+import FormField from '../../components/FormField.vue'
+import {
+  AlertCircle, ArrowLeft, AtSign, Eye, EyeOff, KeyRound, RotateCw, ShieldCheck,
+} from 'lucide-vue-next'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { useForgot } from '../../composables/useForgot'
 
 const { t } = useI18n()
+const showPassword = ref(false)
 
 const {
   userAuthStore, brandSiteName, emailVerificationEnabled,

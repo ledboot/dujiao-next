@@ -3,12 +3,12 @@
     type="button"
     variant="ghost"
     :size="showLabel ? 'sm' : 'icon-sm'"
-    :class="cn('text-muted-foreground hover:text-foreground', copied && 'text-primary hover:text-primary')"
-    :aria-label="label || t('resellerConsole.common.copy')"
+    :class="cn('text-ink-secondary hover:text-foreground', copied && 'text-leaf hover:text-leaf')"
+    :aria-label="copied ? t('resellerConsole.common.copied') : (label || t('resellerConsole.common.copy'))"
     @click="onCopy"
   >
-    <Check v-if="copied" class="h-4 w-4" />
-    <Copy v-else class="h-4 w-4" />
+    <Check v-if="copied" class="h-4 w-4" aria-hidden="true" />
+    <Copy v-else class="h-4 w-4" aria-hidden="true" />
     <span v-if="showLabel">{{ copied ? t('resellerConsole.common.copied') : (label || t('resellerConsole.common.copy')) }}</span>
   </Button>
 </template>

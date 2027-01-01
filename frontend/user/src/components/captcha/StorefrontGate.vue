@@ -96,17 +96,17 @@ onBeforeUnmount(() => window.removeEventListener(STOREFRONT_VERIFICATION_REQUIRE
   <div v-if="entered" v-show="showContent" class="contents">
     <slot />
   </div>
-  <div v-if="routeReady && !showContent" class="flex min-h-dvh flex-col bg-white px-2 text-[#313131] [color-scheme:light] min-[348px]:px-6">
-    <main class="mx-auto w-full max-w-[56rem] flex-1 pb-12 pt-20 sm:pt-32">
-      <h1 class="break-words text-3xl font-semibold leading-tight sm:text-[2.375rem]">{{ hostname }}</h1>
-      <h2 class="mt-2 text-xl font-semibold leading-tight sm:text-2xl">{{ t('storefrontGate.title') }}</h2>
-      <p class="mt-2 text-sm leading-relaxed sm:text-base">{{ t('storefrontGate.prompt') }}</p>
+  <div v-if="routeReady && !showContent" class="flex min-h-dvh flex-col bg-background px-2 text-foreground min-[348px]:px-6">
+    <main class="mx-auto w-full max-w-[56rem] flex-1 pb-12 pt-16 sm:pt-28">
+      <h1 class="min-w-0 text-2xl font-bold leading-[1.3] tracking-[-0.015em] text-foreground [overflow-wrap:anywhere] sm:text-[2rem]">{{ hostname }}</h1>
+      <h2 class="mt-2 text-lg font-semibold leading-[1.35] text-foreground sm:text-xl">{{ t('storefrontGate.title') }}</h2>
+      <p class="mt-2 max-w-2xl text-sm leading-relaxed text-ink-secondary text-pretty sm:text-base">{{ t('storefrontGate.prompt') }}</p>
 
       <div v-if="!failed" class="mt-7">
-        <div v-if="!needsInteraction" role="status">
+        <div v-if="!needsInteraction" role="status" aria-live="polite">
           <span
             aria-hidden="true"
-            class="block size-7 rounded-full border-[4px] border-transparent border-t-current motion-safe:animate-spin"
+            class="block size-7 rounded-full border-[3px] border-border border-t-primary motion-safe:animate-[spin_960ms_linear_infinite]"
           ></span>
           <span class="sr-only">{{ t(verifying ? 'storefrontGate.verifying' : 'storefrontGate.checking') }}</span>
         </div>
@@ -122,23 +122,27 @@ onBeforeUnmount(() => window.removeEventListener(STOREFRONT_VERIFICATION_REQUIRE
         />
       </div>
 
-      <div v-else class="mt-7">
-        <p role="alert" class="text-sm">{{ t('storefrontGate.failed') }}</p>
-        <button type="button" class="mt-3 rounded border border-[#767676] px-4 py-2 text-sm hover:bg-[#f4f4f4]" @click="check()">
+      <div v-else class="mt-7 space-y-3">
+        <p role="alert" class="text-sm font-medium text-danger">{{ t('storefrontGate.failed') }}</p>
+        <button
+          type="button"
+          class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-input bg-card px-4 py-2 text-sm font-semibold text-foreground transition-[background-color,border-color] duration-[var(--ui-duration-fast)] hover:border-leaf hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-ring"
+          @click="check()"
+        >
           {{ t('storefrontGate.retry') }}
         </button>
       </div>
     </main>
 
-    <footer class="mx-auto flex w-full max-w-[56rem] flex-wrap items-center justify-center gap-x-2 gap-y-1 border-t border-[#dedede] py-4 text-center text-xs">
+    <footer class="mx-auto flex w-full max-w-[56rem] flex-wrap items-center justify-center gap-x-2 gap-y-1 border-t border-border py-4 text-center text-xs text-muted-foreground">
       <i18n-t keypath="storefrontGate.poweredBy" tag="span">
         <template #provider>
-          <a class="text-[#1746a2] underline" href="https://www.cloudflare.com/products/turnstile/" target="_blank" rel="noopener noreferrer">Cloudflare Turnstile</a>
+          <a class="theme-link" href="https://www.cloudflare.com/products/turnstile/" target="_blank" rel="noopener noreferrer">Cloudflare Turnstile</a>
         </template>
       </i18n-t>
       <span class="inline-flex items-center gap-x-2">
-        <span aria-hidden="true" class="text-[#767676]">|</span>
-        <a class="text-[#1746a2] underline" href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener noreferrer">
+        <span aria-hidden="true" class="text-muted-foreground">|</span>
+        <a class="theme-link" href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener noreferrer">
           {{ t('storefrontGate.privacy') }}
         </a>
       </span>

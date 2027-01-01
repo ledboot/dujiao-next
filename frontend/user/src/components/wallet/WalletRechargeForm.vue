@@ -1,26 +1,26 @@
 <template>
-  <div class="rounded-2xl border bg-card p-7 shadow-sm">
+  <div class="rounded-2xl border border-border bg-card p-5 shadow-sm classic:rounded-lg classic:shadow-[var(--ui-shadow-1)] sm:p-6">
     <PanelHeading :title="t('personalCenter.wallet.rechargeTitle')" :description="t('personalCenter.wallet.rechargeSubtitle')" :icon="CreditCard" />
-    <form class="grid grid-cols-1 gap-4 md:grid-cols-[1fr_1fr_2fr_auto]" @submit.prevent="$emit('submit')">
-      <div>
-        <Label class="mb-2 block">{{ t('personalCenter.wallet.amountLabel') }}</Label>
+    <form class="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.6fr)_auto]" @submit.prevent="$emit('submit')">
+      <div class="min-w-0">
+        <Label class="mb-2 block text-sm font-semibold">{{ t('personalCenter.wallet.amountLabel') }}</Label>
         <Input
           :model-value="amount"
           @update:model-value="(v) => $emit('update:amount', String(v).trim())"
           type="text"
           inputmode="decimal"
           :placeholder="t('personalCenter.wallet.amountPlaceholder')"
-          class="h-11"
+          class="min-h-11 font-mono tabular-nums text-base sm:text-sm"
         />
       </div>
-      <div>
-        <Label class="mb-2 block">{{ t('personalCenter.wallet.channelLabel') }}</Label>
+      <div class="min-w-0">
+        <Label class="mb-2 block text-sm font-semibold">{{ t('personalCenter.wallet.channelLabel') }}</Label>
         <Select
           :model-value="String(channelId)"
           @update:model-value="(v) => $emit('update:channelId', Number(v))"
           :disabled="!hasChannels || channelLoading || recharging"
         >
-          <SelectTrigger class="h-11 w-full">
+          <SelectTrigger class="min-h-11 w-full">
             <SelectValue :placeholder="t('personalCenter.wallet.channelPlaceholder')" />
           </SelectTrigger>
           <SelectContent>
@@ -31,44 +31,44 @@
           </SelectContent>
         </Select>
       </div>
-      <div>
-        <Label class="mb-2 block">{{ t('personalCenter.wallet.remarkLabel') }}</Label>
+      <div class="min-w-0">
+        <Label class="mb-2 block text-sm font-semibold">{{ t('personalCenter.wallet.remarkLabel') }}</Label>
         <Input
           :model-value="remark"
           @update:model-value="(v) => $emit('update:remark', String(v).trim())"
           type="text"
           :placeholder="t('personalCenter.wallet.remarkPlaceholder')"
-          class="h-11"
+          class="min-h-11 text-base sm:text-sm"
         />
       </div>
       <div class="flex items-end">
         <Button
           type="submit"
           :disabled="recharging || channelLoading || !hasChannels"
-          class="h-11 w-full font-bold"
+          class="min-h-11 w-full font-semibold"
         >
           {{ recharging ? t('personalCenter.wallet.recharging') : t('personalCenter.wallet.rechargeSubmit') }}
         </Button>
       </div>
     </form>
-    <div v-if="selectedChannel?.fee_policy === 'customer_surcharge'" class="mt-4 grid grid-cols-1 gap-3 text-sm md:grid-cols-3">
-      <div class="rounded-xl border border-warning/40 p-4">
-        <div class="text-xs text-warning">{{ t('payment.feeRateLabel') }}</div>
-        <div class="mt-1 font-semibold text-foreground">{{ feeRateDisplay }}</div>
+    <div v-if="selectedChannel?.fee_policy === 'customer_surcharge'" class="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+      <div class="rounded-md border border-warning/30 bg-warning-soft p-3.5">
+        <div class="text-xs font-medium text-warning">{{ t('payment.feeRateLabel') }}</div>
+        <div class="mt-1 font-mono font-semibold tabular-nums whitespace-nowrap text-foreground">{{ feeRateDisplay }}</div>
       </div>
-      <div class="rounded-xl border border-warning/40 p-4">
-        <div class="text-xs text-warning">{{ t('payment.fixedFeeLabel') }}</div>
-        <div class="mt-1 font-semibold text-foreground">{{ fixedFeeDisplay }}</div>
+      <div class="rounded-md border border-warning/30 bg-warning-soft p-3.5">
+        <div class="text-xs font-medium text-warning">{{ t('payment.fixedFeeLabel') }}</div>
+        <div class="mt-1 font-mono font-semibold tabular-nums whitespace-nowrap text-foreground">{{ fixedFeeDisplay }}</div>
       </div>
-      <div class="rounded-xl border border-warning/40 p-4">
-        <div class="text-xs text-warning">{{ t('payment.feeAmountLabel') }}</div>
-        <div class="mt-1 font-semibold text-foreground">{{ feeAmountDisplay }}</div>
+      <div class="rounded-md border border-warning/30 bg-warning-soft p-3.5">
+        <div class="text-xs font-medium text-warning">{{ t('payment.feeAmountLabel') }}</div>
+        <div class="mt-1 font-mono font-semibold tabular-nums whitespace-nowrap text-foreground">{{ feeAmountDisplay }}</div>
       </div>
     </div>
-    <p v-if="channelLoading" class="mt-3 text-xs text-muted-foreground">
+    <p v-if="channelLoading" class="mt-3 text-sm text-muted-foreground" role="status">
       {{ t('common.loading') }}
     </p>
-    <p v-else-if="!hasChannels" class="mt-3 text-xs text-amber-600">
+    <p v-else-if="!hasChannels" class="mt-3 rounded-md bg-warning-soft px-3 py-2 text-sm font-medium text-warning" role="status">
       {{ t('payment.channelEmpty') }}
     </p>
   </div>

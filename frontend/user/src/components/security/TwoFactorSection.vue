@@ -1,11 +1,11 @@
 <template>
-  <div class="rounded-2xl border bg-card p-7 shadow-sm">
+  <div class="rounded-2xl border border-border bg-card p-5 shadow-sm classic:rounded-lg classic:shadow-[var(--ui-shadow-1)] sm:p-6">
     <div class="mb-4 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-      <div>
+      <div class="min-w-0">
         <h3 class="text-lg font-bold text-foreground">{{ t('personalCenter.security.twofa.title') }}</h3>
-        <p class="mt-1 text-sm text-muted-foreground">{{ t('personalCenter.security.twofa.subtitle') }}</p>
+        <p class="mt-1 text-sm text-ink-secondary">{{ t('personalCenter.security.twofa.subtitle') }}</p>
       </div>
-      <Badge :variant="status?.enabled ? 'success' : 'neutral'" size="sm">
+      <Badge :variant="status?.enabled ? 'success' : 'neutral'" size="sm" class="self-start md:self-center">
         {{ status?.enabled ? t('personalCenter.security.twofa.statusEnabled') : t('personalCenter.security.twofa.statusDisabled') }}
       </Badge>
     </div>
@@ -16,9 +16,9 @@
 
     <!-- 已启用：显示状态、关闭、重新生成恢复码 -->
     <div v-if="status?.enabled" class="space-y-4">
-      <div class="rounded-xl border px-4 py-3 text-sm text-muted-foreground">
+      <div class="rounded-md border border-border bg-secondary/50 px-4 py-3 text-sm text-ink-secondary">
         <div>{{ t('personalCenter.security.twofa.enabledAt', { date: formatDate(status.enabled_at) }) }}</div>
-        <div class="mt-1">
+        <div class="mt-1 tabular-nums">
           {{ t('personalCenter.security.twofa.recoveryRemaining', {
             remaining: status.recovery_codes_remaining,
             total: status.recovery_codes_total,
@@ -26,32 +26,37 @@
         </div>
       </div>
 
-      <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <Button type="button" variant="outline" class="h-11 font-semibold" @click="openRegenerate">
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Button type="button" variant="outline" class="min-h-11 font-semibold" @click="openRegenerate">
           {{ t('personalCenter.security.twofa.regenerateAction') }}
         </Button>
-        <Button type="button" variant="destructive" class="h-11 font-semibold" @click="openDisable">
+        <Button type="button" variant="destructive" class="min-h-11 font-semibold" @click="openDisable">
           {{ t('personalCenter.security.twofa.disableAction') }}
         </Button>
       </div>
 
       <!-- Disable 表单 -->
-      <div v-if="mode === 'disable'" class="space-y-3 rounded-xl border px-4 py-4">
-        <p class="text-sm text-muted-foreground">{{ t('personalCenter.security.twofa.disableHint') }}</p>
-        <div class="flex gap-2">
+      <div v-if="mode === 'disable'" class="space-y-3 rounded-md border border-border bg-secondary/40 p-4">
+        <p class="text-sm text-ink-secondary">{{ t('personalCenter.security.twofa.disableHint') }}</p>
+        <div class="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            class="text-xs"
-            :class="disableMode === 'code' ? 'text-primary font-bold' : 'text-muted-foreground transition-colors hover:text-foreground'"
+            :aria-pressed="disableMode === 'code'"
+            class="min-h-11 rounded-md border px-3 py-2 text-sm font-semibold transition-[background-color,border-color,color] duration-[var(--ui-duration-fast)]"
+            :class="disableMode === 'code'
+              ? 'border-leaf bg-primary-soft text-leaf'
+              : 'border-border bg-card text-ink-secondary hover:bg-secondary hover:text-foreground'"
             @click="disableMode = 'code'"
           >
             {{ t('personalCenter.security.twofa.useCode') }}
           </button>
-          <span class="text-muted-foreground text-xs">/</span>
           <button
             type="button"
-            class="text-xs"
-            :class="disableMode === 'recovery' ? 'text-primary font-bold' : 'text-muted-foreground transition-colors hover:text-foreground'"
+            :aria-pressed="disableMode === 'recovery'"
+            class="min-h-11 rounded-md border px-3 py-2 text-sm font-semibold transition-[background-color,border-color,color] duration-[var(--ui-duration-fast)]"
+            :class="disableMode === 'recovery'
+              ? 'border-leaf bg-primary-soft text-leaf'
+              : 'border-border bg-card text-ink-secondary hover:bg-secondary hover:text-foreground'"
             @click="disableMode = 'recovery'"
           >
             {{ t('personalCenter.security.twofa.useRecovery') }}
@@ -62,41 +67,41 @@
           v-model="disableCode"
           inputmode="numeric"
           maxlength="6"
-          class="h-11 text-center tracking-[0.4em]"
+          class="min-h-11 text-center font-mono text-base tracking-[0.4em] tabular-nums"
           :placeholder="t('personalCenter.security.twofa.codePlaceholder')"
         />
         <Input
           v-else
           v-model="disableRecovery"
           autocomplete="off"
-          class="h-11"
+          class="min-h-11 font-mono text-base sm:text-sm"
           :placeholder="t('personalCenter.security.twofa.recoveryPlaceholder')"
         />
-        <div class="grid grid-cols-2 gap-2">
-          <Button type="button" variant="destructive" :disabled="loading" class="h-11 font-semibold" @click="submitDisable">
+        <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <Button type="button" variant="destructive" :disabled="loading" class="min-h-11 font-semibold" @click="submitDisable">
             {{ loading ? t('personalCenter.security.twofa.disableSubmitting') : t('personalCenter.security.twofa.disableSubmit') }}
           </Button>
-          <Button type="button" variant="outline" class="h-11 font-semibold" @click="resetMode">
+          <Button type="button" variant="outline" class="min-h-11 font-semibold" @click="resetMode">
             {{ t('personalCenter.security.twofa.cancel') }}
           </Button>
         </div>
       </div>
 
       <!-- Regenerate 表单 -->
-      <div v-if="mode === 'regenerate'" class="space-y-3 rounded-xl border px-4 py-4">
-        <p class="text-sm text-muted-foreground">{{ t('personalCenter.security.twofa.regenerateHint') }}</p>
+      <div v-if="mode === 'regenerate'" class="space-y-3 rounded-md border border-border bg-secondary/40 p-4">
+        <p class="text-sm text-ink-secondary">{{ t('personalCenter.security.twofa.regenerateHint') }}</p>
         <Input
           v-model="regenerateCode"
           inputmode="numeric"
           maxlength="6"
-          class="h-11 text-center tracking-[0.4em]"
+          class="min-h-11 text-center font-mono text-base tracking-[0.4em] tabular-nums"
           :placeholder="t('personalCenter.security.twofa.codePlaceholder')"
         />
-        <div class="grid grid-cols-2 gap-2">
-          <Button type="button" :disabled="loading" class="h-11 font-bold" @click="submitRegenerate">
+        <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <Button type="button" :disabled="loading" class="min-h-11 font-semibold" @click="submitRegenerate">
             {{ loading ? t('personalCenter.security.twofa.regenerateSubmitting') : t('personalCenter.security.twofa.regenerateSubmit') }}
           </Button>
-          <Button type="button" variant="outline" class="h-11 font-semibold" @click="resetMode">
+          <Button type="button" variant="outline" class="min-h-11 font-semibold" @click="resetMode">
             {{ t('personalCenter.security.twofa.cancel') }}
           </Button>
         </div>
@@ -105,41 +110,42 @@
 
     <!-- 未启用：显示绑定流程 -->
     <div v-else class="space-y-4">
-      <p class="text-sm text-muted-foreground">{{ t('personalCenter.security.twofa.notEnabledHint') }}</p>
+      <p class="text-sm text-ink-secondary">{{ t('personalCenter.security.twofa.notEnabledHint') }}</p>
 
       <div v-if="!setupResult">
-        <Button type="button" :disabled="loading" class="h-11 font-bold" @click="startSetup">
+        <Button type="button" :disabled="loading" class="min-h-11 font-semibold" @click="startSetup">
           {{ loading ? t('personalCenter.security.twofa.startingSetup') : t('personalCenter.security.twofa.startSetup') }}
         </Button>
       </div>
 
-      <div v-else class="space-y-3 rounded-xl border px-4 py-4">
-        <p class="text-sm text-muted-foreground">{{ t('personalCenter.security.twofa.setupStep1') }}</p>
-        <img
-          v-if="qrcodeDataUrl"
-          :src="qrcodeDataUrl"
-          alt="2FA QR"
-          class="mx-auto w-48 h-48 rounded-lg border bg-white p-2"
-        />
-        <div class="rounded-lg border bg-card px-3 py-2 text-center">
-          <div class="text-xs text-muted-foreground">{{ t('personalCenter.security.twofa.secret') }}</div>
-          <div class="mt-1 font-mono text-sm break-all text-foreground">{{ setupResult.secret }}</div>
+      <div v-else class="space-y-4 rounded-md border border-border bg-secondary/40 p-4">
+        <p class="text-sm text-ink-secondary">{{ t('personalCenter.security.twofa.setupStep1') }}</p>
+        <div v-if="qrcodeDataUrl" class="mx-auto flex h-52 w-52 items-center justify-center rounded-md border border-border bg-white p-3 sm:h-56 sm:w-56">
+          <img
+            :src="qrcodeDataUrl"
+            :alt="t('classic.twoFactorQr')"
+            class="h-full w-full object-contain"
+          />
+        </div>
+        <div class="rounded-md border border-border bg-card px-3.5 py-2.5 text-center">
+          <div class="text-xs font-medium text-muted-foreground">{{ t('personalCenter.security.twofa.secret') }}</div>
+          <div class="mt-1 select-all font-mono text-sm text-foreground [overflow-wrap:anywhere]">{{ setupResult.secret }}</div>
         </div>
 
-        <p class="text-sm text-muted-foreground">{{ t('personalCenter.security.twofa.setupStep2') }}</p>
+        <p class="text-sm text-ink-secondary">{{ t('personalCenter.security.twofa.setupStep2') }}</p>
         <Input
           v-model="enableCode"
           inputmode="numeric"
           maxlength="6"
-          class="h-11 text-center tracking-[0.4em]"
+          class="min-h-11 text-center font-mono text-base tracking-[0.4em] tabular-nums"
           :placeholder="t('personalCenter.security.twofa.codePlaceholder')"
         />
 
-        <div class="grid grid-cols-2 gap-2">
-          <Button type="button" :disabled="loading" class="h-11 font-bold" @click="submitEnable">
+        <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <Button type="button" :disabled="loading" class="min-h-11 font-semibold" @click="submitEnable">
             {{ loading ? t('personalCenter.security.twofa.enableSubmitting') : t('personalCenter.security.twofa.enableSubmit') }}
           </Button>
-          <Button type="button" variant="outline" class="h-11 font-semibold" @click="cancelSetup">
+          <Button type="button" variant="outline" class="min-h-11 font-semibold" @click="cancelSetup">
             {{ t('personalCenter.security.twofa.cancel') }}
           </Button>
         </div>
@@ -147,31 +153,40 @@
     </div>
 
     <!-- 恢复码展示弹窗（启用成功 / 重新生成成功后） -->
-    <div
-      v-if="recoveryCodes.length > 0"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
-      @click.self="recoveryCodes = []"
-    >
-      <div class="w-full max-w-md rounded-2xl border bg-card p-6 shadow-sm">
-        <h4 class="text-lg font-bold text-foreground">{{ t('personalCenter.security.twofa.recoveryTitle') }}</h4>
-        <p class="mt-2 text-sm text-muted-foreground">{{ t('personalCenter.security.twofa.recoveryWarning') }}</p>
-        <div class="mt-4 grid grid-cols-2 gap-2">
-          <code
-            v-for="(c, idx) in recoveryCodes"
-            :key="idx"
-            class="rounded-lg border px-3 py-2 text-center font-mono text-sm text-foreground"
-          >{{ c }}</code>
-        </div>
-        <div class="mt-5 flex gap-2">
-          <Button type="button" variant="outline" class="flex-1" @click="copyRecoveryCodes">
-            {{ copied ? t('personalCenter.security.twofa.copied') : t('personalCenter.security.twofa.copy') }}
-          </Button>
-          <Button type="button" class="font-bold" @click="acknowledgeRecoveryCodes">
-            {{ t('personalCenter.security.twofa.acknowledge') }}
-          </Button>
+    <Teleport to="body">
+      <div
+        v-if="recoveryCodes.length > 0"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="t('personalCenter.security.twofa.recoveryTitle')"
+        class="fixed inset-0 z-[110] flex items-center justify-center bg-[var(--ui-scrim)] px-4 py-6"
+        @click.self="recoveryCodes = []"
+      >
+        <div class="flex max-h-[min(86dvh,760px)] w-full max-w-[448px] flex-col rounded-xl border border-border bg-card shadow-[var(--ui-shadow-3)]">
+          <div class="border-b border-border px-5 py-4">
+            <h4 class="text-lg font-bold text-foreground">{{ t('personalCenter.security.twofa.recoveryTitle') }}</h4>
+          </div>
+          <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
+            <p class="text-sm text-ink-secondary">{{ t('personalCenter.security.twofa.recoveryWarning') }}</p>
+            <div class="mt-4 grid grid-cols-2 gap-2">
+              <code
+                v-for="(c, idx) in recoveryCodes"
+                :key="idx"
+                class="rounded-md border border-border bg-secondary px-3 py-2 text-center font-mono text-sm tabular-nums text-foreground [overflow-wrap:anywhere]"
+              >{{ c }}</code>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-2 border-t border-border px-5 py-4 theme-safe-bottom">
+            <Button type="button" variant="outline" class="min-h-11 flex-1" @click="copyRecoveryCodes">
+              {{ copied ? t('personalCenter.security.twofa.copied') : t('personalCenter.security.twofa.copy') }}
+            </Button>
+            <Button type="button" class="min-h-11 font-semibold" @click="acknowledgeRecoveryCodes">
+              {{ t('personalCenter.security.twofa.acknowledge') }}
+            </Button>
+          </div>
         </div>
       </div>
-    </div>
+    </Teleport>
   </div>
 </template>
 

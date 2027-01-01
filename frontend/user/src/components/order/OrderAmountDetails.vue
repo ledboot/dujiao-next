@@ -1,13 +1,30 @@
 <template>
-  <div class="grid gap-3 grid-cols-[repeat(auto-fit,minmax(150px,1fr))]">
-    <div v-for="row in rows" :key="row.key" class="rounded-lg border bg-secondary/40 p-3">
-      <div class="text-xs text-muted-foreground">{{ row.label }}</div>
-      <div v-if="row.text" class="mt-1.5 font-semibold text-foreground">{{ row.text }}</div>
-      <div v-else class="mt-1.5 font-semibold tabular-nums" :class="row.discount ? 'text-destructive' : 'text-foreground'">
-        {{ row.discount ? formatDiscountMoney(row.amount, currency) : formatMoney(row.amount, currency) }}
+  <dl class="space-y-3 text-sm">
+    <template v-for="row in rows" :key="row.key">
+      <div v-if="row.key === 'payable'" class="theme-dashed-divider my-3" aria-hidden="true"></div>
+      <div class="flex items-baseline justify-between gap-4">
+        <dt
+          class="min-w-0"
+          :class="isEmphasizedRow(row.key) ? 'font-semibold text-foreground' : 'text-ink-secondary'"
+        >
+          {{ row.label }}
+        </dt>
+        <dd
+          v-if="row.text"
+          class="min-w-0 text-end font-semibold text-foreground [overflow-wrap:anywhere]"
+        >
+          {{ row.text }}
+        </dd>
+        <dd
+          v-else
+          class="shrink-0 text-end font-mono tabular-nums whitespace-nowrap"
+          :class="rowValueClass(row)"
+        >
+          {{ row.discount ? formatDiscountMoney(row.amount, currency) : formatMoney(row.amount, currency) }}
+        </dd>
       </div>
-    </div>
-  </div>
+    </template>
+  </dl>
 </template>
 
 <script setup lang="ts">
@@ -21,6 +38,15 @@ const { t } = useI18n()
 const { formatMoney, formatDiscountMoney, hasAmount } = useOrderDisplayHelpers(toRef(props, 'order'))
 const currency = computed(() => props.order.currency || props.fallbackCurrency)
 type AmountRow = { key: string; label: string; amount?: string; discount?: boolean; text?: string }
+const isEmphasizedRow = (key: string) => (props.order?.paid_at ? key === 'paid' : key === 'payable')
+const rowValueClass = (row: AmountRow) => {
+  if (isEmphasizedRow(row.key)) return 'text-base font-bold text-foreground'
+  if (row.key === 'wholesale_discount_amount') return 'font-medium text-success'
+  if (row.key === 'member_discount_amount') return 'font-medium text-warning'
+  if (row.discount) return 'font-medium text-danger'
+  if (row.key === 'fee' && hasAmount(row.amount)) return 'font-medium text-warning'
+  return 'font-medium text-foreground'
+}
 const rows = computed<AmountRow[]>(() => {
   const order = props.order
   const result: AmountRow[] = [{ key: 'original', label: t('orderDetail.amountOriginal'), amount: order.original_amount || '0', discount: false }]

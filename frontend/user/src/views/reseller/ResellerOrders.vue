@@ -2,7 +2,7 @@
   <div class="space-y-5">
     <ResellerSectionHeader :title="t('resellerConsole.orders.title')" :description="t('resellerConsole.orders.description')" />
 
-    <div v-if="stats" class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+    <div v-if="stats" class="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
       <ResellerMetricCard :label="t('resellerConsole.dashboard.orderTotal')" :value="stats.total" :icon="ShoppingBag" tone="accent" />
       <ResellerMetricCard :label="t('resellerConsole.orders.paidOrders')" :value="stats.by_status?.paid || 0" :icon="CheckCircle2" tone="success" />
       <ResellerMetricCard :label="t('resellerConsole.orders.currencyKinds')" :value="Object.keys(stats.by_currency || {}).length" :icon="Banknote" tone="info" />
@@ -10,23 +10,29 @@
 
     <ResellerFilterBar @search="reload" @reset="resetFilters">
       <template #fields>
-        <Input v-model.trim="filters.order_no" :placeholder="t('resellerConsole.orders.search')" />
-        <Select v-model="filters.status">
-          <SelectTrigger>
-            <SelectValue :placeholder="t('resellerConsole.orders.statusAll')" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{{ t('resellerConsole.orders.statusAll') }}</SelectItem>
-            <SelectItem v-for="status in statusOptions" :key="status" :value="status">{{ statusLabel(status) }}</SelectItem>
-          </SelectContent>
-        </Select>
-        <div class="flex flex-col gap-1">
-          <Label class="text-xs text-muted-foreground">{{ t('resellerConsole.common.dateFrom') }}</Label>
-          <Input v-model="filters.created_from" type="date" />
+        <div class="flex flex-col gap-1.5">
+          <Label class="text-xs font-semibold text-ink-secondary">{{ t('resellerConsole.orders.orderNo') }}</Label>
+          <Input v-model.trim="filters.order_no" class="min-h-11 text-base sm:text-sm" :placeholder="t('resellerConsole.orders.search')" />
         </div>
-        <div class="flex flex-col gap-1">
-          <Label class="text-xs text-muted-foreground">{{ t('resellerConsole.common.dateTo') }}</Label>
-          <Input v-model="filters.created_to" type="date" />
+        <div class="flex flex-col gap-1.5">
+          <Label class="text-xs font-semibold text-ink-secondary">{{ t('resellerConsole.orders.status') }}</Label>
+          <Select v-model="filters.status">
+            <SelectTrigger class="min-h-11 w-full">
+              <SelectValue :placeholder="t('resellerConsole.orders.statusAll')" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{{ t('resellerConsole.orders.statusAll') }}</SelectItem>
+              <SelectItem v-for="status in statusOptions" :key="status" :value="status">{{ statusLabel(status) }}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <Label class="text-xs font-semibold text-ink-secondary">{{ t('resellerConsole.common.dateFrom') }}</Label>
+          <Input v-model="filters.created_from" type="date" class="min-h-11 text-base sm:text-sm" />
+        </div>
+        <div class="flex flex-col gap-1.5">
+          <Label class="text-xs font-semibold text-ink-secondary">{{ t('resellerConsole.common.dateTo') }}</Label>
+          <Input v-model="filters.created_to" type="date" class="min-h-11 text-base sm:text-sm" />
         </div>
       </template>
     </ResellerFilterBar>
@@ -57,11 +63,11 @@
       <!-- 桌面表 -->
       <ResellerDataTable class="hidden lg:block">
         <TableHeader>
-          <TableRow class="bg-muted/50">
+          <TableRow class="bg-secondary/60">
             <TableHead class="px-4">{{ t('resellerConsole.orders.orderNo') }}</TableHead>
             <TableHead class="px-4">{{ t('resellerConsole.orders.status') }}</TableHead>
-            <TableHead class="px-4 text-right">{{ t('resellerConsole.orders.totalAmount') }}</TableHead>
-            <TableHead class="px-4 text-right">{{ t('resellerConsole.orders.profitAmount') }}</TableHead>
+            <TableHead class="px-4 text-end">{{ t('resellerConsole.orders.totalAmount') }}</TableHead>
+            <TableHead class="px-4 text-end">{{ t('resellerConsole.orders.profitAmount') }}</TableHead>
             <TableHead class="px-4">
               <span class="inline-flex items-center gap-1">
                 {{ t('resellerConsole.orders.profitStatus') }}
@@ -79,14 +85,18 @@
             class="cursor-pointer"
             @click="goDetail(row.order_no)"
           >
-            <TableCell class="px-4 py-3 font-mono text-xs text-foreground">{{ row.order_no }}</TableCell>
+            <TableCell class="px-4 py-3 font-mono text-xs text-foreground">
+              <RouterLink :to="`/reseller/orders/${encodeURIComponent(row.order_no)}`" class="theme-link" @click.stop>
+                <bdi>{{ row.order_no }}</bdi>
+              </RouterLink>
+            </TableCell>
             <TableCell class="px-4 py-3"><ResellerStatusBadge :label="statusLabel(row.status)" :tone="statusTone(row.status)" /></TableCell>
-            <TableCell class="px-4 py-3 text-right font-mono text-xs">{{ formatResellerConsoleAmount(row.total_amount, row.currency) }}</TableCell>
-            <TableCell class="px-4 py-3 text-right font-mono text-xs">{{ formatResellerConsoleAmount(row.profit_amount, row.currency) }}</TableCell>
+            <TableCell class="px-4 py-3 text-end font-mono text-xs tabular-nums whitespace-nowrap">{{ formatResellerConsoleAmount(row.total_amount, row.currency) }}</TableCell>
+            <TableCell class="px-4 py-3 text-end font-mono text-xs tabular-nums whitespace-nowrap">{{ formatResellerConsoleAmount(row.profit_amount, row.currency) }}</TableCell>
             <TableCell class="px-4 py-3"><ResellerStatusBadge :label="profitLabel(row.profit_status)" :tone="profitTone(row.profit_status)" /></TableCell>
-            <TableCell class="px-4 py-3 text-xs text-muted-foreground">{{ formatResellerConsoleDate(row.created_at) }}</TableCell>
-            <TableCell class="px-4 py-3 text-right">
-              <ChevronRight class="ml-auto h-4 w-4 text-muted-foreground" />
+            <TableCell class="px-4 py-3 font-mono text-xs tabular-nums whitespace-nowrap text-muted-foreground">{{ formatResellerConsoleDate(row.created_at) }}</TableCell>
+            <TableCell class="px-4 py-3 text-end">
+              <ChevronRight class="ms-auto h-4 w-4 text-muted-foreground" aria-hidden="true" />
             </TableCell>
           </TableRow>
         </TableBody>
@@ -97,16 +107,16 @@
         <RouterLink v-for="row in rows" :key="row.order_no" :to="`/reseller/orders/${encodeURIComponent(row.order_no)}`" class="block">
           <ResellerRecordCard>
             <template #header>
-              <span class="min-w-0 truncate font-mono text-xs font-semibold text-foreground">{{ row.order_no }}</span>
+              <bdi class="min-w-0 font-mono text-xs font-semibold text-foreground [overflow-wrap:anywhere]">{{ row.order_no }}</bdi>
               <ResellerStatusBadge :label="statusLabel(row.status)" :tone="statusTone(row.status)" />
             </template>
             <div>
               <dt class="text-muted-foreground">{{ t('resellerConsole.orders.totalAmount') }}</dt>
-              <dd class="mt-0.5 font-mono text-foreground">{{ formatResellerConsoleAmount(row.total_amount, row.currency) }}</dd>
+              <dd class="mt-0.5 font-mono font-semibold tabular-nums whitespace-nowrap text-foreground">{{ formatResellerConsoleAmount(row.total_amount, row.currency) }}</dd>
             </div>
             <div>
               <dt class="text-muted-foreground">{{ t('resellerConsole.orders.profitAmount') }}</dt>
-              <dd class="mt-0.5 font-mono text-foreground">{{ formatResellerConsoleAmount(row.profit_amount, row.currency) }}</dd>
+              <dd class="mt-0.5 font-mono font-semibold tabular-nums whitespace-nowrap text-foreground">{{ formatResellerConsoleAmount(row.profit_amount, row.currency) }}</dd>
             </div>
             <div>
               <dt class="text-muted-foreground">{{ t('resellerConsole.orders.profitStatus') }}</dt>
@@ -114,7 +124,7 @@
             </div>
             <div>
               <dt class="text-muted-foreground">{{ t('resellerConsole.orders.createdAt') }}</dt>
-              <dd class="mt-0.5 text-foreground">{{ formatResellerConsoleDate(row.created_at) }}</dd>
+              <dd class="mt-0.5 font-mono tabular-nums text-foreground">{{ formatResellerConsoleDate(row.created_at) }}</dd>
             </div>
           </ResellerRecordCard>
         </RouterLink>
@@ -124,7 +134,7 @@
         <Button variant="outline" size="sm" :disabled="pagination.page <= 1" @click="goPage(pagination.page - 1)">
           {{ t('orders.prevPage') }}
         </Button>
-        <span class="rounded-full border bg-card px-4 py-1.5 text-sm text-muted-foreground">
+        <span class="rounded-md border border-border bg-secondary px-4 py-2 font-mono text-sm tabular-nums text-ink-secondary" aria-live="polite">
           {{ t('orders.pageInfo', { page: pagination.page, total: pagination.total_page }) }}
         </span>
         <Button variant="outline" size="sm" :disabled="pagination.page >= pagination.total_page" @click="goPage(pagination.page + 1)">

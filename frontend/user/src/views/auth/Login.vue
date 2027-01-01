@@ -1,35 +1,39 @@
 <template>
-  <div class="relative flex min-h-screen items-center justify-center bg-background text-foreground theme-auth-page px-4 py-16 sm:px-6">
-    <div class="relative z-10 w-full max-w-lg">
-      <div class="mb-4 flex items-center justify-between px-1">
-        <Button as-child variant="ghost" size="sm" class="rounded-full gap-1 text-muted-foreground">
+  <div class="theme-auth-page flex flex-col items-center justify-center bg-background text-foreground px-3 min-[360px]:px-4 pt-[76px] md:pt-[96px] pb-12 md:pb-16">
+    <div class="w-full max-w-[448px]">
+      <!-- Top Back Action -->
+      <div class="mb-3 flex items-center justify-between gap-2">
+        <Button as-child variant="ghost" size="sm" class="-ml-2 text-ink-secondary hover:text-foreground">
           <router-link to="/">
-            <ArrowLeft class="h-4 w-4" />
-            {{ t('auth.login.backHome') }}
+            <ArrowLeft class="size-4" :stroke-width="1.75" aria-hidden="true" />
+            <span>{{ t('auth.login.backHome') }}</span>
           </router-link>
         </Button>
-        <Badge variant="neutral" size="sm" class="rounded-full">
-          {{ t('navbar.personalCenter') }}
-        </Badge>
       </div>
 
-      <Card class="rounded-3xl border-border/85 bg-card/92 p-7 shadow-xl backdrop-blur-xl sm:p-9 theme-fade-scale">
-        <div class="mb-8 text-center">
-          <p class="text-xs font-semibold uppercase tracking-[0.22em] text-primary">{{ brandSiteName }}</p>
-          <h1 class="mt-3 text-3xl font-black text-foreground">
+      <Card class="w-full px-4 py-6 min-[360px]:p-6 sm:p-8">
+        <!-- Header -->
+        <header class="mb-6">
+          <p class="text-[13px] font-semibold text-leaf">{{ brandSiteName }}</p>
+          <h1 class="mt-1.5 text-2xl font-bold leading-[1.3] tracking-[-0.015em] text-foreground text-balance">
             {{ step === 'totp' ? t('auth.login.totp.title') : t('auth.login.title') }}
           </h1>
-          <p class="mt-2 text-sm text-muted-foreground">
+          <p class="mt-1.5 text-sm leading-relaxed text-ink-secondary text-pretty">
             {{ step === 'totp' ? t('auth.login.totp.subtitle') : t('auth.login.subtitle') }}
           </p>
-        </div>
+        </header>
 
+        <!-- TOTP / Recovery Code Step -->
         <form
           v-if="step === 'totp'"
-          class="space-y-6"
+          class="space-y-5"
           @submit.prevent="handleVerify2FA"
         >
-          <div class="rounded-xl border bg-secondary px-4 py-2 text-center text-xs text-muted-foreground">
+          <div
+            role="status"
+            aria-live="polite"
+            class="rounded-md border border-border bg-secondary px-4 py-2.5 text-center font-mono text-[13px] font-medium tabular-nums text-ink-secondary"
+          >
             {{ t('auth.login.totp.countdown', { seconds: challengeRemainingSeconds }) }}
           </div>
 
@@ -44,7 +48,7 @@
                 inputmode="numeric"
                 autocomplete="one-time-code"
                 maxlength="6"
-                class="h-11 text-center tracking-[0.4em]"
+                class="text-center font-mono tracking-[0.35em]"
                 :placeholder="t('auth.login.totp.codePlaceholder')"
               />
             </template>
@@ -59,7 +63,7 @@
                 :id="id"
                 v-model="recoveryCode"
                 autocomplete="off"
-                class="h-11"
+                class="font-mono"
                 :placeholder="t('auth.login.totp.recoveryPlaceholder')"
               />
             </template>
@@ -69,36 +73,37 @@
             <Button
               type="button"
               variant="link"
-              class="h-auto p-0 text-xs font-normal text-muted-foreground hover:text-foreground hover:no-underline"
+              size="sm"
               @click="totpMode = totpMode === 'code' ? 'recovery' : 'code'"
             >
               {{ totpMode === 'code' ? t('auth.login.totp.useRecovery') : t('auth.login.totp.useCode') }}
             </Button>
           </div>
 
-          <Alert v-if="error" variant="destructive" class="text-center">
-            <AlertDescription>{{ error }}</AlertDescription>
+          <Alert v-if="error" variant="destructive">
+            <AlertCircle class="size-[18px]" :stroke-width="1.75" aria-hidden="true" />
+            <AlertDescription class="min-w-0 [overflow-wrap:anywhere]">{{ error }}</AlertDescription>
           </Alert>
 
-          <Button type="submit" :disabled="userAuthStore.loading" class="h-11 w-full font-bold">
+          <Button type="submit" size="lg" :disabled="userAuthStore.loading" class="w-full">
             {{ userAuthStore.loading ? t('auth.login.totp.verifying') : t('auth.login.totp.submit') }}
           </Button>
 
-          <div class="text-center">
-            <Button
-              type="button"
-              variant="link"
-              class="h-auto p-0 text-xs font-normal text-muted-foreground hover:text-foreground hover:no-underline"
-              @click="cancel2FA"
-            >
-              {{ t('auth.login.totp.cancel') }}
-            </Button>
-          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            class="w-full text-ink-secondary hover:text-foreground"
+            @click="cancel2FA"
+          >
+            {{ t('auth.login.totp.cancel') }}
+          </Button>
         </form>
 
+        <!-- Email + Password & Third-Party Step -->
         <form
           v-else
-          class="space-y-6"
+          class="space-y-5"
           @submit.prevent="handleLogin"
         >
           <FormField
@@ -106,17 +111,16 @@
             :error="formValidation.getError('email')"
           >
             <template #icon>
-              <Mail class="h-3.5 w-3.5" aria-hidden="true" />
+              <AtSign class="size-4" :stroke-width="1.75" aria-hidden="true" />
             </template>
             <template #default="{ id, hasError, describedBy }">
               <Input
                 :id="id"
                 v-model="email"
                 type="email"
+                autocomplete="email"
                 required
-                class="h-11"
-                :class="{ 'ring-2 ring-destructive/50': hasError }"
-                :aria-invalid="hasError"
+                :aria-invalid="hasError || undefined"
                 :aria-describedby="describedBy"
                 :placeholder="t('auth.login.emailPlaceholder')"
                 @blur="formValidation.touchField('email', email)"
@@ -129,7 +133,7 @@
             :error="formValidation.getError('password')"
           >
             <template #icon>
-              <Lock class="h-3.5 w-3.5" aria-hidden="true" />
+              <Lock class="size-4" :stroke-width="1.75" aria-hidden="true" />
             </template>
             <template #default="{ id, hasError, describedBy }">
               <div class="relative">
@@ -137,32 +141,32 @@
                   :id="id"
                   v-model="password"
                   :type="showPassword ? 'text' : 'password'"
+                  autocomplete="current-password"
                   required
-                  class="h-11 pr-10"
-                  :class="{ 'ring-2 ring-destructive/50': hasError }"
-                  :aria-invalid="hasError"
+                  class="pr-[52px]"
+                  :aria-invalid="hasError || undefined"
                   :aria-describedby="describedBy"
                   :placeholder="t('auth.login.passwordPlaceholder')"
                   @blur="formValidation.touchField('password', password)"
                 />
                 <button
                   type="button"
-                  class="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                  class="absolute right-0 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors duration-[var(--ui-duration-fast)] hover:text-foreground"
                   :aria-label="showPassword ? t('auth.common.hidePassword') : t('auth.common.showPassword')"
                   @click="showPassword = !showPassword"
                 >
-                  <EyeOff v-if="showPassword" class="h-4 w-4" aria-hidden="true" />
-                  <Eye v-else class="h-4 w-4" aria-hidden="true" />
+                  <EyeOff v-if="showPassword" class="size-[18px]" :stroke-width="1.75" aria-hidden="true" />
+                  <Eye v-else class="size-[18px]" :stroke-width="1.75" aria-hidden="true" />
                 </button>
               </div>
             </template>
           </FormField>
 
           <div v-if="loginCaptchaEnabled">
-            <label class="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-              <ShieldCheck class="h-3.5 w-3.5 opacity-60" />
-              {{ t('auth.common.captchaLabel') }}
-            </label>
+            <p class="mb-2 flex items-center gap-1.5 text-sm font-semibold text-foreground">
+              <ShieldCheck class="size-4 shrink-0 text-muted-foreground" :stroke-width="1.75" aria-hidden="true" />
+              <span>{{ t('auth.common.captchaLabel') }}</span>
+            </p>
             <ImageCaptcha
               v-if="captchaProvider === 'image'"
               ref="imageCaptchaRef"
@@ -178,56 +182,72 @@
             />
           </div>
 
-          <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-            <label class="inline-flex items-center gap-2">
-              <input v-model="rememberMe" type="checkbox" class="h-4 w-4 accent-primary" />
-              {{ t('auth.login.rememberMe') }}
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label class="inline-flex min-h-11 cursor-pointer items-center gap-2.5 text-sm text-ink-secondary">
+              <input
+                v-model="rememberMe"
+                type="checkbox"
+                class="size-5 shrink-0 rounded-[5px] border-input accent-primary"
+              />
+              <span>{{ t('auth.login.rememberMe') }}</span>
             </label>
             <router-link
               v-if="emailVerificationEnabled"
               to="/auth/forgot"
-              class="font-medium text-muted-foreground transition-colors hover:text-foreground"
+              class="theme-link inline-flex min-h-11 items-center text-sm font-medium"
             >
               {{ t('auth.login.forgot') }}
             </router-link>
           </div>
 
-          <Alert v-if="info" class="text-center border-success/40 text-success">
-            <AlertDescription>{{ info }}</AlertDescription>
+          <Alert
+            v-if="info"
+            class="border-success/35 bg-success-soft text-success"
+          >
+            <CheckCircle2 class="size-[18px]" :stroke-width="1.75" aria-hidden="true" />
+            <AlertDescription class="min-w-0 [overflow-wrap:anywhere]">{{ info }}</AlertDescription>
           </Alert>
 
-          <Alert v-if="error" variant="destructive" class="text-center">
-            <AlertDescription>{{ error }}</AlertDescription>
+          <Alert v-if="error" variant="destructive">
+            <AlertCircle class="size-[18px]" :stroke-width="1.75" aria-hidden="true" />
+            <AlertDescription class="min-w-0 [overflow-wrap:anywhere]">{{ error }}</AlertDescription>
           </Alert>
 
-          <Button type="submit" :disabled="userAuthStore.loading || !captchaReady" class="h-11 w-full font-bold">
-            <LogIn v-if="!userAuthStore.loading" class="h-4 w-4" />
-            {{ userAuthStore.loading ? t('auth.login.submitting') : t('auth.login.submit') }}
+          <Button
+            type="submit"
+            size="lg"
+            :disabled="userAuthStore.loading || !captchaReady"
+            class="w-full"
+          >
+            <LogIn v-if="!userAuthStore.loading" class="size-[18px]" :stroke-width="1.75" aria-hidden="true" />
+            <span>{{ userAuthStore.loading ? t('auth.login.submitting') : t('auth.login.submit') }}</span>
           </Button>
 
-          <div v-if="showThirdPartyLogin" class="space-y-4 pt-1">
-            <div class="flex items-center gap-3 text-[11px] uppercase tracking-[0.12em] text-muted-foreground">
-              <span class="h-px flex-1 border-t border-gray-200/80 dark:border-white/10"></span>
+          <!-- Third-Party Auth -->
+          <div v-if="showThirdPartyLogin" class="space-y-4 pt-2">
+            <div class="flex items-center gap-3 text-xs font-medium text-muted-foreground">
+              <span class="h-px flex-1 bg-border" aria-hidden="true" />
               <span>{{ t('auth.login.socialOr') }}</span>
-              <span class="h-px flex-1 border-t border-gray-200/80 dark:border-white/10"></span>
+              <span class="h-px flex-1 bg-border" aria-hidden="true" />
             </div>
+
             <div class="space-y-3">
               <div v-if="showTelegramWidget" class="space-y-2">
-                <div ref="telegramWidgetRef" class="flex justify-center"></div>
-                <p class="text-center text-xs text-muted-foreground">
+                <div ref="telegramWidgetRef" class="flex justify-center overflow-x-auto" />
+                <p class="text-center text-[13px] text-muted-foreground text-pretty">
                   {{ t('auth.login.telegramHint') }}
                 </p>
               </div>
               <div v-else-if="showTelegramOidc" class="space-y-2">
-                <Button type="button" variant="secondary" class="h-11 w-full font-semibold" @click="startTelegramOidc">
+                <Button type="button" variant="outline" size="lg" class="w-full" @click="startTelegramOidc">
                   {{ t('auth.login.telegramOidcButton') }}
                 </Button>
-                <p class="text-center text-xs text-muted-foreground">
+                <p class="text-center text-[13px] text-muted-foreground text-pretty">
                   {{ t('auth.login.telegramOidcHint') }}
                 </p>
               </div>
               <div v-else-if="showMiniAppLoginHint" class="space-y-2">
-                <p class="text-center text-xs text-muted-foreground">
+                <p class="text-center text-[13px] text-muted-foreground text-pretty">
                   {{ attemptingMiniAppLogin ? t('auth.login.telegramMiniAppLoggingIn') : t('auth.login.telegramMiniAppHint') }}
                 </p>
               </div>
@@ -243,33 +263,38 @@
                   @credential="handleGoogleCredential"
                   @error="handleGoogleScriptError"
                 />
-                <p class="text-center text-xs text-muted-foreground">
+                <p class="text-center text-[13px] text-muted-foreground text-pretty">
                   {{ t('auth.login.googleHint') }}
                 </p>
               </div>
             </div>
           </div>
-          <div v-if="showTelegramMiniAppEntry" class="space-y-2 pt-1">
-            <p class="text-center text-xs text-muted-foreground">
+
+          <div v-if="showTelegramMiniAppEntry" class="space-y-2 border-t border-border pt-4">
+            <p class="text-center text-[13px] text-muted-foreground text-pretty">
               {{ t('auth.login.telegramMiniAppEntryHint') }}
             </p>
-            <Button type="button" variant="secondary" class="h-11 w-full font-semibold" @click="openTelegramMiniAppEntry">
+            <Button type="button" variant="secondary" size="lg" class="w-full" @click="openTelegramMiniAppEntry">
               {{ t('auth.login.telegramMiniAppEntryAction') }}
             </Button>
           </div>
         </form>
       </Card>
 
+      <!-- Register Footer Link -->
       <div v-if="registrationEnabled" class="mt-4 text-center">
         <router-link
           :to="registerLink"
-          class="text-muted-foreground transition-colors hover:text-foreground text-sm"
+          class="theme-link inline-flex min-h-11 items-center text-sm font-medium"
         >
           {{ t('auth.login.noAccount') }}
         </router-link>
-        <p v-if="inviteOnlyEnabled" class="mt-1 text-xs text-muted-foreground">{{ t('auth.login.inviteOnlyHint') }}</p>
+        <p v-if="inviteOnlyEnabled" class="mt-1 text-[13px] text-muted-foreground text-pretty">
+          {{ t('auth.login.inviteOnlyHint') }}
+        </p>
       </div>
     </div>
+
     <InviteCodeDialog @success="continueAfterLogin" />
   </div>
 </template>
@@ -281,9 +306,10 @@ import FormField from '../../components/FormField.vue'
 import GoogleIdentityButton from '../../components/auth/GoogleIdentityButton.vue'
 import InviteCodeDialog from '../../components/InviteCodeDialog.vue'
 import { useI18n } from 'vue-i18n'
-import { ArrowLeft, Mail, Lock, ShieldCheck, Eye, EyeOff, LogIn } from 'lucide-vue-next'
+import {
+  AlertCircle, ArrowLeft, AtSign, CheckCircle2, Eye, EyeOff, Lock, LogIn, ShieldCheck,
+} from 'lucide-vue-next'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'

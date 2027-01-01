@@ -24,11 +24,10 @@ export const useAppStore = defineStore('app', () => {
     })
     const canAccessResellerConsole = computed(() => !!config.value && !isResellerTenant.value)
 
-    // 设置语言：同时驱动 vue-i18n（内部按需加载语言包）
-    const setLocale = (newLocale: string) => {
-        locale.value = newLocale
-        localStorage.setItem('locale', newLocale)
-        void setI18nLocale(newLocale)
+    // 固定为简体中文
+    const setLocale = (_newLocale?: string) => {
+        locale.value = 'zh-CN'
+        void setI18nLocale('zh-CN')
     }
 
     // 全局 head 默认值（标题/描述/keywords/favicon/html lang）。

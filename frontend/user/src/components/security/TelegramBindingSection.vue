@@ -1,32 +1,32 @@
 <template>
-  <div class="mb-6 rounded-2xl border p-4">
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <div>
+  <div class="mb-5 rounded-2xl border border-border bg-secondary/40 p-4 classic:rounded-lg classic:bg-secondary/50 sm:p-5">
+    <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      <div class="min-w-0">
         <h3 class="text-base font-semibold text-foreground">{{ t('personalCenter.security.telegramTitle') }}</h3>
-        <p class="mt-1 text-xs text-muted-foreground">
+        <p class="mt-1 text-sm text-ink-secondary">
           {{ telegramEnabled ? t('personalCenter.security.telegramSubtitle') : t('personalCenter.security.telegramDisabledTip') }}
         </p>
       </div>
-      <Badge :variant="telegramBound ? 'success' : 'warning'" size="sm">
+      <Badge :variant="telegramBound ? 'success' : 'warning'" size="sm" class="self-start sm:self-center">
         {{ telegramBound ? t('personalCenter.security.telegramBound') : t('personalCenter.security.telegramUnbound') }}
       </Badge>
     </div>
 
-    <div v-if="loadingTelegramBinding" class="mt-4 rounded-xl border border-dashed px-4 py-4 text-sm text-muted-foreground">
+    <div v-if="loadingTelegramBinding" class="mt-4 rounded-md border border-dashed border-hairline-strong px-4 py-4 text-sm text-ink-secondary" role="status">
       {{ t('personalCenter.security.telegramLoading') }}
     </div>
 
-    <div v-else-if="telegramBound" class="mt-4 space-y-4 rounded-xl border bg-card p-4">
-      <div class="flex items-center gap-3">
+    <div v-else-if="telegramBound" class="mt-4 space-y-4 rounded-md border border-border bg-card p-4">
+      <div class="flex min-w-0 items-center gap-3">
         <img
           v-if="avatarUrl"
           :src="avatarUrl"
-          alt="Telegram Avatar"
-          class="h-11 w-11 rounded-full border object-cover"
+          :alt="t('classic.telegramAvatar')"
+          class="theme-img-edge h-11 w-11 shrink-0 rounded-full object-cover"
         />
-        <div>
-          <p class="text-sm font-semibold text-foreground">{{ telegramDisplayName }}</p>
-          <p class="text-xs text-muted-foreground">{{ t('personalCenter.security.telegramBindID', { id: providerUserId }) }}</p>
+        <div class="min-w-0">
+          <p class="text-sm font-semibold text-foreground [overflow-wrap:anywhere]">{{ telegramDisplayName }}</p>
+          <p class="font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">{{ t('personalCenter.security.telegramBindID', { id: providerUserId }) }}</p>
         </div>
       </div>
       <p class="text-xs text-muted-foreground">
@@ -44,8 +44,8 @@
       <p v-if="!canUnbindTelegram" class="text-xs text-muted-foreground">
         {{ t('personalCenter.security.telegramUnbindDisabledTip') }}
       </p>
-      <div v-if="showTelegramMiniAppEntry" class="space-y-2 rounded-xl border border-dashed px-4 py-3">
-        <p class="text-xs text-muted-foreground">
+      <div v-if="showTelegramMiniAppEntry" class="space-y-2 rounded-md border border-dashed border-hairline-strong px-4 py-3">
+        <p class="text-xs text-ink-secondary">
           {{ t('personalCenter.security.telegramMiniAppEntryHint') }}
         </p>
         <Button
@@ -60,7 +60,7 @@
     </div>
 
     <div v-else class="mt-4 space-y-3">
-      <p class="text-xs text-muted-foreground">
+      <p class="text-sm text-ink-secondary">
         {{
           telegramEnabled
             ? (showMiniAppBindAction ? t('personalCenter.security.telegramMiniAppBindHint') : t('personalCenter.security.telegramUnboundTip'))
@@ -92,8 +92,8 @@
           {{ t('personalCenter.security.telegramOidcBindHint') }}
         </p>
       </div>
-      <div v-if="showTelegramMiniAppEntry" class="space-y-2 rounded-xl border border-dashed px-4 py-3">
-        <p class="text-xs text-muted-foreground">
+      <div v-if="showTelegramMiniAppEntry" class="space-y-2 rounded-md border border-dashed border-hairline-strong px-4 py-3">
+        <p class="text-xs text-ink-secondary">
           {{ t('personalCenter.security.telegramMiniAppEntryHint') }}
         </p>
         <Button

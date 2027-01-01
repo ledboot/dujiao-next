@@ -1,19 +1,38 @@
 <template>
-  <div class="flex items-center gap-4">
-    <div class="relative shrink-0" :style="{ width: `${size}px`, height: `${size}px` }">
-      <div class="absolute inset-0 rounded-full" :style="ringStyle"></div>
-      <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
-        <span class="font-mono text-base font-black text-foreground">{{ centerValue }}</span>
-        <span v-if="centerLabel" class="text-[10px] uppercase tracking-wide text-muted-foreground">{{ centerLabel }}</span>
+  <div class="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
+    <div class="relative shrink-0 self-center sm:self-auto" :style="{ width: `${size}px`, height: `${size}px` }">
+      <div class="absolute inset-0 rounded-full" :style="ringStyle" aria-hidden="true"></div>
+      <svg
+        v-if="dividerAngles.length > 0"
+        :width="size"
+        :height="size"
+        :viewBox="`0 0 ${size} ${size}`"
+        class="pointer-events-none absolute inset-0"
+        aria-hidden="true"
+      >
+        <line
+          v-for="(line, idx) in dividerLines"
+          :key="idx"
+          :x1="line.x1"
+          :y1="line.y1"
+          :x2="line.x2"
+          :y2="line.y2"
+          stroke="var(--ui-bg-elevated)"
+          stroke-width="2"
+        />
+      </svg>
+      <div class="absolute inset-0 flex flex-col items-center justify-center px-3 text-center">
+        <span class="font-mono text-base font-bold tabular-nums text-foreground">{{ centerValue }}</span>
+        <span v-if="centerLabel" class="mt-0.5 text-xs font-medium leading-tight text-muted-foreground">{{ centerLabel }}</span>
       </div>
     </div>
-    <ul v-if="showLegend" class="min-w-0 flex-1 space-y-1.5">
-      <li v-for="(seg, i) in normalizedSegments" :key="i" class="flex items-center justify-between gap-2 text-xs">
-        <span class="flex min-w-0 items-center gap-2">
-          <span class="h-2.5 w-2.5 shrink-0 rounded-sm" :style="{ background: seg.color }"></span>
-          <span class="truncate text-muted-foreground">{{ seg.label }}</span>
+    <ul v-if="showLegend" class="min-w-0 w-full flex-1 space-y-2">
+      <li v-for="(seg, i) in normalizedSegments" :key="i" class="flex items-start justify-between gap-3 text-xs">
+        <span class="flex min-w-0 items-start gap-2">
+          <span class="mt-1 h-2.5 w-2.5 shrink-0 rounded-xs" :style="{ background: seg.color }" aria-hidden="true"></span>
+          <span class="min-w-0 text-ink-secondary [overflow-wrap:anywhere]">{{ seg.label }}</span>
         </span>
-        <span class="shrink-0 font-mono text-foreground">{{ seg.percentText }}</span>
+        <span class="shrink-0 text-end font-mono font-semibold tabular-nums whitespace-nowrap text-foreground">{{ seg.percentText }}</span>
       </li>
     </ul>
   </div>
@@ -43,8 +62,38 @@ const normalizedSegments = computed(() =>
   }),
 )
 
+const dividerAngles = computed(() => {
+  const nonZero = normalizedSegments.value.filter((s) => s.pct > 0)
+  if (nonZero.length <= 1) return []
+  const angles: number[] = [0]
+  let acc = 0
+  for (let i = 0; i < nonZero.length - 1; i++) {
+    acc += nonZero[i]!.pct
+    angles.push((acc / 100) * 360)
+  }
+  return angles
+})
+
+const dividerLines = computed(() => {
+  const cx = props.size / 2
+  const cy = props.size / 2
+  const rInner = Math.max(0, cx - props.thickness - 1)
+  const rOuter = cx + 1
+  return dividerAngles.value.map((deg) => {
+    const rad = ((deg - 90) * Math.PI) / 180
+    const cos = Math.cos(rad)
+    const sin = Math.sin(rad)
+    return {
+      x1: cx + rInner * cos,
+      y1: cy + rInner * sin,
+      x2: cx + rOuter * cos,
+      y2: cy + rOuter * sin,
+    }
+  })
+})
+
 const gradient = computed(() => {
-  if (total.value <= 0) return 'conic-gradient(rgba(148,163,184,0.25) 0% 100%)'
+  if (total.value <= 0) return 'conic-gradient(var(--ui-bg-muted) 0% 100%)'
   let acc = 0
   const stops: string[] = []
   for (const seg of normalizedSegments.value) {

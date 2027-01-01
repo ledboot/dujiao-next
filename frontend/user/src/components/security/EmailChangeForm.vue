@@ -1,39 +1,39 @@
 <template>
-  <form class="space-y-6" @submit.prevent="$emit('submit')">
+  <form class="space-y-5" @submit.prevent="$emit('submit')">
     <div>
-      <Label class="mb-2 block">{{ t('personalCenter.security.currentEmailLabel') }}</Label>
-      <Input :model-value="currentEmailDisplay" disabled class="h-11" />
+      <Label class="mb-2 block text-sm font-semibold">{{ t('personalCenter.security.currentEmailLabel') }}</Label>
+      <Input :model-value="currentEmailDisplay" disabled class="min-h-11 text-base sm:text-sm" />
       <p v-if="!requiresOldEmailCode" class="mt-2 text-xs text-muted-foreground">
         {{ t('personalCenter.security.bindOnlyTip') }}
       </p>
     </div>
 
     <div>
-      <Label class="mb-2 block">{{ t('personalCenter.security.newEmailLabel') }}</Label>
+      <Label class="mb-2 block text-sm font-semibold">{{ t('personalCenter.security.newEmailLabel') }}</Label>
       <Input
         :model-value="newEmail"
         @update:model-value="(v) => $emit('update:newEmail', String(v))"
         type="email"
         :placeholder="t('personalCenter.security.newEmailPlaceholder')"
-        class="h-11"
+        class="min-h-11 text-base sm:text-sm"
       />
     </div>
 
     <div class="grid grid-cols-1 gap-4" :class="requiresOldEmailCode ? 'lg:grid-cols-2' : ''">
-      <div v-if="requiresOldEmailCode">
-        <Label class="mb-2 block">{{ t('personalCenter.security.oldCodeLabel') }}</Label>
+      <div v-if="requiresOldEmailCode" class="min-w-0">
+        <Label class="mb-2 block text-sm font-semibold">{{ t('personalCenter.security.oldCodeLabel') }}</Label>
         <div class="flex flex-col gap-2 sm:flex-row">
           <Input
             :model-value="oldCode"
             @update:model-value="(v) => $emit('update:oldCode', String(v))"
             :placeholder="t('personalCenter.security.codePlaceholder')"
-            class="h-11 flex-1"
+            class="min-h-11 min-w-0 flex-1 text-base sm:text-sm"
           />
           <Button
             type="button"
             variant="outline"
             size="sm"
-            class="h-11 whitespace-nowrap"
+            class="min-h-11 shrink-0 whitespace-nowrap"
             :disabled="sendingCode || oldCodeCooldown > 0"
             @click="$emit('sendOldCode')"
           >
@@ -42,20 +42,20 @@
         </div>
       </div>
 
-      <div>
-        <Label class="mb-2 block">{{ t('personalCenter.security.newCodeLabel') }}</Label>
+      <div class="min-w-0">
+        <Label class="mb-2 block text-sm font-semibold">{{ t('personalCenter.security.newCodeLabel') }}</Label>
         <div class="flex flex-col gap-2 sm:flex-row">
           <Input
             :model-value="newCode"
             @update:model-value="(v) => $emit('update:newCode', String(v))"
             :placeholder="t('personalCenter.security.codePlaceholder')"
-            class="h-11 flex-1"
+            class="min-h-11 min-w-0 flex-1 text-base sm:text-sm"
           />
           <Button
             type="button"
             variant="outline"
             size="sm"
-            class="h-11 whitespace-nowrap"
+            class="min-h-11 shrink-0 whitespace-nowrap"
             :disabled="sendingCode || newCodeCooldown > 0"
             @click="$emit('sendNewCode')"
           >
@@ -65,8 +65,8 @@
       </div>
     </div>
 
-    <div class="border-t pt-5">
-      <Button type="submit" :disabled="changingEmail" class="h-11 font-bold">
+    <div class="border-t border-border pt-5">
+      <Button type="submit" :disabled="changingEmail" class="min-h-11 font-semibold">
         {{
           changingEmail
             ? t('personalCenter.security.submitting')

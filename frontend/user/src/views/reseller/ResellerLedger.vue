@@ -5,7 +5,7 @@
     <ResellerFilterBar @search="reload" @reset="resetFilters">
       <template #fields>
         <Select v-model="filters.type">
-          <SelectTrigger>
+          <SelectTrigger class="min-h-11 w-full">
             <SelectValue :placeholder="t('resellerConsole.common.allTypes')" />
           </SelectTrigger>
           <SelectContent>
@@ -17,7 +17,7 @@
           </SelectContent>
         </Select>
         <Select v-model="filters.status">
-          <SelectTrigger>
+          <SelectTrigger class="min-h-11 w-full">
             <SelectValue :placeholder="t('resellerConsole.orders.statusAll')" />
           </SelectTrigger>
           <SelectContent>
@@ -28,7 +28,7 @@
             <SelectItem value="withdrawn">{{ t('personalCenter.reseller.ledgerStatus.withdrawn') }}</SelectItem>
           </SelectContent>
         </Select>
-        <Input v-model.number="filters.order_id" type="number" min="0" :placeholder="t('resellerConsole.ledger.orderId')" />
+        <Input v-model.number="filters.order_id" type="number" min="0" class="min-h-11 font-mono text-base sm:text-sm" :placeholder="t('resellerConsole.ledger.orderId')" />
       </template>
     </ResellerFilterBar>
 
@@ -48,9 +48,9 @@
       <!-- 桌面表 -->
       <ResellerDataTable class="hidden lg:block">
         <TableHeader>
-          <TableRow class="bg-muted/50">
+          <TableRow class="bg-secondary/60">
             <TableHead class="px-4">{{ t('personalCenter.reseller.ledgerTable.type') }}</TableHead>
-            <TableHead class="px-4 text-right">{{ t('personalCenter.reseller.ledgerTable.amount') }}</TableHead>
+            <TableHead class="px-4 text-end">{{ t('personalCenter.reseller.ledgerTable.amount') }}</TableHead>
             <TableHead class="px-4">{{ t('personalCenter.reseller.ledgerTable.status') }}</TableHead>
             <TableHead class="px-4">{{ t('personalCenter.reseller.ledgerTable.availableAt') }}</TableHead>
             <TableHead class="px-4">{{ t('personalCenter.reseller.ledgerTable.createdAt') }}</TableHead>
@@ -58,16 +58,16 @@
         </TableHeader>
         <TableBody>
           <TableRow v-for="item in ledgerEntries" :key="item.id">
-            <TableCell class="px-4 py-3 text-xs text-foreground">
+            <TableCell class="px-4 py-3 text-sm text-foreground">
               <span class="inline-flex items-center gap-2">
-                <component :is="typeIcon(item.type)" class="h-4 w-4 text-muted-foreground" />
-                {{ ledgerTypeLabel(item.type) }}
+                <component :is="typeIcon(item.type)" class="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span>{{ ledgerTypeLabel(item.type) }}</span>
               </span>
             </TableCell>
-            <TableCell class="px-4 py-3 text-right font-mono text-xs font-semibold" :class="amountClass(item)">{{ amountDisplay(item) }}</TableCell>
+            <TableCell class="px-4 py-3 text-end font-mono text-sm font-semibold tabular-nums whitespace-nowrap" :class="amountClass(item)">{{ amountDisplay(item) }}</TableCell>
             <TableCell class="px-4 py-3"><ResellerStatusBadge :label="ledgerStatusLabel(item.status)" :tone="ledgerTone(item.status)" /></TableCell>
-            <TableCell class="px-4 py-3 text-xs text-muted-foreground">{{ formatResellerConsoleDate(item.available_at) }}</TableCell>
-            <TableCell class="px-4 py-3 text-xs text-muted-foreground">{{ formatResellerConsoleDate(item.created_at) }}</TableCell>
+            <TableCell class="px-4 py-3 font-mono text-xs tabular-nums whitespace-nowrap text-muted-foreground">{{ formatResellerConsoleDate(item.available_at) }}</TableCell>
+            <TableCell class="px-4 py-3 font-mono text-xs tabular-nums whitespace-nowrap text-muted-foreground">{{ formatResellerConsoleDate(item.created_at) }}</TableCell>
           </TableRow>
         </TableBody>
       </ResellerDataTable>
@@ -76,11 +76,11 @@
       <div class="space-y-3 lg:hidden">
         <ResellerRecordCard v-for="item in ledgerEntries" :key="item.id">
           <template #header>
-            <span class="inline-flex items-center gap-2 text-xs font-semibold text-foreground">
-              <component :is="typeIcon(item.type)" class="h-4 w-4 text-muted-foreground" />
-              {{ ledgerTypeLabel(item.type) }}
+            <span class="inline-flex min-w-0 items-center gap-2 text-sm font-semibold text-foreground">
+              <component :is="typeIcon(item.type)" class="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span class="[overflow-wrap:anywhere]">{{ ledgerTypeLabel(item.type) }}</span>
             </span>
-            <span class="font-mono text-sm font-bold" :class="amountClass(item)">{{ amountDisplay(item) }}</span>
+            <span class="shrink-0 text-end font-mono text-sm font-bold tabular-nums whitespace-nowrap" :class="amountClass(item)">{{ amountDisplay(item) }}</span>
           </template>
           <div>
             <dt class="text-muted-foreground">{{ t('personalCenter.reseller.ledgerTable.status') }}</dt>
@@ -88,11 +88,11 @@
           </div>
           <div>
             <dt class="text-muted-foreground">{{ t('personalCenter.reseller.ledgerTable.availableAt') }}</dt>
-            <dd class="mt-0.5 text-foreground">{{ formatResellerConsoleDate(item.available_at) }}</dd>
+            <dd class="mt-0.5 font-mono tabular-nums text-foreground">{{ formatResellerConsoleDate(item.available_at) }}</dd>
           </div>
           <div class="col-span-2">
             <dt class="text-muted-foreground">{{ t('personalCenter.reseller.ledgerTable.createdAt') }}</dt>
-            <dd class="mt-0.5 text-foreground">{{ formatResellerConsoleDate(item.created_at) }}</dd>
+            <dd class="mt-0.5 font-mono tabular-nums text-foreground">{{ formatResellerConsoleDate(item.created_at) }}</dd>
           </div>
         </ResellerRecordCard>
       </div>
@@ -101,7 +101,7 @@
         <Button variant="outline" size="sm" :disabled="ledgerPagination.page <= 1" @click="goPage(ledgerPagination.page - 1)">
           {{ t('orders.prevPage') }}
         </Button>
-        <span class="rounded-full border bg-card px-4 py-1.5 text-sm text-muted-foreground">
+        <span class="rounded-md border border-border bg-secondary px-4 py-2 font-mono text-sm tabular-nums text-ink-secondary" aria-live="polite">
           {{ t('orders.pageInfo', { page: ledgerPagination.page, total: ledgerPagination.total_page }) }}
         </span>
         <Button variant="outline" size="sm" :disabled="ledgerPagination.page >= ledgerPagination.total_page" @click="goPage(ledgerPagination.page + 1)">
@@ -199,7 +199,7 @@ const amountDisplay = (item: ResellerLedgerData) => {
 const amountClass = (item: ResellerLedgerData) => {
   const dir = ledgerDirection(item)
   if (dir === 'income') return 'text-success'
-  if (dir === 'expense') return 'text-destructive'
+  if (dir === 'expense') return 'text-danger'
   return 'text-foreground'
 }
 

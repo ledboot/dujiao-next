@@ -1,17 +1,18 @@
 <template>
-  <Card class="group relative overflow-hidden transition-shadow hover:shadow-md">
+  <Card class="relative overflow-hidden border-border shadow-[var(--ui-shadow-1)]">
     <div class="flex items-start justify-between gap-3 p-4 sm:p-5">
-      <div class="min-w-0">
-        <p class="truncate text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">{{ label }}</p>
-        <p class="mt-2 font-mono text-xl font-black text-foreground sm:text-2xl">{{ value }}</p>
-        <p v-if="hint" class="mt-1 text-xs text-muted-foreground">{{ hint }}</p>
+      <div class="min-w-0 flex-1">
+        <p class="text-xs font-medium text-muted-foreground">{{ label }}</p>
+        <p class="mt-2 overflow-x-auto font-mono text-xl font-bold leading-tight tabular-nums whitespace-nowrap text-foreground sm:text-2xl">{{ value }}</p>
+        <p v-if="hint" class="mt-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">{{ hint }}</p>
       </div>
       <span
         v-if="icon"
-        class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-transform group-hover:scale-105"
+        aria-hidden="true"
+        class="flex h-10 w-10 shrink-0 items-center justify-center rounded-md"
         :class="toneClass"
       >
-        <component :is="icon" class="h-5 w-5" />
+        <component :is="icon" class="h-[18px] w-[18px]" :stroke-width="1.75" />
       </span>
     </div>
   </Card>
@@ -35,11 +36,11 @@ const props = withDefaults(
 const toneClass = computed(
   () =>
     ({
-      success: 'bg-success/10 text-success',
-      warning: 'bg-warning/10 text-warning',
-      info: 'bg-info/10 text-info',
-      neutral: 'bg-muted text-muted-foreground',
-      accent: 'bg-primary/10 text-primary',
+      success: 'bg-success-soft text-success',
+      warning: 'bg-warning-soft text-warning',
+      info: 'bg-info-soft text-info',
+      neutral: 'bg-secondary text-ink-secondary',
+      accent: 'bg-primary-soft text-leaf',
     })[props.tone],
 )
 </script>

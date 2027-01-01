@@ -7,7 +7,7 @@
       <template #actions>
         <Button as-child size="sm">
           <RouterLink to="/reseller/withdraws">
-            <Upload class="h-4 w-4" />
+            <Upload class="h-4 w-4" aria-hidden="true" />
             {{ t('resellerConsole.nav.withdraws') }}
           </RouterLink>
         </Button>
@@ -30,22 +30,41 @@
       </ResellerPageState>
 
       <template v-else>
-        <!-- 可用余额占比 -->
-        <Card v-if="donutSegments.length" class="p-5">
-          <h3 class="mb-4 text-sm font-bold text-foreground">{{ t('resellerConsole.finance.distribution') }}</h3>
-          <ResellerDonut :segments="donutSegments" :center-value="balances.length" :center-label="t('personalCenter.reseller.currencyCount')" />
+        <!-- 逐币种余额一览 -->
+        <Card class="p-5">
+          <h3 class="mb-4 text-base font-bold text-foreground">{{ t('resellerConsole.finance.distribution') }}</h3>
+          <ul class="divide-y divide-border">
+            <li
+              v-for="(item, idx) in balances"
+              :key="item.id || item.currency"
+              class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 first:pt-0 last:pb-0"
+            >
+              <div class="flex min-w-0 items-center gap-2.5">
+                <span
+                  class="h-2.5 w-2.5 shrink-0 rounded-full"
+                  :style="{ backgroundColor: resellerCurrencyColor(idx) }"
+                  aria-hidden="true"
+                />
+                <span class="font-mono text-sm font-semibold text-foreground">{{ item.currency }}</span>
+                <span class="text-xs text-muted-foreground">{{ t('personalCenter.reseller.availableAmount') }}</span>
+              </div>
+              <span class="font-mono text-sm font-bold tabular-nums whitespace-nowrap text-foreground">
+                {{ formatResellerConsoleAmount(item.available_amount, item.currency) }}
+              </span>
+            </li>
+          </ul>
         </Card>
 
         <!-- 各币种明细 -->
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Card v-for="item in balances" :key="item.id" class="p-4 sm:p-5">
             <div class="flex items-start justify-between gap-3">
-              <div>
+              <div class="min-w-0">
                 <div class="font-mono text-sm font-bold text-foreground">{{ item.currency }}</div>
                 <div class="mt-2 text-xs text-muted-foreground">{{ t('personalCenter.reseller.availableAmount') }}</div>
-                <div class="mt-1 font-mono text-lg font-black text-foreground">{{ formatResellerConsoleAmount(item.available_amount, item.currency) }}</div>
+                <div class="mt-1 font-mono text-lg font-bold tabular-nums whitespace-nowrap text-foreground">{{ formatResellerConsoleAmount(item.available_amount, item.currency) }}</div>
               </div>
-              <div class="flex items-center gap-1.5">
+              <div class="flex shrink-0 items-center gap-1.5">
                 <ResellerStatusBadge :label="balanceStatusLabel(item.status)" :tone="balanceTone(item.status)" />
                 <ResellerHint :text="t('resellerConsole.finance.settlementHint')" />
               </div>
@@ -66,7 +85,6 @@ import { useI18n } from 'vue-i18n'
 import { BadgeCheck, Banknote, Upload, Wallet } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import ResellerDonut from '../../components/reseller-console/ResellerDonut.vue'
 import ResellerHint from '../../components/reseller-console/ResellerHint.vue'
 import ResellerMetricCard from '../../components/reseller-console/ResellerMetricCard.vue'
 import ResellerPageState from '../../components/reseller-console/ResellerPageState.vue'
@@ -103,28 +121,22 @@ const primaryBalanceHint = computed(() =>
 const statusView = computed(() => getResellerFinanceStatusView(dashboard.value?.profile))
 const statusText = computed(() => t(`personalCenter.reseller.${statusView.value.namespace}.${statusView.value.key}`))
 
-const donutSegments = computed(() =>
-  balances.value
-    .map((b, i) => ({ value: Number(b.available_amount) || 0, color: resellerCurrencyColor(i), label: b.currency }))
-    .filter((s) => s.value > 0),
-)
-
 const balanceSegments = (item: ResellerBalanceData) => [
   {
     value: Number(item.available_amount) || 0,
-    color: '#10b981',
+    color: 'var(--ui-chart-2)',
     label: t('personalCenter.reseller.availableAmount'),
     display: formatResellerConsoleAmount(item.available_amount),
   },
   {
     value: Number(item.locked_amount) || 0,
-    color: '#f59e0b',
+    color: 'var(--ui-chart-3)',
     label: t('personalCenter.reseller.lockedAmount'),
     display: formatResellerConsoleAmount(item.locked_amount),
   },
   {
     value: Number(item.negative_amount) || 0,
-    color: '#ef4444',
+    color: 'var(--ui-chart-5)',
     label: t('personalCenter.reseller.negativeAmount'),
     display: formatResellerConsoleAmount(item.negative_amount),
   },

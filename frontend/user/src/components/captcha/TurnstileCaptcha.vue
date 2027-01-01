@@ -137,5 +137,5 @@ defineExpose({
 </script>
 
 <template>
-  <div ref="containerRef" class="min-h-[65px]"></div>
+  <div ref="containerRef" class="min-h-[65px] max-w-full overflow-x-auto"></div>
 </template>

@@ -1,30 +1,38 @@
 <template>
   <Teleport to="body">
-    <div class="fixed z-[100] pointer-events-none" :class="positionClass">
+    <div
+      class="fixed z-[140] pointer-events-none flex flex-col items-center gap-2 bottom-6 left-1/2 -translate-x-1/2 md:bottom-auto md:top-6 classic:bottom-auto classic:top-[68px] classic:md:top-6 classic:w-[min(400px,calc(100%-32px))]"
+    >
       <TransitionGroup
-        enter-active-class="transition duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]"
-        enter-from-class="opacity-0 translate-y-2 scale-95"
-        enter-to-class="opacity-100 translate-y-0 scale-100"
-        leave-active-class="transition duration-200 ease-in"
-        leave-from-class="opacity-100 translate-y-0 scale-100"
-        leave-to-class="opacity-0 translate-y-2 scale-95"
+        enter-active-class="transition-[opacity,transform] duration-[var(--ui-duration-normal)] ease-out"
+        enter-from-class="opacity-0 -translate-y-1.5"
+        enter-to-class="opacity-100 translate-y-0"
+        leave-active-class="pointer-events-none transition-[opacity,transform] duration-[var(--ui-duration-fast)] ease-[var(--ui-ease-exit)]"
+        leave-from-class="opacity-100 translate-y-0"
+        leave-to-class="opacity-0 -translate-y-1"
       >
         <div
           v-for="item in toasts"
           :key="item.id"
-          role="alert"
-          class="pointer-events-auto mb-2.5 flex items-center gap-2.5 rounded-2xl border bg-card/95 px-4 py-3 text-sm font-medium shadow-xl backdrop-blur-xl"
+          :role="item.type === 'error' ? 'alert' : 'status'"
+          :aria-live="item.type === 'error' ? 'assertive' : 'polite'"
+          class="pointer-events-auto flex w-full max-w-[400px] items-center gap-2.5 rounded-2xl border bg-card/95 px-4 py-3 text-sm font-medium shadow-xl backdrop-blur-xl classic:rounded-lg classic:bg-popover classic:text-popover-foreground classic:backdrop-blur-none classic:shadow-[var(--ui-shadow-2)]"
           :class="typeClass(item.type)"
         >
-          <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full" :class="iconWrapClass(item.type)">
-            <Check v-if="item.type === 'success'" class="h-3.5 w-3.5" />
-            <X v-else-if="item.type === 'error'" class="h-3.5 w-3.5" />
-            <Info v-else class="h-3.5 w-3.5" />
+          <span
+            class="flex size-6 shrink-0 items-center justify-center rounded-full"
+            :class="iconWrapClass(item.type)"
+            aria-hidden="true"
+          >
+            <Check v-if="item.type === 'success'" class="size-3.5" :stroke-width="2.25" />
+            <AlertCircle v-else-if="item.type === 'error'" class="size-3.5" :stroke-width="2" />
+            <Info v-else class="size-3.5" :stroke-width="2" />
           </span>
-          <span class="flex-1 text-foreground">{{ item.message }}</span>
+          <span class="min-w-0 flex-1 break-words text-foreground">{{ item.message }}</span>
           <button
             v-if="item.action"
-            class="ml-2 shrink-0 rounded-lg px-2.5 py-1 text-xs font-semibold text-primary underline underline-offset-2 transition-colors hover:opacity-80"
+            type="button"
+            class="shrink-0 rounded-md px-2 py-1 text-xs font-semibold text-primary underline underline-offset-[3px] transition-colors duration-[var(--ui-duration-fast)] hover:text-foreground classic:text-leaf classic:hover:text-foreground whitespace-normal text-start"
             @click="handleAction(item)"
           >
             {{ item.action.label }}
@@ -36,32 +44,30 @@
 </template>
 
 <script setup lang="ts">
-import { Check, X, Info } from 'lucide-vue-next'
+import { AlertCircle, Check, Info } from 'lucide-vue-next'
 import { useToast, type ToastItem } from '../composables/useToast'
 
 const { toasts, removeToast } = useToast()
 
-const positionClass = 'bottom-6 left-1/2 -translate-x-1/2 md:bottom-auto md:top-6 flex flex-col items-center'
-
 const typeClass = (type: string) => {
   switch (type) {
     case 'success':
-      return 'border-success/30'
+      return 'border-success/30 classic:border-success/40'
     case 'error':
-      return 'border-destructive/30'
+      return 'border-destructive/30 classic:border-danger/40'
     default:
-      return 'border-border/85'
+      return 'border-border/85 classic:border-border'
   }
 }
 
 const iconWrapClass = (type: string) => {
   switch (type) {
     case 'success':
-      return 'bg-success/15 text-success'
+      return 'bg-success-soft text-success'
     case 'error':
-      return 'bg-destructive/15 text-destructive'
+      return 'bg-danger-soft text-danger'
     default:
-      return 'bg-primary/15 text-primary'
+      return 'bg-info-soft text-info'
   }
 }
 

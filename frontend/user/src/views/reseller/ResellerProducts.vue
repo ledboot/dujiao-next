@@ -7,13 +7,13 @@
       <template #actions>
         <Button v-if="primaryDomainUrl" as-child variant="outline" size="sm">
           <a :href="primaryDomainUrl" target="_blank" rel="noopener noreferrer">
-            <ExternalLink class="h-4 w-4" />
+            <ExternalLink class="h-4 w-4" aria-hidden="true" />
             {{ t('resellerConsole.products.previewStore') }}
           </a>
         </Button>
         <Button as-child variant="outline" size="sm">
           <RouterLink to="/reseller/orders">
-            <ShoppingBag class="h-4 w-4" />
+            <ShoppingBag class="h-4 w-4" aria-hidden="true" />
             {{ t('resellerConsole.products.viewOrders') }}
           </RouterLink>
         </Button>
@@ -22,52 +22,52 @@
 
     <div class="grid gap-4 md:grid-cols-3">
       <Card class="p-5">
-        <div class="flex items-center justify-between gap-3">
-          <div>
-            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">{{ t('resellerConsole.products.cards.defaultMarkup') }}</p>
-            <div class="mt-2 text-sm font-bold text-destructive">{{ t('personalCenter.reseller.productSettings.priceNotSetHint') }}</div>
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <p class="text-xs font-medium text-muted-foreground">{{ t('resellerConsole.products.cards.defaultMarkup') }}</p>
+            <div class="mt-2 text-sm font-semibold text-danger">{{ t('personalCenter.reseller.productSettings.priceNotSetHint') }}</div>
           </div>
-          <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary-soft text-leaf" aria-hidden="true">
             <Percent class="h-5 w-5" />
           </span>
         </div>
-        <p class="mt-3 text-sm text-muted-foreground">{{ t('resellerConsole.products.cards.defaultMarkupDescription') }}</p>
+        <p class="mt-3 text-sm text-ink-secondary">{{ t('resellerConsole.products.cards.defaultMarkupDescription') }}</p>
       </Card>
       <Card class="p-5">
-        <div class="flex items-center justify-between gap-3">
-          <div>
-            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">{{ t('resellerConsole.products.cards.maxMarkup') }}</p>
-            <div class="mt-2 font-mono text-2xl font-black text-foreground">{{ profile?.max_markup_percent || '0.00' }}%</div>
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <p class="text-xs font-medium text-muted-foreground">{{ t('resellerConsole.products.cards.maxMarkup') }}</p>
+            <div class="mt-2 font-mono text-2xl font-bold tabular-nums whitespace-nowrap text-foreground">{{ profile?.max_markup_percent || '0.00' }}%</div>
           </div>
-          <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-info/10 text-info">
+          <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-info-soft text-info" aria-hidden="true">
             <Gauge class="h-5 w-5" />
           </span>
         </div>
-        <p class="mt-3 text-sm text-muted-foreground">{{ t('resellerConsole.products.cards.maxMarkupDescription') }}</p>
+        <p class="mt-3 text-sm text-ink-secondary">{{ t('resellerConsole.products.cards.maxMarkupDescription') }}</p>
       </Card>
       <Card class="p-5">
-        <div class="flex items-center justify-between gap-3">
-          <div>
-            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">{{ t('resellerConsole.products.cards.storefront') }}</p>
-            <div class="mt-2 truncate font-mono text-sm font-bold text-foreground">{{ primaryDomain || t('resellerConsole.products.cards.noPrimaryDomain') }}</div>
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <p class="text-xs font-medium text-muted-foreground">{{ t('resellerConsole.products.cards.storefront') }}</p>
+            <div class="mt-2 font-mono text-sm font-bold text-foreground [overflow-wrap:anywhere]">{{ primaryDomain || t('resellerConsole.products.cards.noPrimaryDomain') }}</div>
           </div>
-          <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-success/10 text-success">
+          <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-success-soft text-success" aria-hidden="true">
             <Globe class="h-5 w-5" />
           </span>
         </div>
-        <p class="mt-3 text-sm text-muted-foreground">{{ t('resellerConsole.products.cards.storefrontDescription') }}</p>
+        <p class="mt-3 text-sm text-ink-secondary">{{ t('resellerConsole.products.cards.storefrontDescription') }}</p>
       </Card>
     </div>
 
     <Card class="p-5">
       <div class="grid gap-4 lg:grid-cols-3">
         <div class="lg:col-span-1">
-          <h2 class="text-sm font-bold text-foreground">{{ t('resellerConsole.products.focusTitle') }}</h2>
-          <p class="mt-2 text-sm text-muted-foreground">{{ t('resellerConsole.products.focusDescription') }}</p>
+          <h2 class="text-base font-bold text-foreground">{{ t('resellerConsole.products.focusTitle') }}</h2>
+          <p class="mt-2 text-sm text-ink-secondary">{{ t('resellerConsole.products.focusDescription') }}</p>
         </div>
         <div class="grid gap-3 sm:grid-cols-3 lg:col-span-2">
-          <div v-for="item in ruleHints" :key="item.title" class="rounded-xl border bg-muted/30 p-4">
-            <component :is="item.icon" class="h-5 w-5 text-primary" />
+          <div v-for="item in ruleHints" :key="item.title" class="rounded-md border border-border bg-secondary/50 p-4">
+            <component :is="item.icon" class="h-5 w-5 text-leaf" aria-hidden="true" />
             <div class="mt-3 text-sm font-semibold text-foreground">{{ item.title }}</div>
             <p class="mt-1 text-xs text-muted-foreground">{{ item.description }}</p>
           </div>

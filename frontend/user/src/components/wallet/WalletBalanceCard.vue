@@ -10,9 +10,27 @@
       <AlertDescription>{{ alert.message }}</AlertDescription>
     </Alert>
 
-    <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
-      <StatCard :label="t('personalCenter.wallet.balanceLabel')" :value="balanceDisplay" :icon="Banknote" tone="accent" mono />
-      <StatCard :label="t('personalCenter.wallet.transactionsLabel')" :value="totalTransactions" :icon="ReceiptText" tone="info" mono />
+    <div class="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-3">
+      <StatCard
+        :label="t('personalCenter.wallet.balanceLabel')"
+        :icon="Banknote"
+        tone="accent"
+        mono
+        class="md:col-span-1"
+      >
+        <template #value>
+          <span class="block font-mono text-[1.75rem] font-bold leading-[1.2] tabular-nums whitespace-nowrap text-foreground">
+            {{ balanceDisplay }}
+          </span>
+        </template>
+      </StatCard>
+      <StatCard
+        :label="t('personalCenter.wallet.transactionsLabel')"
+        :value="totalTransactions"
+        :icon="ReceiptText"
+        tone="info"
+        mono
+      />
       <StatCard
         :label="t('personalCenter.wallet.currentPageLabel')"
         :value="t('orders.pageInfo', { page: currentPage, total: totalPages })"

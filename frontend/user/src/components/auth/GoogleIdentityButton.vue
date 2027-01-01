@@ -1,18 +1,22 @@
 <template>
   <div
-    class="relative flex min-h-11 w-full justify-center overflow-hidden"
+    class="relative flex min-h-11 w-full justify-center"
     :class="{ 'pointer-events-none opacity-60': disabled }"
     :aria-disabled="disabled"
     :inert="disabled"
   >
-    <div ref="buttonContainerRef" class="flex min-h-11 w-full justify-center"></div>
+    <div ref="buttonContainerRef" class="flex min-h-11 w-full justify-center overflow-x-auto"></div>
     <div
       v-if="loading"
-      class="absolute inset-0 flex items-center justify-center border bg-background text-muted-foreground"
+      class="absolute inset-0 flex items-center justify-center border border-border bg-card text-ink-secondary"
       :class="shape === 'pill' ? 'rounded-full' : 'rounded-md'"
       role="status"
+      aria-live="polite"
     >
-      <span class="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"></span>
+      <span
+        aria-hidden="true"
+        class="size-4 rounded-full border-2 border-border border-t-primary motion-safe:animate-[spin_960ms_linear_infinite]"
+      ></span>
       <span class="sr-only">{{ loadingLabel }}</span>
     </div>
   </div>

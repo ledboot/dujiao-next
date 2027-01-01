@@ -1,24 +1,25 @@
 <template>
   <Teleport to="body">
-    <!-- Overlay -->
+    <!-- Overlay (MUST keep appear for tests/quickBuyTransition.test.ts) -->
     <Transition
       appear
-      enter-active-class="transition duration-300 ease-out"
+      enter-active-class="transition-opacity duration-[var(--ui-duration-normal)] ease-out"
       enter-from-class="opacity-0"
       enter-to-class="opacity-100"
-      leave-active-class="transition duration-200 ease-in"
+      leave-active-class="transition-opacity duration-[var(--ui-duration-fast)] ease-[var(--ui-ease-exit)]"
       leave-from-class="opacity-100"
       leave-to-class="opacity-0"
     >
       <div
         v-if="visible"
-        class="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px]"
+        class="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] classic:z-[110] classic:bg-[var(--ui-scrim)] classic:backdrop-blur-none"
+        aria-hidden="true"
         @click="close"
       />
     </Transition>
 
     <!--
-      Responsive panel:
+      Responsive panel (MUST keep appear for tests/quickBuyTransition.test.ts):
       - Mobile (<md): bottom sheet, slides up
       - Desktop (md+): centered modal, fades + scales in
     -->
@@ -33,64 +34,74 @@
     >
       <div
         v-if="visible"
-        class="fixed z-50 inset-x-0 bottom-0 md:inset-0 md:flex md:items-center md:justify-center md:p-6"
+        class="fixed inset-x-0 bottom-0 z-50 md:inset-0 md:flex md:items-center md:justify-center md:p-6 classic:z-[110] classic:md:p-4"
         @click.self="close"
       >
         <div
+          ref="dialogRef"
           role="dialog"
           aria-modal="true"
-          class="
-            w-full max-h-[85vh] flex flex-col
-            rounded-t-2xl md:rounded-2xl
-            bg-card/95 backdrop-blur-xl text-card-foreground border-t md:border
-            shadow-2xl
-            md:max-w-md md:max-h-[75vh]
-          "
+          :aria-labelledby="dialogTitleId"
+          class="flex max-h-[85vh] w-full flex-col overflow-hidden rounded-t-2xl border-t bg-card/95 text-card-foreground shadow-2xl backdrop-blur-xl md:max-h-[75vh] md:max-w-md md:rounded-2xl md:border classic:max-h-[90dvh] classic:rounded-t-xl classic:border-border classic:bg-card classic:backdrop-blur-none classic:shadow-[var(--ui-shadow-3)] classic:md:max-h-[min(86dvh,760px)] classic:md:max-w-[min(520px,calc(100%-32px))] classic:md:rounded-xl"
           @click.stop
         >
           <!-- Mobile drag handle -->
-          <div class="md:hidden flex justify-center pt-2.5 pb-1 shrink-0">
-            <div class="w-8 h-1 rounded-full bg-gray-300 dark:bg-gray-600" />
+          <div class="flex shrink-0 justify-center pt-2.5 pb-1 md:hidden" aria-hidden="true">
+            <div class="h-1 w-9 rounded-full bg-hairline-strong" />
           </div>
 
-          <!-- Desktop header bar -->
-          <div class="hidden md:flex items-center justify-between px-5 pt-4 pb-0 shrink-0">
-            <h2 class="text-sm font-semibold text-foreground">{{ t('quickBuy.title') }}</h2>
-            <Button type="button" variant="ghost" size="icon" class="-mr-1 text-muted-foreground" @click="close">
-              <X />
+          <!-- Header bar (desktop in vault, mobile & desktop in classic) -->
+          <div class="hidden shrink-0 items-center justify-between gap-2 px-5 pt-4 pb-0 md:flex classic:flex classic:border-b classic:border-border classic:px-4 classic:py-2.5 classic:md:px-5 classic:md:py-3.5">
+            <h2 :id="dialogTitleId" class="text-sm font-semibold text-foreground classic:text-base classic:font-bold">
+              {{ t('quickBuy.title') }}
+            </h2>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              class="shrink-0 text-ink-secondary hover:text-foreground"
+              :aria-label="t('classic.close')"
+              @click="close"
+            >
+              <X class="size-5" :stroke-width="1.75" aria-hidden="true" />
             </Button>
           </div>
 
           <!-- Scrollable content area -->
-          <div class="overflow-y-auto overscroll-contain flex-1 px-4 md:px-5 md:pt-4">
-            <!-- Product header -->
-            <div class="flex gap-3.5 mb-4">
-              <!-- Image -->
-              <div
-                class="w-[90px] h-[90px] md:w-[100px] md:h-[100px] rounded-xl md:rounded-2xl overflow-hidden shrink-0 border cursor-pointer"
+          <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 md:px-5 md:pt-4 classic:py-4">
+            <!-- Product header (90/100px in vault, 64/80px in classic) -->
+            <div class="mb-4 flex gap-3.5">
+              <button
+                type="button"
+                class="h-[90px] w-[90px] shrink-0 cursor-pointer overflow-hidden rounded-xl border border-border bg-secondary md:h-[100px] md:w-[100px] md:rounded-2xl classic:size-16 classic:rounded-sm classic:md:size-20"
+                :aria-label="productTitle"
                 @click="goToDetail"
               >
                 <img
-                  v-if="productImage"
+                  v-if="productImage && !imageErrored"
                   :src="productImage"
                   :alt="productTitle"
-                  class="w-full h-full object-cover"
+                  class="h-full w-full object-cover"
+                  @error="imageErrored = true"
                 />
-                <div v-else class="w-full h-full flex items-center justify-center bg-muted">
-                  <ImageIcon class="w-7 h-7 text-muted-foreground" :stroke-width="1.5" />
-                </div>
-              </div>
+                <span v-else class="flex h-full w-full items-center justify-center text-muted-foreground" aria-hidden="true">
+                  <ImageIcon class="size-6" :stroke-width="1.5" />
+                </span>
+              </button>
 
               <!-- Info -->
-              <div class="flex-1 min-w-0 flex flex-col">
-                <h3
-                  class="text-sm md:text-[15px] font-semibold text-foreground line-clamp-2 leading-snug cursor-pointer hover:underline decoration-gray-300 dark:decoration-gray-600 underline-offset-2"
-                  @click="goToDetail"
-                >
-                  {{ productTitle }}
+              <div class="flex min-w-0 flex-1 flex-col">
+                <h3 class="line-clamp-2 text-sm font-semibold leading-snug text-foreground md:text-base">
+                  <button
+                    type="button"
+                    class="text-start text-foreground transition-colors duration-[var(--ui-duration-fast)] hover:text-leaf hover:underline underline-offset-[3px]"
+                    @click="goToDetail"
+                  >
+                    {{ productTitle }}
+                  </button>
                 </h3>
 
-                <div class="mt-1.5 flex flex-wrap items-center gap-1">
+                <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
                   <Badge :variant="product.fulfillment_type === 'auto' ? 'info' : 'neutral'" size="xs">
                     {{ getFulfillmentTypeLabel(product.fulfillment_type) }}
                   </Badge>
@@ -106,102 +117,128 @@
                 </div>
 
                 <!-- Price -->
-                <div class="mt-auto pt-1">
+                <div class="mt-auto flex flex-wrap items-baseline gap-x-2 gap-y-0.5 pt-2">
                   <template v-if="selectedSku && hasSelectedSkuWholesalePrice">
                     <span
-                      class="text-lg md:text-xl font-bold"
-                      :class="selectedSkuWholesaleFinalIsMember ? 'text-amber-600 dark:text-amber-300' : 'text-emerald-600 dark:text-emerald-400'"
+                      class="font-mono text-lg font-bold tabular-nums whitespace-nowrap md:text-xl"
+                      :class="selectedSkuWholesaleFinalIsMember ? 'text-warning' : 'text-success'"
                     >
                       {{ formatPrice(selectedSkuWholesaleFinalPrice!, siteCurrency) }}
                     </span>
-                    <span class="ml-1.5 text-xs text-muted-foreground line-through">
+                    <span class="theme-price-original text-xs">
                       {{ formatPrice(selectedSku.price_amount, siteCurrency) }}
                     </span>
                   </template>
                   <template v-else-if="selectedSku && hasSkuPromotionPrice(selectedSku)">
                     <span
-                      class="text-lg md:text-xl font-bold"
-                      :class="selectedSkuPromotionFinalIsMember ? 'text-amber-600 dark:text-amber-300' : 'text-rose-600 dark:text-rose-400'"
+                      class="font-mono text-lg font-bold tabular-nums whitespace-nowrap md:text-xl"
+                      :class="selectedSkuPromotionFinalIsMember ? 'text-warning' : 'theme-price-promotion'"
                     >
                       {{ formatPrice(selectedSkuPromotionFinalPrice!, siteCurrency) }}
                     </span>
-                    <span class="ml-1.5 text-xs text-muted-foreground line-through">
+                    <span class="theme-price-original text-xs">
                       {{ formatPrice(selectedSku.price_amount, siteCurrency) }}
                     </span>
                   </template>
                   <template v-else-if="selectedSku && hasMemberPrice">
-                    <span class="text-lg md:text-xl font-bold text-amber-600 dark:text-amber-300">
+                    <span class="font-mono text-lg font-bold tabular-nums whitespace-nowrap text-warning md:text-xl">
                       {{ formatPrice(selectedSkuMemberPrice!, siteCurrency) }}
                     </span>
-                    <span class="ml-1.5 text-xs text-muted-foreground line-through">
+                    <span class="theme-price-original text-xs">
                       {{ formatPrice(selectedSku.price_amount, siteCurrency) }}
                     </span>
                   </template>
                   <template v-else-if="selectedSku">
-                    <span class="text-lg md:text-xl font-bold text-primary">
+                    <span class="font-mono text-lg font-bold tabular-nums whitespace-nowrap text-foreground md:text-xl">
                       {{ formatPrice(selectedSku.price_amount, siteCurrency) }}
                     </span>
                   </template>
                   <template v-else-if="hasPromotionPrice(product)">
-                    <span class="text-lg md:text-xl font-bold text-rose-600 dark:text-rose-400">
+                    <span class="font-mono text-lg font-bold tabular-nums whitespace-nowrap theme-price-promotion md:text-xl">
                       {{ formatPrice(getPromotionPriceAmount(product), siteCurrency) }}
                     </span>
-                    <span class="ml-1.5 text-xs text-muted-foreground line-through">
+                    <span class="theme-price-original text-xs">
                       {{ formatPrice(product.price_amount, siteCurrency) }}
                     </span>
                   </template>
                   <template v-else>
-                    <span class="text-lg md:text-xl font-bold text-primary">
+                    <span class="font-mono text-lg font-bold tabular-nums whitespace-nowrap text-foreground md:text-xl">
                       {{ formatPrice(product.price_amount, siteCurrency) }}
                     </span>
                   </template>
                 </div>
               </div>
 
-              <!-- Mobile close -->
-              <Button type="button" variant="ghost" size="icon" class="md:hidden self-start -mr-1 text-muted-foreground" @click="close">
-                <X />
+              <!-- Mobile close (vault only; classic uses the header bar close button) -->
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                class="-mr-1 shrink-0 self-start text-muted-foreground md:hidden classic:hidden"
+                :aria-label="t('classic.close')"
+                @click="close"
+              >
+                <X class="size-5" :stroke-width="1.75" aria-hidden="true" />
               </Button>
             </div>
 
-            <!-- Divider -->
-            <div class="h-px bg-border -mx-4 md:-mx-5 mb-4" />
+            <!-- Product description (max 3 lines + link to detail) -->
+            <div v-if="productDescription" class="mb-4 space-y-1.5 border-t border-border pt-3.5">
+              <p class="line-clamp-3 text-sm leading-relaxed text-ink-secondary">
+                {{ productDescription }}
+              </p>
+              <button
+                type="button"
+                class="inline-flex min-h-11 items-center text-xs font-semibold text-leaf underline decoration-1 underline-offset-[3px] hover:text-foreground"
+                @click="goToDetail"
+              >
+                {{ t('quickBuy.viewDetail') }}
+              </button>
+            </div>
 
-            <!-- Product description -->
-            <p v-if="productDescription" class="mb-4 text-xs leading-relaxed text-muted-foreground line-clamp-3">
-              {{ productDescription }}
-            </p>
-
-            <!-- Promotion rules -->
-            <div v-if="selectedSkuWholesaleRules.length" class="mb-4 rounded-lg border border-emerald-200 bg-emerald-50/50 px-3 py-2 dark:border-emerald-800/50 dark:bg-emerald-950/20">
-              <div class="mb-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+            <!-- Wholesale rules -->
+            <div
+              v-if="selectedSkuWholesaleRules.length"
+              class="mb-4 rounded-md border border-success/25 bg-success-soft px-3.5 py-2.5"
+            >
+              <div class="mb-1.5 text-xs font-semibold text-success">
                 {{ t('products.wholesaleRulesTitle') }}
               </div>
-              <div class="flex flex-wrap gap-1">
-                <Badge v-for="tier in selectedSkuWholesaleRules" :key="`${tier.sku_id || tier.sku_code || 'all'}-${tier.min_quantity}`" variant="success" size="xs" class="rounded-full">
+              <div class="flex flex-wrap gap-1.5">
+                <Badge
+                  v-for="tier in selectedSkuWholesaleRules"
+                  :key="`${tier.sku_id || tier.sku_code || 'all'}-${tier.min_quantity}`"
+                  variant="success"
+                  size="xs"
+                >
                   {{ formatWholesaleTier(tier) }}
                 </Badge>
               </div>
             </div>
 
-            <div v-if="hasPromotionRules(product)" class="mb-4 rounded-lg border border-orange-200 dark:border-orange-800/50 bg-orange-50/50 dark:bg-orange-950/20 px-3 py-2">
-              <div class="flex items-center gap-1 mb-1">
-                <Tag class="w-3.5 h-3.5 text-orange-500 dark:text-orange-400 shrink-0" />
-                <span class="text-[11px] font-semibold text-orange-700 dark:text-orange-300">
-                  {{ t('products.promotionRulesTitle') }}
-                </span>
+            <!-- Promotion rules -->
+            <div
+              v-if="hasPromotionRules(product)"
+              class="mb-4 rounded-md border border-warning/25 bg-warning-soft px-3.5 py-2.5"
+            >
+              <div class="mb-1 flex items-center gap-1.5 text-xs font-semibold text-warning">
+                <Tag class="size-3.5 shrink-0" :stroke-width="1.75" aria-hidden="true" />
+                <span>{{ t('products.promotionRulesTitle') }}</span>
               </div>
-              <ul class="space-y-0.5">
-                <li v-for="rule in getPromotionRules(product)" :key="rule.id" class="text-[11px] text-orange-600 dark:text-orange-300/90 flex items-center gap-1">
-                  <span class="w-1 h-1 rounded-full bg-orange-400 dark:bg-orange-500 shrink-0"></span>
-                  <span>{{ formatPromotionRule(rule) }}</span>
+              <ul class="space-y-1">
+                <li
+                  v-for="rule in getPromotionRules(product)"
+                  :key="rule.id"
+                  class="text-xs leading-relaxed text-warning"
+                >
+                  {{ formatPromotionRule(rule) }}
                 </li>
               </ul>
             </div>
 
-            <!-- SKU Selection -->
+            <!-- SKU Selection (each option >= 44px) -->
             <div v-if="activeSkus.length > 1" class="mb-4">
-              <div class="mb-2 text-xs font-medium text-muted-foreground">
+              <div class="mb-2 text-sm font-semibold text-foreground">
                 {{ t('quickBuy.selectSku') }}
               </div>
               <div class="flex flex-wrap gap-2">
@@ -209,111 +246,136 @@
                   v-for="sku in activeSkus"
                   :key="sku.id"
                   type="button"
-                  class="rounded-lg border px-3 py-1.5 text-[13px] transition-all"
+                  :aria-pressed="normalizeSkuId(sku.id) === selectedSkuId"
+                  class="inline-flex min-h-11 items-center gap-1.5 rounded-md border px-3.5 py-2 text-sm transition-[border-color,background-color,color] duration-[var(--ui-duration-fast)] [-webkit-tap-highlight-color:transparent]"
                   :class="[
                     normalizeSkuId(sku.id) === selectedSkuId
-                      ? 'border-primary/45 bg-primary/10 ring-1 ring-primary/30 font-semibold'
-                      : 'bg-secondary text-secondary-foreground hover:bg-secondary/80 font-medium',
-                    isSkuPurchasable(sku) ? 'cursor-pointer' : 'cursor-not-allowed opacity-45 border-dashed',
+                      ? 'border-leaf bg-primary-soft font-semibold text-foreground ring-1 ring-leaf'
+                      : 'border-input bg-card font-medium text-foreground hover:border-hairline-strong hover:bg-secondary',
+                    isSkuPurchasable(sku)
+                      ? 'cursor-pointer'
+                      : 'cursor-not-allowed border-dashed bg-muted text-muted-foreground hover:bg-muted',
                   ]"
                   :disabled="!isSkuPurchasable(sku)"
                   @click="selectedSkuId = normalizeSkuId(sku.id)"
                 >
+                  <Check
+                    v-if="normalizeSkuId(sku.id) === selectedSkuId"
+                    class="size-4 shrink-0 text-leaf"
+                    :stroke-width="2"
+                    aria-hidden="true"
+                  />
                   <span>{{ skuDisplayText(sku) }}</span>
-                  <span
-                    v-if="!isSkuPurchasable(sku)"
-                    class="ml-1 text-[10px] opacity-70"
-                  >({{ t('productDetail.skuStockOut') }})</span>
+                  <span v-if="!isSkuPurchasable(sku)" class="text-xs text-muted-foreground">
+                    ({{ t('productDetail.skuStockOut') }})
+                  </span>
                 </button>
               </div>
             </div>
 
             <!-- Selected SKU stock info -->
-            <div v-if="selectedSku" class="mb-4 flex items-center gap-2 text-xs">
-              <span class="text-muted-foreground">{{ t('quickBuy.stock') }}:</span>
+            <div v-if="selectedSku" class="mb-4 flex flex-wrap items-center gap-2 text-sm">
+              <span class="text-ink-secondary">{{ t('quickBuy.stock') }}:</span>
               <span
-                class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium"
+                class="inline-flex items-center rounded-sm px-2 py-0.5 text-xs font-semibold"
                 :class="skuStockBadgeClass(selectedSku)"
               >
-                <span
-                  class="w-1.5 h-1.5 rounded-full"
-                  :class="skuStockDotClass(selectedSku)"
-                />
                 {{ skuStockText(selectedSku) }}
               </span>
             </div>
 
-            <!-- Quantity -->
-            <div class="mb-4 flex items-center gap-3">
-              <span class="text-xs font-medium text-muted-foreground">{{ t('quickBuy.quantity') }}</span>
-              <div class="flex items-center rounded-lg border overflow-hidden">
+            <!-- Quantity (44x44px buttons) -->
+            <div class="mb-4 flex flex-wrap items-center gap-3">
+              <label :for="quantityInputId" class="text-sm font-semibold text-foreground">
+                {{ t('quickBuy.quantity') }}
+              </label>
+              <div class="inline-flex items-center rounded-md border border-input bg-card focus-within:border-leaf">
                 <button
                   type="button"
-                  class="w-9 h-9 flex items-center justify-center text-muted-foreground hover:bg-secondary transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-30"
+                  class="flex h-11 w-11 items-center justify-center rounded-l-md text-foreground transition-colors duration-[var(--ui-duration-fast)] hover:bg-secondary focus-visible:relative focus-visible:z-10 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground"
+                  :aria-label="t('classic.decreaseQty')"
                   :disabled="quantity <= effectiveMin"
                   @click="quantity = Math.max(effectiveMin, quantity - 1)"
                 >
-                  <Minus class="w-3.5 h-3.5" :stroke-width="2.5" />
+                  <Minus class="size-4" :stroke-width="2" aria-hidden="true" />
                 </button>
                 <input
+                  :id="quantityInputId"
                   type="text"
                   inputmode="numeric"
-                  class="w-12 h-9 text-center text-sm font-semibold text-foreground border-x bg-transparent outline-none tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                  class="h-11 w-14 border-x border-input bg-card text-center font-mono text-base font-semibold tabular-nums text-foreground focus-visible:relative focus-visible:z-10 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring sm:text-sm [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                   :value="quantity"
                   @change="handleQuantityInput($event)"
                   @keydown.enter.prevent="($event.target as HTMLInputElement)?.blur()"
                 />
                 <button
                   type="button"
-                  class="w-9 h-9 flex items-center justify-center text-muted-foreground hover:bg-secondary transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-30"
+                  class="flex h-11 w-11 items-center justify-center rounded-r-md text-foreground transition-colors duration-[var(--ui-duration-fast)] hover:bg-secondary focus-visible:relative focus-visible:z-10 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground"
+                  :aria-label="t('classic.increaseQty')"
                   :disabled="effectiveLimit !== null && quantity >= effectiveLimit"
                   @click="quantity = quantity + 1"
                 >
-                  <Plus class="w-3.5 h-3.5" :stroke-width="2.5" />
+                  <Plus class="size-4" :stroke-width="2" aria-hidden="true" />
                 </button>
               </div>
             </div>
 
             <!-- Warning -->
-            <p v-if="stockBelowMinPurchase" class="mb-4 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs font-medium text-warning">
+            <p
+              v-if="stockBelowMinPurchase"
+              role="alert"
+              class="mb-2 rounded-md border border-warning/35 bg-warning-soft px-3.5 py-2.5 text-sm font-medium text-warning"
+            >
               {{ t('productDetail.stockBelowMinPurchase', { count: effectiveMin }) }}
             </p>
-            <p v-else-if="purchaseWarning" class="mb-4 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs font-medium text-warning">
+            <p
+              v-else-if="purchaseWarning"
+              role="alert"
+              class="mb-2 rounded-md border border-warning/35 bg-warning-soft px-3.5 py-2.5 text-sm font-medium text-warning"
+            >
               {{ purchaseWarning }}
             </p>
           </div>
 
-          <!-- Actions (sticky bottom) -->
-          <div class="shrink-0 px-4 md:px-5 pt-3 pb-3 md:pb-5 border-t theme-safe-bottom">
+          <!-- Actions (sticky bottom, safe-area applied once) -->
+          <div class="shrink-0 border-t border-border px-4 py-3 theme-safe-bottom md:px-5 md:py-4">
             <Button
               v-if="requiresLogin"
-              class="w-full py-3 h-auto min-h-[44px] rounded-xl text-sm font-semibold"
+              type="button"
+              size="lg"
+              class="w-full"
               @click="goLogin"
             >
               {{ t('quickBuy.loginToBuy') }}
             </Button>
             <div v-else-if="isSoldOut(product)" class="flex gap-3">
               <Button
-                variant="secondary"
-                class="flex-1 py-3 h-auto min-h-[44px] rounded-xl text-sm font-semibold"
+                type="button"
+                variant="outline"
+                size="lg"
+                class="flex-1"
                 @click="goToDetail"
               >
                 {{ t('quickBuy.viewDetail') }}
               </Button>
             </div>
-            <div v-else class="flex gap-3">
+            <div v-else class="flex flex-wrap gap-2.5">
               <Button
-                variant="secondary"
+                type="button"
+                variant="outline"
+                size="lg"
                 :disabled="!canPurchase"
-                class="flex-1 py-3 h-auto min-h-[44px] rounded-xl text-sm font-semibold gap-1.5"
+                class="flex-1 min-w-[132px] gap-1.5"
                 @click="handleAddToCart"
               >
-                <ShoppingCart class="w-4 h-4" />
+                <ShoppingCart class="size-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
                 {{ t('quickBuy.addToCart') }}
               </Button>
               <Button
+                type="button"
+                size="lg"
                 :disabled="!canPurchase"
-                class="flex-1 py-3 h-auto min-h-[44px] rounded-xl text-sm font-semibold"
+                class="flex-1 min-w-[132px]"
                 @click="handleBuyNow"
               >
                 {{ t('quickBuy.buyNow') }}
@@ -326,9 +388,8 @@
   </Teleport>
 </template>
 
-
 <script setup lang="ts">
-import { ref, computed, watch, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, nextTick, onBeforeUnmount, useId } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '../stores/app'
@@ -341,7 +402,7 @@ import { normalizeSkuId, buildSkuDisplayText } from '../utils/sku'
 import { resolveSkuAvailableStock, resolveSkuStockDisplay, type PublicStockDisplay } from '../utils/publicStock'
 import { useLocalized, useProductLabels } from '../composables/useProduct'
 import { toast } from '../composables/useToast'
-import { X, Image as ImageIcon, Tag, Minus, Plus, ShoppingCart } from 'lucide-vue-next'
+import { Check, X, Image as ImageIcon, Tag, Minus, Plus, ShoppingCart } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 
@@ -363,6 +424,13 @@ const buyNowStore = useBuyNowStore()
 const userAuthStore = useUserAuthStore()
 const userProfileStore = useUserProfileStore()
 
+const uid = useId()
+const dialogTitleId = `quick-buy-title-${uid}`
+const quantityInputId = `quick-buy-qty-${uid}`
+
+const dialogRef = ref<HTMLElement | null>(null)
+let previousActiveElement: HTMLElement | null = null
+
 const { getLocalizedText, siteCurrency, formatPrice } = useLocalized()
 const {
   getFulfillmentTypeLabel,
@@ -383,6 +451,7 @@ const {
 const selectedSkuId = ref(0)
 const quantity = ref(1)
 const purchaseWarning = ref('')
+const imageErrored = ref(false)
 
 const productTitle = computed(() => getLocalizedText(props.product?.title))
 const productDescription = computed(() => getLocalizedText(props.product?.description))
@@ -412,6 +481,10 @@ const productImage = computed(() => {
   }
   if (p.category?.icon) return getImageUrl(p.category.icon)
   return ''
+})
+
+watch(productImage, () => {
+  imageErrored.value = false
 })
 
 const activeSkus = computed(() => {
@@ -625,18 +698,10 @@ const formatSkuStockDisplay = (display: PublicStockDisplay) => {
 
 const skuStockBadgeClass = (sku: any) => {
   const display = resolveSkuStockDisplay(props.product, sku)
-  if (display.kind === 'unlimited' || display.kind === 'hidden') return 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300'
-  if (display.kind === 'out') return 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-700 dark:bg-rose-950/30 dark:text-rose-300'
-  if (display.kind === 'low_stock' || (display.kind === 'range' && display.max <= 5)) return 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-300'
-  return 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300'
-}
-
-const skuStockDotClass = (sku: any) => {
-  const display = resolveSkuStockDisplay(props.product, sku)
-  if (display.kind === 'unlimited' || display.kind === 'hidden') return 'bg-slate-400 dark:bg-slate-500'
-  if (display.kind === 'out') return 'bg-rose-500 dark:bg-rose-400'
-  if (display.kind === 'low_stock' || (display.kind === 'range' && display.max <= 5)) return 'bg-amber-500 dark:bg-amber-400'
-  return 'bg-emerald-500 dark:bg-emerald-400'
+  if (display.kind === 'unlimited' || display.kind === 'hidden') return 'bg-secondary text-ink-secondary'
+  if (display.kind === 'out') return 'bg-danger-soft text-danger'
+  if (display.kind === 'low_stock' || (display.kind === 'range' && display.max <= 5)) return 'bg-warning-soft text-warning'
+  return 'bg-success-soft text-success'
 }
 
 const skuDisplayText = (sku: any) => buildSkuDisplayText({
@@ -707,21 +772,76 @@ const close = () => {
   emit('update:visible', false)
 }
 
+const isVisibleFocusable = (el: HTMLElement): boolean => {
+  if (el.hasAttribute('disabled') || el.getAttribute('aria-hidden') === 'true') return false
+  if (el.closest('[inert], [aria-hidden="true"]')) return false
+  if (typeof window === 'undefined') return true
+  const style = window.getComputedStyle(el)
+  if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') {
+    return false
+  }
+  return el.getClientRects().length > 0
+}
+
+const getFocusableElements = () => {
+  if (!dialogRef.value) return []
+  return Array.from(
+    dialogRef.value.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    ),
+  ).filter(isVisibleFocusable)
+}
+
 const onKeydown = (e: KeyboardEvent) => {
-  if (e.key === 'Escape') close()
+  if (e.key === 'Escape') {
+    close()
+    return
+  }
+  if (e.key !== 'Tab') return
+  const focusables = getFocusableElements()
+  if (focusables.length === 0) {
+    e.preventDefault()
+    return
+  }
+  const first = focusables[0]
+  const last = focusables[focusables.length - 1]
+  const active = document.activeElement as HTMLElement | null
+  const activeIndex = active ? focusables.indexOf(active) : -1
+  if (e.shiftKey) {
+    if (activeIndex <= 0) {
+      e.preventDefault()
+      last?.focus()
+    }
+  } else if (activeIndex === -1 || activeIndex >= focusables.length - 1) {
+    e.preventDefault()
+    first?.focus()
+  }
 }
 
 watch(
   () => props.visible,
-  (isVisible) => {
-    if (isVisible) document.addEventListener('keydown', onKeydown)
-    else document.removeEventListener('keydown', onKeydown)
+  async (isVisible) => {
+    if (isVisible) {
+      previousActiveElement = document.activeElement as HTMLElement | null
+      document.addEventListener('keydown', onKeydown)
+      document.body.style.overflow = 'hidden'
+      await nextTick()
+      const focusables = getFocusableElements()
+      focusables[0]?.focus()
+    } else {
+      document.removeEventListener('keydown', onKeydown)
+      document.body.style.overflow = ''
+      await nextTick()
+      if (previousActiveElement?.isConnected) previousActiveElement.focus()
+      previousActiveElement = null
+    }
   },
   { immediate: true },
 )
 
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', onKeydown)
+  document.body.style.overflow = ''
 })
 
 const handleAddToCart = () => {
@@ -866,10 +986,14 @@ const getProductImages = () => {
 <style scoped>
 /* Mobile: slide up from bottom */
 .quick-buy-enter-active {
-  transition: transform 280ms cubic-bezier(0.32, 0.72, 0, 1), opacity 280ms ease-out;
+  transition:
+    transform var(--ui-duration-slow, 320ms) var(--ui-ease-spring, cubic-bezier(0.2, 0, 0, 1)),
+    opacity var(--ui-duration-panel, 220ms) var(--ui-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
 }
 .quick-buy-leave-active {
-  transition: transform 200ms ease-in, opacity 200ms ease-in;
+  transition:
+    transform var(--ui-duration-panel, 220ms) var(--ui-ease-exit, cubic-bezier(0.4, 0, 1, 1)),
+    opacity var(--ui-duration-normal, 160ms) var(--ui-ease-exit, cubic-bezier(0.4, 0, 1, 1));
 }
 .quick-buy-enter-from {
   transform: translateY(100%);
@@ -891,25 +1015,37 @@ const getProductImages = () => {
 /* Desktop: centered scale + fade */
 @media (min-width: 768px) {
   .quick-buy-enter-active {
-    transition: transform 200ms ease-out, opacity 200ms ease-out;
+    transition:
+      transform var(--ui-duration-panel, 220ms) var(--ui-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+      opacity var(--ui-duration-panel, 220ms) var(--ui-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
   }
   .quick-buy-leave-active {
-    transition: transform 150ms ease-in, opacity 150ms ease-in;
+    transition:
+      transform var(--ui-duration-normal, 160ms) var(--ui-ease-exit, cubic-bezier(0.4, 0, 1, 1)),
+      opacity var(--ui-duration-normal, 160ms) var(--ui-ease-exit, cubic-bezier(0.4, 0, 1, 1));
   }
   .quick-buy-enter-from {
-    transform: scale(0.96);
+    transform: translateY(8px) scale(0.98);
     opacity: 0;
   }
   .quick-buy-enter-to {
-    transform: scale(1);
+    transform: translateY(0) scale(1);
     opacity: 1;
   }
   .quick-buy-leave-from {
-    transform: scale(1);
+    transform: translateY(0) scale(1);
     opacity: 1;
   }
   .quick-buy-leave-to {
-    transform: scale(0.96);
+    transform: translateY(4px) scale(0.99);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quick-buy-enter-from,
+  .quick-buy-leave-to {
+    transform: none;
     opacity: 0;
   }
 }

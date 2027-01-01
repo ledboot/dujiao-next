@@ -1,21 +1,23 @@
 <template>
   <div
-    class="text-center backdrop-blur-sm theme-slide-up rounded-2xl border"
+    class="text-center rounded-2xl border border-border classic:rounded-lg"
     :class="[
-      variant === 'soft' ? 'bg-card/70 shadow-none' : 'bg-card shadow-sm',
+      variant === 'soft'
+        ? 'bg-card/70 shadow-none classic:bg-secondary/60'
+        : 'bg-card shadow-sm classic:shadow-[var(--ui-shadow-1)]',
       sizeClass,
     ]"
   >
     <div class="flex justify-center" :class="iconWrapperClass">
-      <div class="flex items-center justify-center rounded-2xl bg-secondary/80 p-4 ring-1 ring-border/70">
+      <div class="flex items-center justify-center rounded-2xl bg-secondary p-3.5 border border-border classic:rounded-lg">
         <slot name="icon">
-          <component :is="resolvedIcon" :class="iconClass" aria-hidden="true" />
+          <component :is="resolvedIcon" :class="iconClass" :stroke-width="1.75" aria-hidden="true" />
         </slot>
       </div>
     </div>
 
-    <p v-if="title" class="font-medium text-foreground" :class="titleClass">{{ title }}</p>
-    <p v-if="description" class="mt-2 mx-auto text-muted-foreground" :class="descriptionClass">
+    <p v-if="title" class="font-semibold text-foreground text-balance" :class="titleClass">{{ title }}</p>
+    <p v-if="description" class="mt-2 mx-auto text-ink-secondary text-pretty" :class="descriptionClass">
       {{ description }}
     </p>
 
@@ -40,7 +42,7 @@
 <script setup lang="ts">
 import { computed, useSlots } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
-import { AlertCircle, ClipboardList, Inbox, Package, Search, ShoppingCart } from 'lucide-vue-next'
+import { AlertCircle, ClipboardList, Package, PackageOpen, Search, ShoppingCart } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 
 type IconName = 'package' | 'cart' | 'order' | 'search' | 'inbox' | 'alert'
@@ -76,39 +78,39 @@ const hasAction = computed(
 const sizeClass = computed(() => {
   switch (props.size) {
     case 'sm':
-      return 'rounded-2xl p-8'
+      return 'px-5 py-7 classic:px-5 classic:py-6'
     case 'lg':
-      return 'rounded-3xl p-16'
+      return 'px-6 py-12 classic:px-6 classic:py-10'
     default:
-      return 'rounded-2xl p-12'
+      return 'px-6 py-10 classic:px-6 classic:py-10'
   }
 })
 
-const iconWrapperClass = computed(() => (props.size === 'sm' ? 'mb-3' : 'mb-5'))
+const iconWrapperClass = computed(() => (props.size === 'sm' ? 'mb-3' : 'mb-4'))
 
 const iconClass = computed(() => {
-  const base = 'text-muted-foreground opacity-70'
-  if (props.size === 'sm') return `w-12 h-12 ${base}`
-  if (props.size === 'lg') return `w-24 h-24 ${base}`
-  return `w-16 h-16 ${base}`
+  const base = 'text-muted-foreground'
+  if (props.size === 'sm') return `size-7 ${base}`
+  if (props.size === 'lg') return `size-9 classic:size-8 ${base}`
+  return `size-8 ${base}`
 })
 
 const titleClass = computed(() =>
-  props.size === 'sm' ? 'text-sm' : props.size === 'lg' ? 'text-xl' : 'text-base',
+  props.size === 'sm' ? 'text-base' : 'text-lg',
 )
 
 const descriptionClass = computed(() =>
-  props.size === 'sm' ? 'text-xs max-w-sm' : 'text-sm max-w-md',
+  props.size === 'sm' ? 'text-sm max-w-sm' : 'text-sm max-w-md',
 )
 
-const icons: Record<IconName, typeof Inbox> = {
+const icons: Record<IconName, typeof PackageOpen> = {
   package: Package,
   cart: ShoppingCart,
   order: ClipboardList,
   search: Search,
-  inbox: Inbox,
+  inbox: PackageOpen,
   alert: AlertCircle,
 }
 
-const resolvedIcon = computed(() => icons[props.icon] ?? Inbox)
+const resolvedIcon = computed(() => icons[props.icon] ?? PackageOpen)
 </script>

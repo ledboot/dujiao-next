@@ -1,51 +1,55 @@
 <template>
-  <div class="w-full rounded-xl border border-border bg-card p-4 sm:p-5 text-left shadow-sm">
-    <div>
+  <div class="w-full rounded-xl border border-border bg-card p-4 text-left sm:p-5 classic:rounded-lg classic:shadow-[var(--ui-shadow-1)]">
+    <dl>
       <div
         v-for="(item, index) in details"
         :key="item.key"
         :class="
           item.key === 'amount'
-            ? 'my-2.5 flex flex-col gap-1.5 rounded-xl border border-primary/30 bg-primary-soft px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4'
+            ? 'my-2.5 flex flex-col gap-1.5 rounded-md border border-leaf/30 bg-primary-soft px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4'
             : [
                 'flex flex-col gap-1 py-2.5 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4',
                 !isNextAmount(index) && index < details.length - 1 ? 'border-b border-border' : '',
               ]
         "
       >
-        <span
+        <dt
           :class="
             item.key === 'amount'
-              ? 'shrink-0 text-base sm:text-lg font-extrabold text-foreground'
-              : 'shrink-0 text-sm sm:text-base font-bold text-foreground/80'
+              ? 'shrink-0 text-sm font-semibold text-foreground sm:text-base'
+              : 'shrink-0 text-sm font-medium text-ink-secondary'
           "
         >
           {{ item.label }}
-        </span>
-        <span
+        </dt>
+        <dd
           :class="
             item.key === 'amount'
-              ? 'min-w-0 text-2xl sm:text-3xl font-black tracking-tight tabular-nums text-primary break-all sm:text-right'
+              ? 'min-w-0 max-w-full font-mono text-xl font-bold tabular-nums text-foreground [overflow-wrap:anywhere] sm:text-end sm:text-2xl'
               : item.key === 'wallet_address'
-                ? 'min-w-0 font-mono text-sm sm:text-base font-bold text-foreground break-all sm:text-right'
-                : 'min-w-0 text-base sm:text-lg font-extrabold text-foreground break-all sm:text-right'
+                ? 'min-w-0 max-w-full font-mono text-sm font-semibold text-foreground [overflow-wrap:anywhere] select-all sm:text-end'
+                : 'min-w-0 max-w-full text-sm font-semibold text-foreground [overflow-wrap:anywhere] sm:text-end sm:text-base'
           "
         >
-          {{ item.value }}
-          <span v-if="item.detail" class="ml-1.5 text-sm sm:text-base font-semibold text-muted-foreground">({{ item.detail }})</span>
-        </span>
+          <bdi v-if="item.key === 'wallet_address'">{{ item.value }}</bdi>
+          <template v-else>{{ item.value }}</template>
+          <span v-if="item.detail" class="ml-1.5 text-sm font-medium text-muted-foreground">({{ item.detail }})</span>
+        </dd>
       </div>
-    </div>
-    <div v-if="walletAddress" class="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
+    </dl>
+    <div v-if="walletAddress" class="mt-3 flex flex-wrap items-center justify-end gap-2.5 border-t border-border pt-3">
       <Button type="button" :variant="buttonVariant" size="sm" :class="buttonClass" @click="emit('copy')">
-        {{ t('payment.copyWalletAddress') }}
+        <Check v-if="copied" class="h-4 w-4 text-success" :stroke-width="2" aria-hidden="true" />
+        <Copy v-else class="h-4 w-4" :stroke-width="1.75" aria-hidden="true" />
+        <span>{{ copied ? t('payment.copied') : t('payment.copyWalletAddress') }}</span>
       </Button>
-      <span v-if="copied" class="text-xs font-semibold text-success">{{ t('payment.copied') }}</span>
+      <span v-if="copied" role="status" class="text-xs font-semibold text-success">{{ t('payment.copied') }}</span>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { Check, Copy } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui/button'
 import type { ButtonVariants } from '@/components/ui/button'

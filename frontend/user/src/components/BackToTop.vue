@@ -1,21 +1,22 @@
 <template>
   <Transition
-    enter-active-class="transition duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]"
-    enter-from-class="opacity-0 scale-90 translate-y-2"
-    enter-to-class="opacity-100 scale-100 translate-y-0"
-    leave-active-class="transition duration-200 ease-in"
-    leave-from-class="opacity-100 scale-100 translate-y-0"
-    leave-to-class="opacity-0 scale-90 translate-y-2"
+    enter-active-class="transition-[opacity,transform] duration-[var(--ui-duration-normal)] ease-out"
+    enter-from-class="opacity-0 translate-y-2 scale-95"
+    enter-to-class="opacity-100 translate-y-0 scale-100"
+    leave-active-class="transition-[opacity,transform] duration-[var(--ui-duration-fast)] ease-[var(--ui-ease-exit)]"
+    leave-from-class="opacity-100 translate-y-0 scale-100"
+    leave-to-class="opacity-0 translate-y-1 scale-95"
   >
     <Button
       v-if="visible"
+      type="button"
       variant="outline"
       size="icon"
-      @click="scrollToTop"
-      class="back-to-top fixed right-4 md:right-6 z-30 lg:z-40 h-10 w-10 rounded-full bg-card/88 backdrop-blur-xl border-border/85 shadow-lg transition-all duration-200 hover:border-primary/40 hover:text-primary hover:shadow-xl hover:-translate-y-0.5 [&_svg]:size-4.5"
+      class="back-to-top fixed right-4 lg:right-6 z-30 h-11 w-11 rounded-full border-hairline-strong bg-card text-foreground shadow-[var(--ui-shadow-2)] hover:border-leaf hover:bg-secondary hover:text-leaf [&_svg]:size-5"
       :aria-label="t('common.backToTop')"
+      @click="scrollToTop"
     >
-      <ChevronUp />
+      <ChevronUp :stroke-width="2" aria-hidden="true" />
     </Button>
   </Transition>
 </template>
@@ -34,7 +35,10 @@ const onScroll = () => {
 }
 
 const scrollToTop = () => {
-  window.scrollTo({ top: 0, behavior: 'smooth' })
+  const prefersReducedMotion =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  window.scrollTo({ top: 0, behavior: prefersReducedMotion ? 'auto' : 'smooth' })
 }
 
 onMounted(() => window.addEventListener('scroll', onScroll, { passive: true }))
@@ -42,13 +46,12 @@ onUnmounted(() => window.removeEventListener('scroll', onScroll))
 </script>
 
 <style scoped>
-/* Mobile: sit above bottom nav (h-14 = 3.5rem) + safe area, with breathing room */
 .back-to-top {
-  bottom: calc(3.5rem + env(safe-area-inset-bottom, 0px) + 1rem);
+  bottom: calc(var(--ui-dock, calc(56px + env(safe-area-inset-bottom, 0px))) + 16px);
 }
 @media (min-width: 1024px) {
   .back-to-top {
-    bottom: 1.5rem;
+    bottom: 24px;
   }
 }
 </style>

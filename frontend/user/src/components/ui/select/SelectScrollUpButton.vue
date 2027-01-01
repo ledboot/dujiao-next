@@ -14,7 +14,7 @@ const forwardedProps = useForwardProps(delegatedProps)
 </script>
 
 <template>
-  <SelectScrollUpButton v-bind="forwardedProps" :class="cn('flex cursor-default items-center justify-center py-1', props.class)">
+  <SelectScrollUpButton v-bind="forwardedProps" :class="cn('flex cursor-default items-center justify-center py-1 classic:min-h-8 classic:text-muted-foreground classic:[&_svg]:size-4', props.class)">
     <slot>
       <ChevronUp />
     </slot>

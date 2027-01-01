@@ -1,15 +1,41 @@
 <template>
-  <div class="products-page min-h-screen bg-background text-foreground pt-20 pb-16">
-    <div class="container mx-auto px-4">
-      <!-- Page Header -->
-      <div class="mb-10 mt-8 text-center">
-        <h1 class="text-3xl md:text-4xl font-bold mb-3 tracking-tight text-foreground">{{ t('nav.products') }}</h1>
-        <p class="text-muted-foreground max-w-2xl mx-auto text-sm md:text-base">
-          {{ t('products.subtitle') }}
-        </p>
-      </div>
+  <div class="products-page bg-background text-foreground pt-[76px] pb-12 md:pt-24 md:pb-16">
+    <div class="theme-container">
+      <!-- Left-aligned Page Header -->
+      <header class="mb-5 md:mb-6">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
+          <div class="min-w-0">
+            <h1 class="text-2xl font-bold leading-[1.3] tracking-[-0.015em] text-foreground text-balance md:text-[2rem]">
+              {{ seoCategoryName || t('nav.products') }}
+            </h1>
+            <p class="mt-1.5 text-sm text-ink-secondary md:text-base">
+              {{ t('products.subtitle') }}
+            </p>
+          </div>
 
-      <div class="flex flex-col lg:flex-row gap-8">
+          <div
+            v-if="selectedCategory !== null || searchQuery"
+            class="flex flex-wrap items-center gap-2"
+          >
+            <span
+              v-if="searchQuery"
+              class="inline-flex items-center rounded-sm border border-border bg-secondary px-2.5 py-1 text-xs font-medium text-ink-secondary"
+            >
+              {{ t('products.searchLabel') }}: {{ searchQuery }}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              @click="clearAllFilters"
+            >
+              {{ t('products.clearFilters') }}
+            </Button>
+          </div>
+        </div>
+      </header>
+
+      <div class="flex flex-col gap-5 lg:flex-row xl:gap-6">
         <CategorySidebar
           :categories="categoryGroups"
           :selected-category="selectedCategory"
@@ -24,40 +50,41 @@
           @clear-search="clearSearch"
         />
 
-        <!-- Main Content - Products Grid -->
-        <main class="flex-1">
-          <!-- Loading Skeleton -->
-          <div v-if="loading" class="grid grid-cols-2 gap-3 md:gap-4 md:grid-cols-3 lg:grid-cols-4">
-            <div v-for="i in 6" :key="i"
-              class="rounded-2xl border bg-card overflow-hidden flex flex-col">
-              <div class="h-36 md:h-56 theme-skeleton"></div>
-              <div class="p-3 md:p-5 space-y-3">
-                <div class="h-3 w-16 rounded theme-skeleton"></div>
-                <div class="h-5 w-3/4 rounded theme-skeleton"></div>
-                <div class="flex gap-2">
-                  <div class="h-5 w-14 rounded-full theme-skeleton"></div>
-                  <div class="h-5 w-14 rounded-full theme-skeleton"></div>
-                </div>
-                <div class="h-3 w-full rounded theme-skeleton"></div>
-                <div class="h-3 w-2/3 rounded theme-skeleton"></div>
-                <div class="border-t pt-3 flex justify-between items-center">
-                  <div class="h-6 w-20 rounded theme-skeleton"></div>
-                  <div class="h-4 w-16 rounded theme-skeleton"></div>
-                </div>
+        <!-- Main Catalog Column (App.vue already provides <main>) -->
+        <section class="min-w-0 flex-1" :aria-busy="loading">
+          <!-- Loading Skeleton (1:1 ticket card proportions) -->
+          <div
+            v-if="loading"
+            class="grid grid-cols-1 gap-3.5 min-[360px]:grid-cols-2 md:gap-[17px] xl:grid-cols-3"
+            aria-hidden="true"
+          >
+            <div
+              v-for="i in 6"
+              :key="i"
+              class="flex flex-col rounded-[13px] border border-border bg-card p-[15px] pb-0 md:p-5 md:pb-0"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <div class="size-[35px] shrink-0 rounded-[10px] theme-skeleton md:size-[41px]" />
+                <div class="h-6 w-20 rounded-[6px] theme-skeleton" />
+              </div>
+              <div class="mt-3.5 mb-1.5 h-5 w-3/4 rounded-sm theme-skeleton" />
+              <div class="mb-3.5 h-3.5 w-2/3 rounded-sm theme-skeleton" />
+              <div class="mt-auto border-t border-dashed border-border py-3 flex items-center justify-between gap-2">
+                <div class="h-6 w-16 rounded-sm theme-skeleton" />
+                <div class="size-[28px] shrink-0 rounded-full theme-skeleton md:size-[32px]" />
               </div>
             </div>
           </div>
 
           <!-- Products Grid -->
           <div v-else-if="products.length > 0">
-            <div class="grid grid-cols-2 gap-3 md:gap-4 md:grid-cols-3 lg:grid-cols-4">
+            <div class="grid grid-cols-1 gap-3.5 min-[360px]:grid-cols-2 md:gap-[17px] xl:grid-cols-3">
               <ProductCard
                 v-for="(product, idx) in products"
                 :key="product.id"
                 :product="product"
                 :index="idx"
                 :max-tags="isMobileGrid ? 1 : 2"
-                :animation-step="50"
                 @click="goToProduct"
                 @quick-buy="openQuickBuy"
               />
@@ -71,21 +98,21 @@
             />
           </div>
 
-          <!-- Empty State -->
+          <!-- Empty State (differentiates filtered vs empty catalog) -->
           <EmptyState
             v-else
             variant="soft"
             size="lg"
-            :icon="(searchQuery || selectedCategory) ? 'search' : 'package'"
-            :title="(searchQuery || selectedCategory) ? t('products.emptyFiltered') : t('products.empty')"
+            :icon="(searchQuery || selectedCategory !== null) ? 'search' : 'package'"
+            :title="(searchQuery || selectedCategory !== null) ? t('products.emptyFiltered') : t('products.empty')"
           >
-            <template v-if="searchQuery || selectedCategory" #action>
-              <Button variant="secondary" @click="clearSearch(); selectCategory(null)">
+            <template v-if="searchQuery || selectedCategory !== null" #action>
+              <Button type="button" variant="outline" @click="clearAllFilters">
                 {{ t('products.clearFilters') }}
               </Button>
             </template>
           </EmptyState>
-        </main>
+        </section>
       </div>
     </div>
 
@@ -160,8 +187,13 @@ const openQuickBuy = (product: any) => {
   quickBuyVisible.value = true
 }
 
+const clearAllFilters = () => {
+  clearSearch()
+  selectCategory(null)
+}
+
 // Detect mobile 2-col grid (< md breakpoint)
-const isMobileGrid = ref(window.innerWidth < 768)
+const isMobileGrid = ref(typeof window !== 'undefined' ? window.innerWidth < 768 : false)
 const handleResize = () => {
   isMobileGrid.value = window.innerWidth < 768
 }
@@ -180,20 +212,3 @@ onUnmounted(() => {
   cleanup()
 })
 </script>
-
-<style scoped>
-.line-clamp-1 {
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
-  line-clamp: 1;
-}
-.line-clamp-2 {
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-}
-</style>

@@ -1,32 +1,54 @@
 <template>
-  <nav class="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-card/88 backdrop-blur-2xl border-t border-border/80 theme-safe-bottom">
-    <div class="flex items-stretch h-14">
+  <nav
+    class="mobile-bottom-nav lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-card theme-safe-bottom"
+    :aria-label="t('classic.mobileNav')"
+  >
+    <div class="flex h-14 items-stretch">
       <router-link
         v-for="item in navItems"
         :key="item.path"
         :to="item.path"
-        class="relative flex-1 flex flex-col items-center justify-center gap-0.5 text-[11px] transition-all duration-200 min-h-[44px] active:scale-95"
-        :class="isActive(item.path) ? 'text-primary font-semibold' : 'text-muted-foreground hover:text-foreground'"
+        :aria-current="isActive(item.path) ? 'page' : undefined"
+        class="relative flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-xs leading-tight transition-colors duration-[var(--ui-duration-fast)] ease-out [-webkit-tap-highlight-color:transparent]"
+        :class="isActive(item.path) ? 'text-leaf font-semibold' : 'text-muted-foreground hover:text-foreground'"
       >
         <span
-          class="absolute top-0 h-0.5 rounded-full bg-primary transition-all duration-300"
-          :class="isActive(item.path) ? 'w-5 opacity-100' : 'w-0 opacity-0'"
+          aria-hidden="true"
+          class="pointer-events-none absolute top-0 h-[3px] w-5 rounded-full bg-leaf transition-[opacity,transform] duration-[var(--ui-duration-panel)] ease-[var(--ui-ease-spring)]"
+          :class="isActive(item.path) ? 'opacity-100 scale-x-100' : 'opacity-0 scale-x-0'"
         />
-        <!-- Home -->
-        <Home v-if="item.icon === 'home'" class="w-5 h-5 transition-transform duration-200" :class="isActive(item.path) ? '-translate-y-0.5' : ''" />
-        <!-- Products -->
-        <LayoutGrid v-else-if="item.icon === 'products'" class="w-5 h-5 transition-transform duration-200" :class="isActive(item.path) ? '-translate-y-0.5' : ''" />
-        <!-- Cart -->
-        <div v-else-if="item.icon === 'cart'" class="relative transition-transform duration-200" :class="isActive(item.path) ? '-translate-y-0.5' : ''">
-          <ShoppingCart class="w-5 h-5" />
-          <span v-if="cartCount > 0"
-            class="absolute -top-1.5 -right-2.5 bg-primary text-primary-foreground font-bold text-[10px] min-w-[16px] h-4 flex items-center justify-center rounded-full px-1 shadow-xs">
+        <Home
+          v-if="item.icon === 'home'"
+          class="size-5 shrink-0"
+          :stroke-width="isActive(item.path) ? 2 : 1.75"
+          aria-hidden="true"
+        />
+        <LayoutGrid
+          v-else-if="item.icon === 'products'"
+          class="size-5 shrink-0"
+          :stroke-width="isActive(item.path) ? 2 : 1.75"
+          aria-hidden="true"
+        />
+        <div v-else-if="item.icon === 'cart'" class="relative shrink-0">
+          <ShoppingCart
+            class="size-5"
+            :stroke-width="isActive(item.path) ? 2 : 1.75"
+            aria-hidden="true"
+          />
+          <span
+            v-if="cartCount > 0"
+            class="absolute -top-1.5 -right-2.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-primary px-1 font-mono text-[11px] font-bold tabular-nums leading-none text-primary-foreground"
+          >
             {{ cartCount > 99 ? '99+' : cartCount }}
           </span>
         </div>
-        <!-- Me -->
-        <User v-else-if="item.icon === 'me'" class="w-5 h-5 transition-transform duration-200" :class="isActive(item.path) ? '-translate-y-0.5' : ''" />
-        <span>{{ t(item.label) }}</span>
+        <User
+          v-else-if="item.icon === 'me'"
+          class="size-5 shrink-0"
+          :stroke-width="isActive(item.path) ? 2 : 1.75"
+          aria-hidden="true"
+        />
+        <span class="truncate max-w-full">{{ t(item.label) }}</span>
       </router-link>
     </div>
   </nav>
@@ -62,6 +84,6 @@ const navItems = computed(() => {
 
 const isActive = (path: string) => {
   if (path === '/') return route.path === '/'
-  return route.path.startsWith(path)
+  return route.path === path || route.path.startsWith(`${path}/`)
 }
 </script>

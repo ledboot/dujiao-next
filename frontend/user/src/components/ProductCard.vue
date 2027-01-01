@@ -1,186 +1,254 @@
 <template>
-  <Card
-    class="group relative overflow-hidden flex flex-col h-full rounded-2xl border-border/80 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] theme-slide-up"
-    :class="isSoldOut(product)
-      ? 'cursor-default opacity-80 grayscale-[0.2] saturate-75 border-border'
-      : 'cursor-pointer hover:-translate-y-1 hover:border-primary/35 hover:shadow-lg'"
-    :style="{ animationDelay: `${index * animationStep}ms` }"
-    @click="$emit('click', product.slug)">
-    <!-- Image Area -->
-    <div class="aspect-[4/3] overflow-hidden bg-muted/70 relative shrink-0 border-b border-border/50">
-      <div
-        class="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-black/25 via-transparent to-transparent opacity-0 transition-opacity duration-300"
-        :class="isSoldOut(product) ? '' : 'group-hover:opacity-100'"
-      ></div>
-      <img v-if="displayImageSrc && !imageErrored" :src="displayImageSrc"
-        :alt="getLocalizedText(product.title)" loading="lazy" decoding="async"
-        class="w-full h-full object-cover transform transition-transform duration-600 ease-[cubic-bezier(0.16,1,0.3,1)]"
-        :class="[
-          isSoldOut(product) ? 'grayscale brightness-80' : 'group-hover:scale-[1.05]',
-        ]"
-        @error="handleImageError" />
-      <div v-else class="w-full h-full flex items-center justify-center text-muted-foreground/60" role="img"
-        :aria-label="getLocalizedText(product.title)">
-        <ImageIcon class="w-8 h-8 md:w-11 md:h-11" :stroke-width="1.5" aria-hidden="true" />
-      </div>
+  <article
+    ref="cardRef"
+    class="product-card group relative flex h-full flex-col rounded-[13px] border bg-card text-card-foreground"
+    :class="{ 'is-sold-out': soldOut, 'is-tracking': isTracking }"
+    @pointermove="handlePointerMove"
+    @pointerleave="handlePointerLeave"
+  >
+    <!-- Clipped pointer-following warm radial wash (keeps card overflow visible for side notches) -->
+    <span class="ticket-wash" aria-hidden="true" />
 
-      <div v-if="isSoldOut(product)" class="absolute inset-0 z-20 bg-black/40 backdrop-blur-[1px]"></div>
-      <Badge
-        v-if="isSoldOut(product)"
-        variant="destructive"
-        size="xs"
-        class="absolute left-2.5 top-2.5 md:left-3.5 md:top-3.5 z-30 shadow-sm"
+    <!-- Top Row: Brand/Service Vector Icon Tile + Delivery Pill (+ optional stock anomaly pill) -->
+    <div class="relative z-10 flex items-center justify-between gap-2">
+      <span
+        class="ticket-mark shrink-0"
+        :class="hasCategoryIcon ? 'is-category-icon' : `is-${brandMarkKind}`"
+        aria-hidden="true"
       >
-        {{ t('products.stockStatus.outOfStock') }}
-      </Badge>
+        <!-- Admin category icon takes priority over built-in vector marks -->
+        <img
+          v-if="hasCategoryIcon"
+          :src="categoryIconSrc"
+          alt=""
+          loading="lazy"
+          decoding="async"
+          class="h-full w-full rounded-[inherit] object-cover"
+          :class="soldOut ? 'grayscale saturate-50 opacity-80' : ''"
+          @error="categoryIconErrored = true"
+        />
 
-      <!-- Tags -->
-      <div v-if="!isSoldOut(product) && product.tags && product.tags.length > 0"
-        class="absolute top-2.5 right-2.5 md:top-3.5 md:right-3.5 z-20 flex flex-wrap gap-1.5 justify-end">
-        <span v-for="(tag, tagIndex) in product.tags.slice(0, maxTags)" :key="tagIndex"
-          class="inline-flex items-center rounded-full border border-white/25 bg-black/55 px-2.5 py-0.5 text-[11px] font-medium text-white backdrop-blur-md">
-          {{ tag }}
+        <!-- OpenAI / ChatGPT 6-petal rosette -->
+        <svg
+          v-else-if="brandMarkKind === 'gpt'"
+          viewBox="-16 -16 32 32"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.05"
+          stroke-linejoin="round"
+        >
+          <path
+            v-for="i in 6"
+            :key="i"
+            :transform="`rotate(${(i - 1) * 60})`"
+            d="M-4.6 2.66V-7.2A7.3 7.3 0 0 1 9.94-8.17"
+          />
+        </svg>
+
+        <!-- Claude 15-ray starburst -->
+        <svg
+          v-else-if="brandMarkKind === 'claude'"
+          viewBox="-12 -12 24 24"
+          fill="currentColor"
+        >
+          <path
+            v-for="i in 15"
+            :key="i"
+            :transform="`rotate(${(i - 1) * 24})`"
+            :d="`M-1.35 1L-1.1 -${10.2 + ((i - 1) % 3) * 0.7}L.85 -10.8L1.7 0Z`"
+          />
+        </svg>
+
+        <!-- Gemini 4-point gradient sparkle -->
+        <svg
+          v-else-if="brandMarkKind === 'gemini'"
+          viewBox="0 0 32 32"
+        >
+          <defs>
+            <linearGradient :id="geminiGradientId" x1="0" y1="0.8" x2="0.9" y2="0.15">
+              <stop offset="0%" stop-color="#235cd8" />
+              <stop offset="52%" stop-color="#509aff" />
+              <stop offset="100%" stop-color="#a26abc" />
+            </linearGradient>
+          </defs>
+          <path
+            :fill="`url(#${geminiGradientId})`"
+            d="M16 0Q17 14 32 16Q18 17 16 32Q14 18 0 16Q14 14 16 0"
+          />
+        </svg>
+
+        <!-- SMS Verification Bubble -->
+        <svg
+          v-else-if="brandMarkKind === 'receive-sms'"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M3 4H21V17H10L4 21V17H3ZM7 9H17M7 13H13" />
+        </svg>
+
+        <!-- Static Residential IP Globe -->
+        <svg
+          v-else-if="brandMarkKind === 'static-ip'"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M2 12H22M12 2Q4 12 12 22Q20 12 12 2" />
+        </svg>
+
+        <!-- Agents / Reseller -->
+        <svg
+          v-else-if="brandMarkKind === 'agents'"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M13 8A4 4 0 1 1 5 8A4 4 0 1 1 13 8M2 20Q2 15 9 15Q16 15 16 20M16 5Q22 8 16 12M18 15Q22 16 22 20" />
+        </svg>
+
+        <!-- Fallback: real product thumbnail or neutral package icon -->
+        <img
+          v-else-if="productImageSrc && !productImageErrored"
+          :src="productImageSrc"
+          alt=""
+          loading="lazy"
+          decoding="async"
+          class="h-full w-full rounded-[inherit] object-cover"
+          :class="soldOut ? 'grayscale saturate-50 opacity-80' : ''"
+          @error="productImageErrored = true"
+        />
+        <Package v-else class="size-5" :stroke-width="1.75" />
+      </span>
+
+      <div class="flex min-w-0 flex-wrap items-center justify-end gap-1">
+        <span
+          v-if="hasStockAnomaly"
+          class="ticket-tag"
+          :class="soldOut ? 'is-soldout' : 'is-lowstock'"
+        >
+          {{ soldOut ? t('products.stockStatus.outOfStock') : getStockStatusLabel(product) }}
+        </span>
+        <span
+          class="ticket-tag"
+          :class="`is-${deliveryMode}`"
+        >
+          <Zap v-if="deliveryMode === 'auto'" class="size-3.5 shrink-0" :stroke-width="2" aria-hidden="true" />
+          <ShieldCheck v-else-if="deliveryMode === 'upstream'" class="size-3.5 shrink-0" :stroke-width="2" aria-hidden="true" />
+          <User v-else class="size-3.5 shrink-0" :stroke-width="2" aria-hidden="true" />
+          <span>{{ deliveryLabel }}</span>
         </span>
       </div>
     </div>
 
-    <!-- Content Area -->
-    <div class="p-3.5 md:p-4 relative z-20 flex flex-col flex-1">
-      <div v-if="product.category?.name" class="text-[11px] font-medium text-muted-foreground mb-1 truncate">
-        {{ getLocalizedText(product.category.name) }}
-      </div>
-      <h3 class="text-sm md:text-base font-semibold tracking-tight text-foreground mb-2 transition-colors line-clamp-1 group-hover:text-primary">
+    <!-- Clean Title (stretched primary link; sibling to quick-buy button) -->
+    <h3 class="relative z-10 mt-3.5 mb-1 line-clamp-2 text-[15px] font-bold leading-[1.32] tracking-[-0.02em] text-foreground [overflow-wrap:anywhere] md:text-[18px]">
+      <router-link
+        :to="`/products/${product.slug}`"
+        class="product-card-link text-foreground transition-colors duration-[var(--ui-duration-fast)] focus-visible:outline-none after:absolute after:inset-0 after:z-10"
+        @click="handleCardLinkClick"
+      >
         {{ getLocalizedText(product.title) }}
-      </h3>
+      </router-link>
+    </h3>
 
-      <!-- Badges -->
-      <div class="mb-2.5 md:mb-3 flex flex-wrap items-center gap-1.5">
-        <!-- Mobile: show only fulfillment type badge -->
-        <Badge
-          class="md:hidden"
-          size="xs"
-          :variant="product.fulfillment_type === 'auto' ? 'info' : 'neutral'"
-        >
-          {{ getFulfillmentTypeLabel(product.fulfillment_type) }}
-        </Badge>
+    <!-- Concise 1-line Subtitle (description, falling back to tags) -->
+    <p
+      v-if="subtitleText"
+      class="relative z-10 mb-3.5 line-clamp-1 min-h-[1.55em] text-xs leading-[1.55] text-ink-secondary md:text-[13.5px]"
+    >
+      {{ subtitleText }}
+    </p>
+    <div
+      v-else
+      class="relative z-10 mb-3.5 min-h-[1.55em]"
+      aria-hidden="true"
+    />
 
-        <!-- Desktop: show all badges -->
-        <Badge
-          class="hidden md:inline-flex"
-          size="xs"
-          :variant="product.purchase_type === 'guest' ? 'warning' : 'success'"
-        >
-          <UserPlus v-if="product.purchase_type === 'guest'" class="h-3 w-3" />
-          <Lock v-else class="h-3 w-3" />
-          {{ getPurchaseTypeLabel(product.purchase_type) }}
-        </Badge>
-
-        <Badge
-          class="hidden md:inline-flex"
-          size="xs"
-          :variant="product.fulfillment_type === 'auto' ? 'info' : 'neutral'"
-        >
-          <Zap v-if="product.fulfillment_type === 'auto'" class="h-3 w-3" />
-          <Pencil v-else class="h-3 w-3" />
-          {{ getFulfillmentTypeLabel(product.fulfillment_type) }}
-        </Badge>
-
-        <Badge class="hidden md:inline-flex" size="xs" :variant="getStockBadgeVariant(product.stock_status)">
-          {{ getStockStatusLabel(product) }}
-        </Badge>
-      </div>
-
-      <p class="hidden md:block text-muted-foreground text-xs leading-relaxed mb-4 line-clamp-2">
-        {{ getLocalizedText(product.description) }}
-      </p>
-
-      <div class="flex items-end justify-between border-t border-border/65 pt-2.5 md:pt-3.5 mt-auto gap-2">
-        <div class="flex flex-col min-w-0">
+    <!-- Dashed Cutout Price Bar & Circular ↗ Quick-Buy Button -->
+    <div class="ticket-pricebar relative z-10 mt-auto flex items-center justify-between gap-2">
+      <div class="min-w-0 max-w-full overflow-x-auto">
+        <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <span
             v-if="exclusivePrice !== null"
-            class="theme-price-sm text-amber-600 dark:text-amber-300"
+            class="ticket-price text-warning"
+            :aria-label="t('products.priceAria', { price: formatPrice(exclusivePrice, siteCurrency) })"
           >
-            {{ formatPrice(exclusivePrice, siteCurrency) }}
+            <small v-if="exclusiveParts.prefix" class="ticket-currency">{{ exclusiveParts.prefix }}</small>{{ exclusiveParts.number }}<small v-if="exclusiveParts.suffix" class="ticket-currency-suffix">{{ exclusiveParts.suffix }}</small>
           </span>
           <span
             v-else-if="hasPromotionPrice(product)"
-            class="theme-price-sm theme-price-promotion"
+            class="ticket-price theme-price-promotion"
             :aria-label="t('products.promotionPriceAria', { price: formatPrice(getPromotionPriceAmount(product), siteCurrency) })"
           >
-            {{ formatPrice(getPromotionPriceAmount(product), siteCurrency) }}
+            <small v-if="promotionParts.prefix" class="ticket-currency">{{ promotionParts.prefix }}</small>{{ promotionParts.number }}<small v-if="promotionParts.suffix" class="ticket-currency-suffix">{{ promotionParts.suffix }}</small>
           </span>
           <span
             v-else
-            class="theme-price-sm"
+            class="ticket-price"
             :aria-label="t('products.priceAria', { price: formatPrice(product.price_amount, siteCurrency) })"
           >
-            {{ formatPrice(product.price_amount, siteCurrency) }}
+            <small v-if="regularParts.prefix" class="ticket-currency">{{ regularParts.prefix }}</small>{{ regularParts.number }}<small v-if="regularParts.suffix" class="ticket-currency-suffix">{{ regularParts.suffix }}</small>
           </span>
-          <div v-if="exclusivePrice !== null" class="mt-0.5 flex flex-wrap items-center gap-1.5">
-            <span class="hidden md:inline text-xs text-muted-foreground opacity-75 line-through tabular-nums">{{ formatPrice(product.price_amount, siteCurrency) }}</span>
-            <Badge variant="warning" size="xs">
-              {{ t('products.memberPriceTag') }}
-            </Badge>
-          </div>
-          <div v-else-if="hasPromotionPrice(product)" class="mt-0.5 flex flex-wrap items-center gap-1.5">
-            <span
-              class="hidden md:inline text-xs text-muted-foreground opacity-75 line-through tabular-nums"
-              :aria-label="t('products.originalPriceAria', { price: formatPrice(product.price_amount, siteCurrency) })"
-            >{{ formatPrice(product.price_amount, siteCurrency) }}</span>
-            <Badge variant="danger" size="xs">
-              {{ t('products.promotionTag') }}
-            </Badge>
-          </div>
-          <div v-else-if="hasWholesalePrices(product)" class="mt-0.5 flex flex-wrap items-center gap-1.5">
-            <Badge variant="success" size="xs">
-              {{ t('products.wholesaleTag') }}
-            </Badge>
-          </div>
-          <div v-else-if="hasPromotionRules(product)" class="mt-0.5 flex flex-wrap items-center gap-1.5">
-            <Badge variant="warning" size="xs">
-              {{ t('products.promotionBadge') }}
-            </Badge>
-          </div>
-        </div>
 
-        <div class="flex items-center gap-1.5 shrink-0">
-          <!-- Quick buy cart button -->
-          <Button
-            type="button"
-            variant="secondary"
-            size="icon"
-            class="w-8 h-8 md:w-9 md:h-9 rounded-full transition-all duration-200 group-hover:bg-primary group-hover:text-primary-foreground"
-            :aria-label="t('products.quickBuyAria')"
-            :disabled="isSoldOut(product)"
-            @click.stop="$emit('quickBuy', product)"
-          >
-            <ShoppingCart class="h-4 w-4" />
-          </Button>
-          <!-- Desktop: view details -->
           <span
-            class="hidden md:flex text-xs font-semibold transition-colors items-center"
-            :class="isSoldOut(product)
-              ? 'text-muted-foreground/50'
-              : 'text-muted-foreground group-hover:text-primary'">
-            <ArrowRight class="w-4 h-4 transition-transform duration-200" :class="isSoldOut(product) ? '' : 'group-hover:translate-x-0.5'" />
+            v-if="exclusivePrice !== null || hasPromotionPrice(product)"
+            class="theme-price-original text-xs"
+            :aria-label="t('products.originalPriceAria', { price: formatPrice(product.price_amount, siteCurrency) })"
+          >
+            {{ regularParts.prefix }}{{ regularParts.number }}{{ regularParts.suffix ? ` ${regularParts.suffix}` : '' }}
           </span>
-          <!-- Mobile: arrow only -->
-          <ChevronRight class="md:hidden w-4 h-4 text-muted-foreground" />
         </div>
       </div>
+
+      <button
+        type="button"
+        class="ticket-go relative z-20 grid size-[28px] shrink-0 place-items-center rounded-full text-foreground before:absolute before:-inset-2 before:content-[''] md:size-[32px]"
+        :aria-label="t('products.quickBuyAria')"
+        :disabled="soldOut"
+        @click.stop="$emit('quickBuy', product)"
+      >
+        <ArrowUpRight class="size-4" :stroke-width="2" aria-hidden="true" />
+      </button>
     </div>
-  </Card>
+  </article>
 </template>
 
 <script setup lang="ts">
+import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { computed, ref, watch } from 'vue'
-import { ArrowRight, ChevronRight, Image as ImageIcon, Lock, Pencil, ShoppingCart, UserPlus, Zap } from 'lucide-vue-next'
+import { ArrowUpRight, Package, ShieldCheck, User, Zap } from 'lucide-vue-next'
 import { getFirstImageUrl, getImageUrl } from '../utils/image'
 import { useLocalized, useProductLabels } from '../composables/useProduct'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
+
+type BrandMarkKind = 'gpt' | 'claude' | 'gemini' | 'receive-sms' | 'static-ip' | 'agents' | 'fallback'
+type DeliveryMode = 'auto' | 'upstream' | 'manual'
+
+interface PriceParts {
+  prefix: string
+  number: string
+  suffix: string
+}
+
+const CURRENCY_SYMBOLS: Record<string, string> = {
+  CNY: '¥',
+  RMB: '¥',
+  USD: '$',
+  EUR: '€',
+  GBP: '£',
+  HKD: 'HK$',
+  TWD: 'NT$',
+  JPY: '¥',
+}
 
 const props = withDefaults(defineProps<{
   product: any
@@ -193,43 +261,579 @@ const props = withDefaults(defineProps<{
   animationStep: 50,
 })
 
-defineEmits<{
+const emit = defineEmits<{
   click: [slug: string]
   quickBuy: [product: any]
 }>()
 
 const { t } = useI18n()
+const geminiGradientId = `ticket-gem-${useId()}`
 const { getLocalizedText, siteCurrency, formatPrice } = useLocalized()
-const { getPurchaseTypeLabel, getFulfillmentTypeLabel, getStockBadgeVariant, getStockStatusLabel, isSoldOut, hasPromotionPrice, getPromotionPriceAmount, hasPromotionRules, hasWholesalePrices, getCardExclusivePrice } = useProductLabels()
+const {
+  getFulfillmentTypeLabel,
+  getStockStatusLabel,
+  isSoldOut,
+  hasPromotionPrice,
+  getPromotionPriceAmount,
+  getCardExclusivePrice,
+} = useProductLabels()
+
 const exclusivePrice = computed(() => getCardExclusivePrice(props.product))
-
-const imageErrored = ref(false)
-const attemptIdx = ref(0)
-
-const imageCandidates = computed<string[]>(() => {
-  const arr: string[] = []
-  const primary = getFirstImageUrl(props.product?.images)
-  if (primary) arr.push(primary)
-  const categoryIcon = props.product?.category?.icon
-  if (categoryIcon) {
-    const resolved = getImageUrl(categoryIcon)
-    if (resolved && resolved !== primary) arr.push(resolved)
-  }
-  return arr
+const soldOut = computed(() => isSoldOut(props.product))
+const hasStockAnomaly = computed(() =>
+  soldOut.value ||
+  props.product?.stock_status === 'out_of_stock' ||
+  props.product?.stock_status === 'low_stock',
+)
+const subtitleText = computed(() => {
+  const desc = getLocalizedText(props.product?.description)?.trim()
+  if (desc) return desc
+  const tags = Array.isArray(props.product?.tags)
+    ? props.product.tags
+        .map((tag: unknown) => String(tag ?? '').trim())
+        .filter(Boolean)
+        .slice(0, 3)
+    : []
+  return tags.join(' · ')
 })
 
-const displayImageSrc = computed(() => imageCandidates.value[attemptIdx.value] ?? '')
+// Resolve delivery tag style & label
+const deliveryMode = computed<DeliveryMode>(() => {
+  const ft = String(props.product?.fulfillment_type || '').toLowerCase()
+  if (ft === 'upstream') return 'upstream'
+  if (ft === 'auto') return 'auto'
+  return 'manual'
+})
 
-watch(imageCandidates, () => {
-  attemptIdx.value = 0
-  imageErrored.value = false
-}, { deep: true })
+const deliveryLabel = computed(() => {
+  if (deliveryMode.value === 'upstream') return t('classic.upstreamFulfillment')
+  return getFulfillmentTypeLabel(deliveryMode.value)
+})
 
-const handleImageError = () => {
-  if (attemptIdx.value < imageCandidates.value.length - 1) {
-    attemptIdx.value++
-  } else {
-    imageErrored.value = true
+// Resolve brand / service icon tile (category slug checked first so SMS/IP never misclassify)
+const resolveBrandMark = (product: any): BrandMarkKind => {
+  const catSlug = String(product?.category?.slug || '').toLowerCase().trim()
+  if (catSlug === 'receive-sms' || catSlug.includes('sms')) return 'receive-sms'
+  if (catSlug === 'static-ip' || catSlug.includes('static-ip') || catSlug === 'ip') return 'static-ip'
+  if (catSlug === 'agents' || catSlug === 'agent' || catSlug.includes('reseller')) return 'agents'
+  if (catSlug === 'claude') return 'claude'
+  if (catSlug === 'gemini') return 'gemini'
+  if (catSlug === 'gpt' || catSlug === 'chatgpt' || catSlug === 'openai') return 'gpt'
+
+  const catName = String(getLocalizedText(product?.category?.name) || '').toLowerCase()
+  const prodText = [
+    String(product?.slug || ''),
+    String(getLocalizedText(product?.title) || ''),
+    catName,
+  ].join(' ').toLowerCase()
+
+  if (/接码|验证码|receive-sms|\bsms\b/.test(prodText)) return 'receive-sms'
+  if (/静态|住宅ip|\bisp\b|static-ip|proxy/.test(prodText)) return 'static-ip'
+  if (/代理分销|网站代理|\bagents?\b|\breseller\b/.test(prodText)) return 'agents'
+  if (/claude/.test(prodText)) return 'claude'
+  if (/gemini|google\s*ai/.test(prodText)) return 'gemini'
+  if (/chatgpt|openai|codex|\bgpt\b/.test(prodText)) return 'gpt'
+  return 'fallback'
+}
+
+const brandMarkKind = computed<BrandMarkKind>(() => resolveBrandMark(props.product))
+
+// Display-only compact price formatter (strips trailing .00, uses currency symbol)
+const formatTicketPriceParts = (amount: unknown, currency: string): PriceParts => {
+  if (amount === null || amount === undefined || amount === '') {
+    return { prefix: '', number: '-', suffix: '' }
+  }
+  const num = Number(amount)
+  let numberText = String(amount)
+  if (Number.isFinite(num)) {
+    const fixed = num.toFixed(2)
+    numberText = fixed.endsWith('.00') ? String(Math.round(num)) : fixed
+  }
+  const code = String(currency || '').trim().toUpperCase()
+  const symbol = CURRENCY_SYMBOLS[code]
+  if (symbol) {
+    return { prefix: symbol, number: numberText, suffix: '' }
+  }
+  return { prefix: '', number: numberText, suffix: code }
+}
+
+const regularParts = computed(() => formatTicketPriceParts(props.product?.price_amount, siteCurrency.value))
+const promotionParts = computed(() => formatTicketPriceParts(getPromotionPriceAmount(props.product), siteCurrency.value))
+const exclusiveParts = computed(() => formatTicketPriceParts(exclusivePrice.value, siteCurrency.value))
+
+// Category icon (highest priority) and product image fallback loaders
+const categoryIconSrc = computed(() => {
+  const raw = props.product?.category?.icon
+  return raw ? getImageUrl(raw) : ''
+})
+const categoryIconErrored = ref(false)
+watch(categoryIconSrc, () => {
+  categoryIconErrored.value = false
+})
+const hasCategoryIcon = computed(() => Boolean(categoryIconSrc.value && !categoryIconErrored.value))
+
+const productImageSrc = computed(() => getFirstImageUrl(props.product?.images) || '')
+const productImageErrored = ref(false)
+watch(productImageSrc, () => {
+  productImageErrored.value = false
+})
+
+// Pointer-following warm radial glow (skipped on touch & reduced motion)
+const cardRef = ref<HTMLElement | null>(null)
+const isTracking = ref(false)
+let rafId = 0
+let lastX = 0
+let lastY = 0
+const reducedMotion = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+  ? window.matchMedia('(prefers-reduced-motion: reduce)')
+  : null
+
+const applyWash = () => {
+  rafId = 0
+  const el = cardRef.value
+  if (!el || soldOut.value || reducedMotion?.matches) return
+  const rect = el.getBoundingClientRect()
+  el.style.setProperty('--wash-x', `${lastX - rect.left}px`)
+  el.style.setProperty('--wash-y', `${lastY - rect.top}px`)
+  isTracking.value = true
+}
+
+const handlePointerMove = (event: PointerEvent) => {
+  if (event.pointerType === 'touch' || soldOut.value || reducedMotion?.matches) return
+  lastX = event.clientX
+  lastY = event.clientY
+  if (!rafId) {
+    rafId = window.requestAnimationFrame(applyWash)
   }
 }
+
+const handlePointerLeave = () => {
+  if (rafId) {
+    window.cancelAnimationFrame(rafId)
+    rafId = 0
+  }
+  isTracking.value = false
+}
+
+onBeforeUnmount(() => {
+  if (rafId) {
+    window.cancelAnimationFrame(rafId)
+    rafId = 0
+  }
+})
+
+const handleCardLinkClick = (event: MouseEvent) => {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+    return
+  }
+  event.preventDefault()
+  emit('click', props.product.slug)
+}
 </script>
+
+<style scoped>
+.product-card {
+  --ticket-border: var(--ui-border);
+  --ticket-hover-border: #80ac94;
+  --ticket-dash: #d2ded8;
+  --ticket-go-bg: #edf3ec;
+  --ticket-go-hover-fg: #ffffff;
+  isolation: isolate;
+  overflow: visible;
+  border-color: var(--ticket-border);
+  padding: 15px 15px 0;
+  box-shadow: 0 2px 2px rgba(22, 58, 42, 0.025);
+  transition:
+    border-color var(--ui-duration-panel, 220ms) var(--ui-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    box-shadow var(--ui-duration-panel, 220ms) var(--ui-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    transform var(--ui-duration-panel, 220ms) var(--ui-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.dark .product-card {
+  --ticket-hover-border: #4e8a74;
+  --ticket-dash: #345247;
+  --ticket-go-bg: #172a24;
+  --ticket-go-hover-fg: #0b1512;
+  box-shadow: var(--ui-shadow-1);
+}
+
+@media (min-width: 768px) {
+  .product-card {
+    padding: 20px 20px 0;
+  }
+}
+
+.product-card.is-sold-out {
+  opacity: 0.88;
+}
+
+/* Pointer-following radial wash (contained inside rounded corners) */
+.ticket-wash {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.ticket-wash::before {
+  content: '';
+  position: absolute;
+  left: -130px;
+  top: -130px;
+  width: 260px;
+  height: 260px;
+  background: radial-gradient(circle, rgba(255, 204, 67, 0.23), rgba(204, 238, 230, 0.5) 43%, transparent 71%);
+  opacity: 0;
+  transform: translate3d(var(--wash-x, 120px), var(--wash-y, 40px), 0);
+  transition: opacity 280ms ease-out, transform 100ms ease-out;
+}
+
+.dark .ticket-wash::before {
+  background: radial-gradient(circle, rgba(44, 196, 152, 0.16), rgba(255, 212, 92, 0.08) 43%, transparent 71%);
+}
+
+.product-card.is-tracking .ticket-wash::before {
+  opacity: 1;
+  transition-duration: 120ms, 80ms;
+}
+
+/* Brand / Service Vector Icon Tile */
+.ticket-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 35px;
+  height: 35px;
+  border-radius: 10px;
+  color: #ffffff;
+  background-color: #132722;
+}
+
+.ticket-mark svg {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
+
+@media (min-width: 768px) {
+  .ticket-mark {
+    width: 41px;
+    height: 41px;
+  }
+
+  .ticket-mark svg {
+    width: 25px;
+    height: 25px;
+  }
+}
+
+.ticket-mark.is-gpt {
+  background-color: #132722;
+  color: #ffffff;
+}
+
+.dark .ticket-mark.is-gpt {
+  background-color: #19352d;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+.ticket-mark.is-claude {
+  background-color: #fbe8db;
+  color: #cb603b;
+}
+
+.dark .ticket-mark.is-claude {
+  background-color: #3b241c;
+  color: #f28e6b;
+}
+
+.ticket-mark.is-gemini {
+  background-color: #eef2ff;
+}
+
+.dark .ticket-mark.is-gemini {
+  background-color: #1c2742;
+}
+
+.ticket-mark.is-receive-sms {
+  background-color: #e7edf2;
+  color: #355472;
+}
+
+.dark .ticket-mark.is-receive-sms {
+  background-color: #1b2c38;
+  color: #90b8d8;
+}
+
+.ticket-mark.is-static-ip {
+  background-color: #dcf2ec;
+  color: #12705c;
+}
+
+.dark .ticket-mark.is-static-ip {
+  background-color: #14362e;
+  color: #66ddb5;
+}
+
+.ticket-mark.is-agents {
+  background-color: var(--ui-accent-warm);
+  color: #103f38;
+}
+
+.ticket-mark.is-category-icon {
+  background-color: var(--ui-bg-soft);
+  box-shadow: inset 0 0 0 1px var(--ui-border);
+  overflow: hidden;
+}
+
+.ticket-mark.is-fallback {
+  background-color: var(--ui-bg-soft);
+  color: var(--ui-leaf);
+}
+
+/* Delivery & Stock Status Pills */
+.ticket-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 6px;
+  padding: 0 7px;
+  font-size: 11px;
+  line-height: 22px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+@media (min-width: 768px) {
+  .ticket-tag {
+    padding: 0 9px;
+    font-size: 13px;
+    line-height: 25px;
+  }
+}
+
+.ticket-tag.is-auto {
+  color: #17634b;
+  background-color: #e9f6ed;
+}
+
+.dark .ticket-tag.is-auto {
+  color: #6fe4a6;
+  background-color: #143629;
+}
+
+.ticket-tag.is-upstream {
+  color: #315e7b;
+  background-color: #eaf3f7;
+}
+
+.dark .ticket-tag.is-upstream {
+  color: #90dbd1;
+  background-color: #163331;
+}
+
+.ticket-tag.is-manual {
+  color: #87541b;
+  background-color: #fff3d9;
+}
+
+.dark .ticket-tag.is-manual {
+  color: #ffd45c;
+  background-color: #392e19;
+}
+
+.ticket-tag.is-soldout {
+  color: #b64332;
+  background-color: #ffede8;
+}
+
+.dark .ticket-tag.is-soldout {
+  color: #ff9988;
+  background-color: #3b2421;
+}
+
+.ticket-tag.is-lowstock {
+  color: #80500d;
+  background-color: #fff4d4;
+}
+
+.dark .ticket-tag.is-lowstock {
+  color: #ffd45c;
+  background-color: #392e19;
+}
+
+/* Signature Dashed Price Bar with Left/Right Ticket Cutout Notches */
+.ticket-pricebar {
+  border-top: 1px dashed var(--ticket-dash);
+  padding: 11px 0 13px;
+}
+
+.ticket-pricebar::before,
+.ticket-pricebar::after {
+  content: '';
+  position: absolute;
+  top: -6px;
+  z-index: 2;
+  width: 7px;
+  height: 12px;
+  background-color: var(--ui-bg-page);
+  border: 1px solid var(--ticket-border);
+  pointer-events: none;
+  transition: border-color var(--ui-duration-panel, 220ms) var(--ui-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.ticket-pricebar::before {
+  left: -16px;
+  border-left: 0;
+  border-radius: 0 9px 9px 0;
+}
+
+.ticket-pricebar::after {
+  right: -16px;
+  border-right: 0;
+  border-radius: 9px 0 0 9px;
+}
+
+@media (min-width: 768px) {
+  .ticket-pricebar::before {
+    left: -21px;
+  }
+
+  .ticket-pricebar::after {
+    right: -21px;
+  }
+}
+
+/* Compact Currency + Tabular Price */
+.ticket-price {
+  font-family: var(--ui-sans, inherit);
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--ui-price-primary);
+}
+
+@media (min-width: 768px) {
+  .ticket-price {
+    font-size: 22px;
+  }
+}
+
+.ticket-currency {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0;
+  margin-right: 3px;
+}
+
+@media (min-width: 768px) {
+  .ticket-currency {
+    font-size: 14px;
+  }
+}
+
+.ticket-currency-suffix {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  margin-left: 3px;
+}
+
+/* Circular ↗ Action Button */
+.ticket-go {
+  background-color: var(--ticket-go-bg);
+  color: var(--ui-text-primary);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--ui-duration-fast, 120ms) var(--ui-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    color var(--ui-duration-fast, 120ms) var(--ui-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.ticket-go:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.ticket-go:focus-visible {
+  outline: 2px solid var(--ui-focus-ring);
+  outline-offset: 2px;
+}
+
+/* Focus Ring on Card Link */
+.product-card:has(.product-card-link:focus-visible) {
+  border-color: var(--ticket-hover-border);
+  outline: 2px solid var(--ui-focus-ring);
+  outline-offset: 3px;
+}
+
+.product-card:has(.product-card-link:focus-visible) .ticket-pricebar::before,
+.product-card:has(.product-card-link:focus-visible) .ticket-pricebar::after {
+  border-color: var(--ticket-hover-border);
+}
+
+.product-card:has(.product-card-link:focus-visible) .ticket-go:not(:disabled) {
+  background-color: var(--ui-leaf);
+  color: var(--ticket-go-hover-fg);
+}
+
+.product-card:has(.product-card-link:focus-visible) .ticket-wash::before {
+  opacity: 0.85;
+  transform: translate3d(116px, 36px, 0);
+}
+
+@supports not selector(:has(*)) {
+  .product-card-link:focus-visible {
+    outline: 2px solid var(--ui-focus-ring);
+    outline-offset: 2px;
+  }
+}
+
+/* Hover States */
+@media (hover: hover) and (pointer: fine) {
+  .product-card:not(.is-sold-out):hover {
+    border-color: var(--ticket-hover-border);
+    box-shadow: 0 7px 14px rgba(13, 63, 49, 0.065);
+  }
+
+  .dark .product-card:not(.is-sold-out):hover {
+    box-shadow: 0 10px 24px rgba(0, 8, 6, 0.42);
+  }
+
+  .product-card:not(.is-sold-out):hover .ticket-pricebar::before,
+  .product-card:not(.is-sold-out):hover .ticket-pricebar::after {
+    border-color: var(--ticket-hover-border);
+  }
+
+  .product-card:not(.is-sold-out):hover .ticket-go:not(:disabled),
+  .ticket-go:not(:disabled):hover {
+    background-color: var(--ui-leaf);
+    color: var(--ticket-go-hover-fg);
+  }
+
+  .product-card:not(.is-sold-out):hover .product-card-link {
+    color: var(--ui-leaf);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .product-card:not(.is-sold-out):hover {
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticket-wash {
+    display: none;
+  }
+
+  .product-card {
+    transition: none;
+  }
+}
+</style>
