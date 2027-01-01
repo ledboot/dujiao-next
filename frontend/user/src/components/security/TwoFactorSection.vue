@@ -46,27 +46,35 @@
       <!-- Disable 表单 -->
       <div v-if="mode === 'disable'" class="space-y-3 rounded-md border border-border bg-secondary/40 p-4 classic:rounded-[10px] classic:border-[var(--yy-edge)]">
         <p class="text-sm text-ink-secondary">{{ t('personalCenter.security.twofa.disableHint') }}</p>
-        <div class="flex flex-wrap items-center gap-2">
+        <div :class="isClassicUi ? 'yunyou-tabs' : 'flex flex-wrap items-center gap-2'">
           <button
             type="button"
-            data-yy-action="pill"
+            :data-yy-action="isClassicUi ? undefined : 'pill'"
             :aria-pressed="disableMode === 'code'"
-            class="min-h-11 rounded-md border px-3 py-2 text-sm font-semibold transition-[background-color,border-color,color] duration-[var(--ui-duration-fast)] classic:rounded-full classic:px-4"
-            :class="disableMode === 'code'
-              ? 'border-leaf bg-primary-soft text-leaf classic:border-transparent'
-              : 'border-border bg-card text-ink-secondary hover:bg-secondary hover:text-foreground classic:border-[var(--yy-control)]'"
+            :class="isClassicUi
+              ? 'yunyou-tab'
+              : [
+                  'min-h-11 rounded-md border px-3 py-2 text-sm font-semibold transition-[background-color,border-color,color] duration-[var(--ui-duration-fast)]',
+                  disableMode === 'code'
+                    ? 'border-leaf bg-primary-soft text-leaf'
+                    : 'border-border bg-card text-ink-secondary hover:bg-secondary hover:text-foreground',
+                ]"
             @click="disableMode = 'code'"
           >
             {{ t('personalCenter.security.twofa.useCode') }}
           </button>
           <button
             type="button"
-            data-yy-action="pill"
+            :data-yy-action="isClassicUi ? undefined : 'pill'"
             :aria-pressed="disableMode === 'recovery'"
-            class="min-h-11 rounded-md border px-3 py-2 text-sm font-semibold transition-[background-color,border-color,color] duration-[var(--ui-duration-fast)] classic:rounded-full classic:px-4"
-            :class="disableMode === 'recovery'
-              ? 'border-leaf bg-primary-soft text-leaf classic:border-transparent'
-              : 'border-border bg-card text-ink-secondary hover:bg-secondary hover:text-foreground classic:border-[var(--yy-control)]'"
+            :class="isClassicUi
+              ? 'yunyou-tab'
+              : [
+                  'min-h-11 rounded-md border px-3 py-2 text-sm font-semibold transition-[background-color,border-color,color] duration-[var(--ui-duration-fast)]',
+                  disableMode === 'recovery'
+                    ? 'border-leaf bg-primary-soft text-leaf'
+                    : 'border-border bg-card text-ink-secondary hover:bg-secondary hover:text-foreground',
+                ]"
             @click="disableMode = 'recovery'"
           >
             {{ t('personalCenter.security.twofa.useRecovery') }}

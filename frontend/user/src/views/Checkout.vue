@@ -200,27 +200,18 @@
             <h2 class="text-[16px] font-bold leading-[22px] text-foreground md:text-[18px] md:leading-[25px]">
               <span class="yunyou-kicker" data-heading>{{ t('checkout.modeTitle') }}</span>
             </h2>
-            <div class="flex flex-wrap gap-2.5">
-              <Button
+            <div class="yunyou-tabs">
+              <button
                 type="button"
-                variant="outline"
-                data-yy-action="pill"
+                class="yunyou-tab"
                 :aria-pressed="checkoutMode === 'guest'"
-                class="rounded-full classic:rounded-full px-4"
                 @click="checkoutMode = 'guest'"
               >
                 {{ t('checkout.guestPurchase') }}
-              </Button>
-              <Button
-                as-child
-                variant="outline"
-                data-yy-action="pill"
-                class="rounded-full classic:rounded-full px-4"
-              >
-                <router-link to="/auth/login">
-                  {{ t('checkout.memberPurchase') }}
-                </router-link>
-              </Button>
+              </button>
+              <router-link to="/auth/login" class="yunyou-tab">
+                {{ t('checkout.memberPurchase') }}
+              </router-link>
             </div>
 
             <div v-if="checkoutMode === 'guest'" class="grid grid-cols-1 gap-4 md:grid-cols-2">

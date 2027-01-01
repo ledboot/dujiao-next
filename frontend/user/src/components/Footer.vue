@@ -35,19 +35,19 @@
             </p>
           </div>
 
-          <div v-if="paymentBadges.length > 0 || siteCurrency" class="space-y-2 pt-1">
+          <div v-if="paymentItems.length > 0 || siteCurrency" class="space-y-2 pt-1">
             <p class="text-xs font-medium text-muted-foreground">{{ t('footer.paymentMethods') }}</p>
             <div class="flex flex-wrap items-center gap-2">
-              <span
-                v-for="label in paymentBadges"
-                :key="label"
-                class="inline-flex items-center rounded-sm border border-border bg-secondary px-2.5 py-1 text-xs font-medium text-ink-secondary"
-              >
-                {{ label }}
-              </span>
+              <PaymentMethodIcon
+                v-for="item in paymentItems"
+                :key="item.key"
+                :kind="item.kind"
+                :label="item.label"
+                :icon="item.icon"
+              />
               <span
                 v-if="siteCurrency"
-                class="inline-flex items-center rounded-sm border border-border bg-secondary px-2.5 py-1 font-mono text-xs font-medium tabular-nums text-ink-secondary"
+                class="font-mono text-xs font-semibold leading-none tabular-nums text-[#36584E] dark:text-[#B8C8C0]"
               >
                 {{ siteCurrency }}
               </span>
@@ -260,6 +260,8 @@ import { useUserAuthStore } from '../stores/userAuth'
 import { buildCategoryGroups, type PublicCategory } from '../utils/category'
 import { getImageUrl } from '../utils/image'
 import { getLocalizedText } from '../utils/resellerSiteConfig'
+import { buildFooterPaymentItems, type PaymentIconKind } from '../utils/footerPaymentIcons'
+import PaymentMethodIcon from './payment/PaymentMethodIcon.vue'
 
 const { t } = useI18n()
 const appStore = useAppStore()
@@ -332,45 +334,21 @@ const siteCurrency = computed(() => {
   return raw
 })
 
-const paymentBadges = computed(() => {
-  const channels = config.value?.payment_channels
-  if (!Array.isArray(channels)) return []
-  const seen = new Set<string>()
-  const badges: string[] = []
-  for (const ch of channels) {
-    const channelType = String(ch?.channel_type || '').trim().toLowerCase()
-    const providerType = String(ch?.provider_type || '').trim().toLowerCase()
-    const key = channelType || providerType || String(ch?.name || '').trim().toLowerCase()
-    if (!key) continue
-
-    let label = ''
-    if (channelType === 'alipay' || providerType.includes('alipay')) {
-      label = t('footer.payAlipay')
-    } else if (channelType === 'wechat' || channelType === 'wxpay' || providerType.includes('wechat') || providerType.includes('wxpay')) {
-      label = t('footer.payWechat')
-    } else if (
-      channelType.includes('usdt') ||
-      channelType.includes('crypto') ||
-      providerType.includes('epusdt') ||
-      providerType.includes('bepusdt') ||
-      providerType.includes('usdt') ||
-      providerType.includes('crypto')
-    ) {
-      label = 'USDT'
-    } else if (channelType === 'card' || providerType.includes('stripe')) {
-      label = t('footer.payCard')
-    } else if (channelType === 'paypal' || providerType.includes('paypal')) {
-      label = 'PayPal'
-    } else {
-      label = String(ch?.name || '').trim()
-    }
-
-    if (!label || seen.has(label)) continue
-    seen.add(label)
-    badges.push(label)
+const paymentKindLabel = (kind: Exclude<PaymentIconKind, 'other'>): string => {
+  const labelMap: Record<Exclude<PaymentIconKind, 'other'>, string> = {
+    alipay: t('footer.payAlipay'),
+    wechat: t('footer.payWechat'),
+    usdt: t('payment.channelTypes.usdt'),
+    card: t('footer.payCard'),
+    paypal: t('payment.channelTypes.paypal'),
+    qqpay: t('payment.channelTypes.qqpay'),
   }
-  return badges
-})
+  return labelMap[kind]
+}
+
+const paymentItems = computed(() =>
+  buildFooterPaymentItems(config.value?.payment_channels, paymentKindLabel),
+)
 
 const rootCategoryLinks = computed(() => {
   const groups = buildCategoryGroups(categories.value)

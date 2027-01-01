@@ -81,22 +81,20 @@
             </button>
           </nav>
 
-          <!-- Mobile / tablet horizontal scrollable pill strip -->
+          <!-- Mobile / tablet horizontal scrollable segmented strip -->
           <nav
             :aria-label="t('personalCenter.title')"
-            class="yunyou-ticket-panel overflow-x-auto lg:hidden"
+            class="lg:hidden"
           >
-            <div class="flex items-stretch gap-1.5 px-2 py-1.5 pe-6">
+            <div class="yunyou-tabs" data-scroll @focusin="scrollTabIntoViewOnFocus">
               <button
                 v-for="item in visibleSectionItems"
                 :key="item.key"
                 :ref="(el) => setMobileTabRef(item.key, el)"
                 type="button"
-                data-yy-action="pill"
+                class="yunyou-tab"
                 :aria-current="currentSection === item.key ? 'page' : undefined"
                 @click="switchSection(item.key)"
-                class="relative flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-2 text-[14px] font-semibold leading-[20px] focus-visible:outline-offset-[-2px]"
-                :class="currentSection === item.key ? '' : 'text-ink-secondary'"
               >
                 <component
                   :is="item.icon"
@@ -105,11 +103,6 @@
                   aria-hidden="true"
                 />
                 <span>{{ t(item.label) }}</span>
-                <span
-                  v-if="currentSection === item.key"
-                  aria-hidden="true"
-                  class="pointer-events-none absolute bottom-1 left-1/2 h-[3px] w-[18px] -translate-x-1/2 rounded-full bg-[var(--yy-gold)] dark:bg-[var(--yy-pine)]"
-                />
               </button>
             </div>
           </nav>
@@ -194,72 +187,6 @@
                         : t('personalCenter.memberLevel.noDiscount')
                       }}
                     </Badge>
-                    <Badge
-                      v-if="!userProfileStore.nextLevel && userProfileStore.currentLevel"
-                      variant="success"
-                      size="sm"
-                    >
-                      {{ t('personalCenter.memberLevel.highestLevel') }}
-                    </Badge>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Next level upgrade progress segment -->
-              <div v-if="userProfileStore.nextLevel" class="yunyou-segment yunyou-cut" data-notch>
-                <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div class="flex min-w-0 items-center gap-3">
-                    <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] border border-[var(--yy-edge)] bg-secondary text-base text-ink-secondary">
-                      <img
-                        v-if="isImagePath(userProfileStore.nextLevel.icon)"
-                        :src="getImageUrl(userProfileStore.nextLevel.icon)"
-                        class="h-6 w-6 object-contain"
-                        alt=""
-                      />
-                      <span v-else-if="userProfileStore.nextLevel.icon" aria-hidden="true">{{ userProfileStore.nextLevel.icon }}</span>
-                      <Crown v-else class="h-4 w-4" aria-hidden="true" />
-                    </div>
-                    <div class="min-w-0">
-                      <p class="text-xs font-medium text-muted-foreground">{{ t('personalCenter.memberLevel.nextLevel') }}</p>
-                      <div class="mt-0.5 flex flex-wrap items-center gap-2">
-                        <span class="text-sm font-semibold text-foreground [overflow-wrap:anywhere]">{{ levelName(userProfileStore.nextLevel) }}</span>
-                        <span v-if="userProfileStore.nextLevel.discount_rate < 100" class="shrink-0 text-xs font-semibold text-[var(--yy-leaf)]">
-                          {{ t('personalCenter.memberLevel.discountOff', { n: userProfileStore.nextLevel.discount_rate / 10 }) }}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- 8px Progress bars -->
-                <div v-if="userProfileStore.upgradeProgress" class="mt-4 space-y-3">
-                  <div v-if="userProfileStore.upgradeProgress.rechargePercent !== null">
-                    <div class="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-                      <span class="text-xs font-medium text-ink-secondary">{{ t('personalCenter.memberLevel.rechargeProgress') }}</span>
-                      <span class="font-mono text-xs tabular-nums whitespace-nowrap text-ink-secondary">
-                        {{ userProfileStore.upgradeProgress.recharged.toFixed(2) }} / {{ userProfileStore.upgradeProgress.rechargeThreshold.toFixed(2) }}
-                      </span>
-                    </div>
-                    <div class="relative h-2 w-full overflow-hidden rounded-full bg-muted">
-                      <div
-                        class="absolute inset-y-0 start-0 rounded-full bg-primary transition-[width] duration-300 ease-out"
-                        :style="{ width: userProfileStore.upgradeProgress.rechargePercent + '%' }"
-                      ></div>
-                    </div>
-                  </div>
-                  <div v-if="userProfileStore.upgradeProgress.spendPercent !== null">
-                    <div class="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-                      <span class="text-xs font-medium text-ink-secondary">{{ t('personalCenter.memberLevel.spendProgress') }}</span>
-                      <span class="font-mono text-xs tabular-nums whitespace-nowrap text-ink-secondary">
-                        {{ userProfileStore.upgradeProgress.spent.toFixed(2) }} / {{ userProfileStore.upgradeProgress.spendThreshold.toFixed(2) }}
-                      </span>
-                    </div>
-                    <div class="relative h-2 w-full overflow-hidden rounded-full bg-muted">
-                      <div
-                        class="absolute inset-y-0 start-0 rounded-full bg-primary transition-[width] duration-300 ease-out"
-                        :style="{ width: userProfileStore.upgradeProgress.spendPercent + '%' }"
-                      ></div>
-                    </div>
                   </div>
                 </div>
               </div>
@@ -407,6 +334,7 @@ import GiftCardPanel from './personal/GiftCardPanel.vue'
 import AffiliatePanel from './personal/AffiliatePanel.vue'
 import ApiPanel from './personal/ApiPanel.vue'
 import { usePersonalCenter, type PersonalSection } from '../composables/usePersonalCenter'
+import { scrollTabIntoViewOnFocus } from '../utils/tabScroll'
 
 const { t } = useI18n()
 
@@ -419,7 +347,7 @@ const {
   displayInitial, switchSection, statusLabel, statusVariant, formatMoney, formatDate,
   emailVerifiedLabel, emailVerifiedVariant, discountText, isImagePath, levelName, exclusivePriceItems,
   visibleExclusivePriceItems, hasMoreExclusivePrices, exclusivePriceExpanded, toggleExclusivePrices,
-} = usePersonalCenter(() => props.section)
+} = usePersonalCenter(() => props.section, true)
 
 const mobileTabEls = new Map<string, HTMLElement>()
 const setMobileTabRef = (key: string, el: unknown) => {

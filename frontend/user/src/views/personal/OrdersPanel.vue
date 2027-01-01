@@ -13,28 +13,38 @@
 
     <!-- Tab 切换 -->
     <div
-      class="grid grid-cols-2 rounded-xl border border-border bg-card p-1 classic:gap-1.5 classic:rounded-[12px] classic:border-[var(--yy-edge)] classic:bg-[var(--yy-panel)] classic:p-1.5 classic:shadow-[var(--yy-lift)]"
+      :class="isClassicUi
+        ? 'yunyou-tabs'
+        : 'grid grid-cols-2 rounded-xl border border-border bg-card p-1'"
     >
       <button
         type="button"
-        data-yy-action="pill"
+        :data-yy-action="isClassicUi ? undefined : 'pill'"
         :aria-pressed="activeTab === 'product'"
-        class="relative min-h-11 rounded-lg px-3 py-2 text-center text-sm font-semibold transition-[background-color,color] duration-[var(--ui-duration-fast)] classic:rounded-[9px]"
-        :class="activeTab === 'product'
-          ? 'bg-primary text-primary-foreground'
-          : 'text-ink-secondary hover:bg-secondary hover:text-foreground'"
+        :class="isClassicUi
+          ? 'yunyou-tab'
+          : [
+              'relative min-h-11 rounded-lg px-3 py-2 text-center text-sm font-semibold transition-[background-color,color] duration-[var(--ui-duration-fast)]',
+              activeTab === 'product'
+                ? 'bg-primary text-primary-foreground'
+                : 'text-ink-secondary hover:bg-secondary hover:text-foreground',
+            ]"
         @click="switchTab('product')"
       >
         {{ t('orders.tabs.product') }}
       </button>
       <button
         type="button"
-        data-yy-action="pill"
+        :data-yy-action="isClassicUi ? undefined : 'pill'"
         :aria-pressed="activeTab === 'recharge'"
-        class="relative min-h-11 rounded-lg px-3 py-2 text-center text-sm font-semibold transition-[background-color,color] duration-[var(--ui-duration-fast)] classic:rounded-[9px]"
-        :class="activeTab === 'recharge'
-          ? 'bg-primary text-primary-foreground'
-          : 'text-ink-secondary hover:bg-secondary hover:text-foreground'"
+        :class="isClassicUi
+          ? 'yunyou-tab'
+          : [
+              'relative min-h-11 rounded-lg px-3 py-2 text-center text-sm font-semibold transition-[background-color,color] duration-[var(--ui-duration-fast)]',
+              activeTab === 'recharge'
+                ? 'bg-primary text-primary-foreground'
+                : 'text-ink-secondary hover:bg-secondary hover:text-foreground',
+            ]"
         @click="switchTab('recharge')"
       >
         {{ t('orders.tabs.recharge') }}

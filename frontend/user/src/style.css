@@ -1280,7 +1280,7 @@ html[data-telegram-mini-app="true"] body {
       &[data-yy-action="gold"] {
         background: var(--yy-gold); color: var(--yy-pine); border: 1px solid var(--yy-pine);
         font-weight: 750; border-radius: 10px;
-        &:hover { background: var(--yy-gold-hover); box-shadow: inset 0 -2px 0 var(--yy-pine); }
+        &:hover { background: var(--yy-gold-hover); }
         &:active { background: var(--yy-gold-down); }
       }
       &[data-yy-action="inverse"] {
@@ -1302,10 +1302,6 @@ html[data-telegram-mini-app="true"] body {
     }
     & .yunyou-stub :is(button,a,[tabindex]):focus-visible {
       outline: 2px solid var(--yy-gold); outline-offset: 3px;
-    }
-    & .product-mobile-bar :is(.yy-default,.yy-outline):not(:disabled,[aria-disabled="true"]):hover {
-      background: var(--ui-accent-hover); color: var(--ui-text-on-accent);
-      border-color: var(--ui-accent-hover); box-shadow: inset 0 -2px 0 currentColor;
     }
     & .yunyou-stub .yy-submit[data-yy-action="gold"] {
       display: flex; width: 100%; min-height: 50px; padding: 12px; margin-top: 17px;
@@ -1350,7 +1346,7 @@ html[data-telegram-mini-app="true"] body {
   }
   @media (prefers-reduced-motion: no-preference) {
     :where(.classic-ui, body:not(.vault-tokens):has(.classic-ui))
-      :is(button,a)[data-yy-action]:not(:disabled,[aria-disabled="true"],[data-disabled]):active {
+      :is(button,a)[data-yy-action]:not([data-yy-action="gold"],:disabled,[aria-disabled="true"],[data-disabled]):active {
       transform: translateY(1px);
     }
   }
@@ -1360,6 +1356,87 @@ html[data-telegram-mini-app="true"] body {
       & .yunyou-stub :is(button,a,[tabindex]):focus-visible { outline-color: Highlight; }
     }
   }
+}
+
+/* Unlayered: Yunyou v3 buy button stability (0px height/position delta across rest/hover/active) */
+:where(.classic-ui, body:not(.vault-tokens):has(.classic-ui)) {
+  & :is([data-yy-action="gold"], .product-mobile-bar :is(.yy-default,.yy-outline)) {
+    scale: none; translate: none; transform: none; box-shadow: none;
+    transition: background-color 120ms ease-out;
+    &:not(:disabled,[aria-disabled="true"],[data-disabled]) {
+      background-color: var(--buy-rest); color: var(--buy-fg);
+      border: 1px solid var(--buy-edge);
+      @media (hover:hover) { &:hover { background-color: var(--buy-over); } }
+      &:active { background-color: var(--buy-down); }
+    }
+    &:focus-visible { outline: 2px solid var(--ui-focus-ring); outline-offset: 2px; }
+  }
+  & [data-yy-action="gold"] {
+    --buy-rest: var(--yy-gold); --buy-over: var(--yy-gold-hover); --buy-down: var(--yy-gold-down);
+    --buy-fg: var(--yy-pine); --buy-edge: var(--yy-pine);
+  }
+  & .yunyou-stub [data-yy-action="gold"]:focus-visible { outline-color: var(--yy-gold); }
+  & .product-mobile-bar .yy-default {
+    --buy-rest: var(--ui-accent); --buy-over: var(--ui-accent-hover); --buy-down: var(--ui-accent-active);
+    --buy-fg: var(--ui-text-on-accent); --buy-edge: transparent;
+  }
+  & .product-mobile-bar .yy-outline {
+    --buy-rest: var(--ui-bg-elevated); --buy-over: var(--ui-bg-soft); --buy-down: var(--ui-bg-muted);
+    --buy-fg: var(--ui-text-primary); --buy-edge: var(--ui-border-control);
+  }
+  @media (forced-colors:active) {
+    & :is([data-yy-action="gold"], .product-mobile-bar :is(.yy-default,.yy-outline)):not(:disabled,[aria-disabled="true"],[data-disabled]) {
+      border-color: ButtonText;
+      &:active { background: Highlight; color: HighlightText; }
+      &:focus-visible { outline-color: Highlight; }
+    }
+  }
+}
+
+/* Unlayered: Yunyou v3 unified segmented tabs */
+:where(.classic-ui, body:not(.vault-tokens):has(.classic-ui)) .yunyou-tabs {
+  --tab-rail: #ECF1E6; --tab-idle: #526E65; --tab-over: #E1EBDE;
+  --tab-down: #D8E7DA; --tab-on: #FFFFFF; --tab-lift: 0 1px 5px #103F3817;
+  display: flex; align-items: stretch; gap: 4px; padding: 4px;
+  box-sizing: border-box; min-inline-size: 0; max-inline-size: 100%;
+  background: var(--tab-rail); border: 1px solid var(--ui-border); border-radius: 10px;
+  & > .yunyou-tab {
+    position: relative; display: inline-flex; align-items: center; justify-content: center;
+    flex: 1 1 0; gap: 6px; min-inline-size: 44px; min-block-size: 44px;
+    padding: 7px 13px; border: 0; border-radius: 7px; box-shadow: none;
+    background: transparent; color: var(--tab-idle); font: 600 .8125rem/1.4 var(--ui-sans);
+    text-align: center; text-decoration: none; white-space: normal; overflow-wrap: anywhere;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    &:not(:disabled,[aria-disabled="true"],[data-disabled],[aria-pressed="true"],[aria-current="page"]) {
+      @media (hover:hover) {
+        &:hover { background: var(--tab-over); color: var(--ui-text-primary); }
+      }
+      &:active { background: var(--tab-down); color: var(--ui-text-primary); }
+    }
+    &:is([aria-pressed="true"],[aria-current="page"]) {
+      background: var(--tab-on); color: var(--ui-leaf); box-shadow: var(--tab-lift);
+    }
+    &:focus-visible { z-index: 1; outline: 2px solid var(--ui-focus-ring); outline-offset: 1px; }
+    @media (prefers-reduced-motion:no-preference) { transition: background-color 120ms ease-out; }
+  }
+  &[data-scroll] {
+    overflow-x: auto; overscroll-behavior-inline: contain; scroll-padding-inline: 4px;
+    scrollbar-width: thin;
+    & > .yunyou-tab { flex: 0 0 auto; max-inline-size: 100%; white-space: normal; }
+  }
+  @media (forced-colors:active) {
+    background: Canvas; border-color: ButtonText;
+    & > .yunyou-tab { color: ButtonText; transition: none; }
+    & > .yunyou-tab:is([aria-pressed="true"],[aria-current="page"]) {
+      background: Highlight; color: HighlightText; box-shadow: none; text-decoration: underline;
+    }
+    & > .yunyou-tab:focus-visible { outline-color: Highlight; }
+  }
+}
+.dark :where(.classic-ui, body:not(.vault-tokens):has(.classic-ui)) .yunyou-tabs {
+  --tab-rail: #172A24; --tab-idle: #A4B9AE; --tab-over: #1D382F;
+  --tab-down: #294A3F; --tab-on: #244339; --tab-lift: 0 1px 5px #00080666;
 }
 
 /* Unlayered: override Tailwind Typography prose img margins for consecutive images */

@@ -21,7 +21,7 @@ export interface PersonalSectionItem {
 /**
  * 个人中心壳逻辑（classic + vault 壳共用）：账户头部、侧栏导航、概览数据、初始化。
  */
-export function usePersonalCenter(sectionGetter: () => PersonalSection) {
+export function usePersonalCenter(sectionGetter: () => PersonalSection, hideGiftCard = false) {
   const router = useRouter()
   const { t, locale } = useI18n()
   const appStore = useAppStore()
@@ -53,7 +53,9 @@ export function usePersonalCenter(sectionGetter: () => PersonalSection) {
 
   const canAccessResellerConsole = computed(() => appStore.canAccessResellerConsole)
   const visibleSectionItems = computed(() => {
-    return sectionItems.filter((item) => item.key !== 'reseller' || canAccessResellerConsole.value)
+    return sectionItems.filter(({ key }) =>
+      (!hideGiftCard || key !== 'giftCard') && (key !== 'reseller' || canAccessResellerConsole.value),
+    )
   })
   const currentSection = computed<PersonalSection>(() => {
     if (sectionGetter() === 'reseller' && !canAccessResellerConsole.value) {
