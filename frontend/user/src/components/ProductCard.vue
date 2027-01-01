@@ -2,15 +2,26 @@
   <article
     ref="cardRef"
     class="product-card group relative flex h-full flex-col rounded-[13px] border bg-card text-card-foreground"
-    :class="{ 'is-sold-out': soldOut, 'is-tracking': isTracking }"
+    :class="{
+      'is-sold-out': soldOut,
+      'is-hovered': isHovered,
+      'is-tracking': isTracking,
+      'is-pressed': isPressed,
+      'is-touch-pulse': isTouchPulse,
+    }"
+    :style="{ '--card-delay': `${Math.min(props.index, 8) * 34}ms` }"
+    @pointerenter="handlePointerEnter"
     @pointermove="handlePointerMove"
     @pointerleave="handlePointerLeave"
+    @pointerdown="handlePointerDown"
+    @pointerup="handlePointerUp"
+    @pointercancel="handlePointerCancel"
   >
     <!-- Clipped pointer-following warm radial wash (keeps card overflow visible for side notches) -->
     <span class="ticket-wash" aria-hidden="true" />
 
     <!-- Top Row: Brand/Service Vector Icon Tile + Delivery Pill (+ optional stock anomaly pill) -->
-    <div class="relative z-10 flex items-center justify-between gap-2">
+    <div class="flex items-center justify-between gap-2">
       <span
         class="ticket-mark shrink-0"
         :class="hasCategoryIcon ? 'is-category-icon' : `is-${brandMarkKind}`"
@@ -151,7 +162,7 @@
     </div>
 
     <!-- Clean Title (stretched primary link; sibling to quick-buy button) -->
-    <h3 class="relative z-10 mt-3.5 mb-1 line-clamp-2 text-[15px] font-bold leading-[1.32] tracking-[-0.02em] text-foreground [overflow-wrap:anywhere] md:text-[18px]">
+    <h3 class="mt-3.5 mb-1 line-clamp-2 text-[15px] font-bold leading-[1.32] tracking-[-0.02em] text-foreground [overflow-wrap:anywhere] md:text-[18px]">
       <router-link
         :to="`/products/${product.slug}`"
         class="product-card-link text-foreground transition-colors duration-[var(--ui-duration-fast)] focus-visible:outline-none after:absolute after:inset-0 after:z-10"
@@ -164,18 +175,18 @@
     <!-- Concise 1-line Subtitle (description, falling back to tags) -->
     <p
       v-if="subtitleText"
-      class="relative z-10 mb-3.5 line-clamp-1 min-h-[1.55em] text-xs leading-[1.55] text-ink-secondary md:text-[13.5px]"
+      class="mb-3.5 line-clamp-1 min-h-[1.55em] text-xs leading-[1.55] text-ink-secondary md:text-[13.5px]"
     >
       {{ subtitleText }}
     </p>
     <div
       v-else
-      class="relative z-10 mb-3.5 min-h-[1.55em]"
+      class="mb-3.5 min-h-[1.55em]"
       aria-hidden="true"
     />
 
     <!-- Dashed Cutout Price Bar & Circular ↗ Quick-Buy Button -->
-    <div class="ticket-pricebar relative z-10 mt-auto flex items-center justify-between gap-2">
+    <div class="ticket-pricebar relative mt-auto flex items-center justify-between gap-2">
       <div class="min-w-0 max-w-full overflow-x-auto">
         <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <span
@@ -378,28 +389,39 @@ watch(productImageSrc, () => {
   productImageErrored.value = false
 })
 
-// Pointer-following warm radial glow (skipped on touch & reduced motion)
+// Pointer-following warm radial glow + tactile hover & touch/press feedback
 const cardRef = ref<HTMLElement | null>(null)
+const isHovered = ref(false)
 const isTracking = ref(false)
+const isPressed = ref(false)
+const isTouchPulse = ref(false)
 let rafId = 0
 let lastX = 0
 let lastY = 0
+let touchPulseTimer: ReturnType<typeof setTimeout> | null = null
 const reducedMotion = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
   ? window.matchMedia('(prefers-reduced-motion: reduce)')
   : null
 
+const setWashCoords = (clientX: number, clientY: number) => {
+  const el = cardRef.value
+  if (!el) return
+  const rect = el.getBoundingClientRect()
+  el.style.setProperty('--wash-x', `${clientX - rect.left}px`)
+  el.style.setProperty('--wash-y', `${clientY - rect.top}px`)
+}
+
 const applyWash = () => {
   rafId = 0
-  const el = cardRef.value
-  if (!el || soldOut.value || reducedMotion?.matches) return
-  const rect = el.getBoundingClientRect()
-  el.style.setProperty('--wash-x', `${lastX - rect.left}px`)
-  el.style.setProperty('--wash-y', `${lastY - rect.top}px`)
+  if (!cardRef.value || reducedMotion?.matches) return
+  setWashCoords(lastX, lastY)
   isTracking.value = true
 }
 
-const handlePointerMove = (event: PointerEvent) => {
-  if (event.pointerType === 'touch' || soldOut.value || reducedMotion?.matches) return
+const handlePointerEnter = (event: PointerEvent) => {
+  if (event.pointerType === 'touch') return
+  isHovered.value = true
+  if (reducedMotion?.matches) return
   lastX = event.clientX
   lastY = event.clientY
   if (!rafId) {
@@ -407,18 +429,60 @@ const handlePointerMove = (event: PointerEvent) => {
   }
 }
 
+const handlePointerMove = (event: PointerEvent) => {
+  if (event.pointerType === 'touch') return
+  isHovered.value = true
+  if (reducedMotion?.matches) return
+  lastX = event.clientX
+  lastY = event.clientY
+  if (!rafId) {
+    rafId = window.requestAnimationFrame(applyWash)
+  }
+}
+
+const handlePointerDown = (event: PointerEvent) => {
+  if (event.pointerType === 'mouse' && event.button !== 0) return
+  if ((event.target as HTMLElement | null)?.closest('.ticket-go')) return
+  isPressed.value = true
+  if (!reducedMotion?.matches) {
+    setWashCoords(event.clientX, event.clientY)
+  }
+  if (event.pointerType === 'touch') {
+    isTouchPulse.value = true
+    if (touchPulseTimer) clearTimeout(touchPulseTimer)
+    touchPulseTimer = setTimeout(() => {
+      isTouchPulse.value = false
+      touchPulseTimer = null
+    }, 260)
+  }
+}
+
+const handlePointerUp = () => {
+  isPressed.value = false
+}
+
+const handlePointerCancel = () => {
+  isPressed.value = false
+}
+
 const handlePointerLeave = () => {
   if (rafId) {
     window.cancelAnimationFrame(rafId)
     rafId = 0
   }
+  isHovered.value = false
   isTracking.value = false
+  isPressed.value = false
 }
 
 onBeforeUnmount(() => {
   if (rafId) {
     window.cancelAnimationFrame(rafId)
     rafId = 0
+  }
+  if (touchPulseTimer) {
+    clearTimeout(touchPulseTimer)
+    touchPulseTimer = null
   }
 })
 
@@ -434,12 +498,14 @@ const handleCardLinkClick = (event: MouseEvent) => {
 <style scoped>
 .product-card {
   --ticket-border: var(--ui-border);
-  --ticket-hover-border: #80ac94;
+  --ticket-hover-border: #62a586;
   --ticket-dash: #d2ded8;
   --ticket-go-bg: #edf3ec;
   --ticket-go-hover-fg: #ffffff;
   isolation: isolate;
   overflow: visible;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
   border-color: var(--ticket-border);
   padding: 15px 15px 0;
   box-shadow: 0 2px 2px rgba(22, 58, 42, 0.025);
@@ -447,6 +513,23 @@ const handleCardLinkClick = (event: MouseEvent) => {
     border-color var(--ui-duration-panel, 220ms) var(--ui-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
     box-shadow var(--ui-duration-panel, 220ms) var(--ui-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
     transform var(--ui-duration-panel, 220ms) var(--ui-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+@keyframes ticket-post-in {
+  from {
+    opacity: 0.36;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .product-card {
+    animation: ticket-post-in 0.38s cubic-bezier(0.22, 1, 0.36, 1) var(--card-delay, 0ms) backwards;
+  }
 }
 
 .dark .product-card {
@@ -467,11 +550,11 @@ const handleCardLinkClick = (event: MouseEvent) => {
   opacity: 0.88;
 }
 
-/* Pointer-following radial wash (contained inside rounded corners) */
+/* Pointer-following radial wash (contained inside rounded corners, behind content) */
 .ticket-wash {
   position: absolute;
   inset: 0;
-  z-index: 0;
+  z-index: -1;
   overflow: hidden;
   border-radius: inherit;
   pointer-events: none;
@@ -480,23 +563,31 @@ const handleCardLinkClick = (event: MouseEvent) => {
 .ticket-wash::before {
   content: '';
   position: absolute;
-  left: -130px;
-  top: -130px;
-  width: 260px;
-  height: 260px;
-  background: radial-gradient(circle, rgba(255, 204, 67, 0.23), rgba(204, 238, 230, 0.5) 43%, transparent 71%);
+  left: -140px;
+  top: -140px;
+  width: 280px;
+  height: 280px;
+  background: radial-gradient(circle, rgba(255, 204, 67, 0.34), rgba(204, 238, 230, 0.62) 45%, transparent 72%);
   opacity: 0;
   transform: translate3d(var(--wash-x, 120px), var(--wash-y, 40px), 0);
   transition: opacity 280ms ease-out, transform 100ms ease-out;
 }
 
 .dark .ticket-wash::before {
-  background: radial-gradient(circle, rgba(44, 196, 152, 0.16), rgba(255, 212, 92, 0.08) 43%, transparent 71%);
+  background: radial-gradient(circle, rgba(44, 196, 152, 0.24), rgba(255, 212, 92, 0.11) 45%, transparent 72%);
 }
 
-.product-card.is-tracking .ticket-wash::before {
+.product-card.is-tracking .ticket-wash::before,
+.product-card.is-pressed .ticket-wash::before,
+.product-card.is-touch-pulse .ticket-wash::before {
   opacity: 1;
-  transition-duration: 120ms, 80ms;
+  transition-duration: 110ms, 70ms;
+}
+
+.product-card.is-sold-out.is-tracking .ticket-wash::before,
+.product-card.is-sold-out.is-pressed .ticket-wash::before,
+.product-card.is-sold-out.is-touch-pulse .ticket-wash::before {
+  opacity: 0.65;
 }
 
 /* Brand / Service Vector Icon Tile */
@@ -509,6 +600,7 @@ const handleCardLinkClick = (event: MouseEvent) => {
   border-radius: 10px;
   color: #ffffff;
   background-color: #132722;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .ticket-mark svg {
@@ -752,7 +844,16 @@ const handleCardLinkClick = (event: MouseEvent) => {
   -webkit-tap-highlight-color: transparent;
   transition:
     background-color var(--ui-duration-fast, 120ms) var(--ui-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
-    color var(--ui-duration-fast, 120ms) var(--ui-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+    color var(--ui-duration-fast, 120ms) var(--ui-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+    transform var(--ui-duration-fast, 120ms) var(--ui-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.ticket-go svg {
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ticket-go:active:not(:disabled) {
+  transform: scale(0.92);
 }
 
 .ticket-go:disabled {
@@ -794,36 +895,130 @@ const handleCardLinkClick = (event: MouseEvent) => {
   }
 }
 
-/* Hover States */
-@media (hover: hover) and (pointer: fine) {
-  .product-card:not(.is-sold-out):hover {
+/* Hover States: non-touch pointer tracking (works on hybrid devices & all Chromium configs) + @media (hover: hover) */
+.product-card.is-hovered {
+  border-color: var(--ticket-hover-border);
+  box-shadow: 0 10px 22px rgba(13, 63, 49, 0.09);
+}
+
+.dark .product-card.is-hovered {
+  box-shadow: 0 12px 26px rgba(0, 8, 6, 0.48);
+}
+
+.product-card.is-hovered .ticket-pricebar::before,
+.product-card.is-hovered .ticket-pricebar::after {
+  border-color: var(--ticket-hover-border);
+}
+
+.product-card.is-hovered .ticket-go:not(:disabled) {
+  background-color: var(--ui-leaf);
+  color: var(--ticket-go-hover-fg);
+}
+
+.product-card.is-hovered .product-card-link {
+  color: var(--ui-leaf);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .product-card.is-hovered {
+    transform: translateY(-3px);
+  }
+
+  .product-card.is-hovered .ticket-mark {
+    transform: scale(1.04);
+  }
+
+  .product-card.is-hovered .ticket-go:not(:disabled) {
+    transform: scale(1.06);
+  }
+
+  .product-card.is-hovered .ticket-go:not(:disabled) svg {
+    transform: translate(1.5px, -1.5px);
+  }
+}
+
+@media (hover: hover) {
+  .product-card:hover {
     border-color: var(--ticket-hover-border);
-    box-shadow: 0 7px 14px rgba(13, 63, 49, 0.065);
+    box-shadow: 0 10px 22px rgba(13, 63, 49, 0.09);
   }
 
-  .dark .product-card:not(.is-sold-out):hover {
-    box-shadow: 0 10px 24px rgba(0, 8, 6, 0.42);
+  .dark .product-card:hover {
+    box-shadow: 0 12px 26px rgba(0, 8, 6, 0.48);
   }
 
-  .product-card:not(.is-sold-out):hover .ticket-pricebar::before,
-  .product-card:not(.is-sold-out):hover .ticket-pricebar::after {
+  .product-card:hover .ticket-pricebar::before,
+  .product-card:hover .ticket-pricebar::after {
     border-color: var(--ticket-hover-border);
   }
 
-  .product-card:not(.is-sold-out):hover .ticket-go:not(:disabled),
+  .product-card:hover .ticket-go:not(:disabled),
   .ticket-go:not(:disabled):hover {
     background-color: var(--ui-leaf);
     color: var(--ticket-go-hover-fg);
   }
 
-  .product-card:not(.is-sold-out):hover .product-card-link {
+  .product-card:hover .product-card-link {
     color: var(--ui-leaf);
   }
 }
 
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .product-card:not(.is-sold-out):hover {
-    transform: translateY(-2px);
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .product-card:hover {
+    transform: translateY(-3px);
+  }
+
+  .product-card:hover .ticket-mark {
+    transform: scale(1.04);
+  }
+
+  .product-card:hover .ticket-go:not(:disabled) {
+    transform: scale(1.06);
+  }
+
+  .product-card:hover .ticket-go:not(:disabled) svg {
+    transform: translate(1.5px, -1.5px);
+  }
+}
+
+/* Touch / Press Active States (all viewports, overrides hover lift) */
+.product-card.is-pressed,
+.product-card.is-touch-pulse {
+  border-color: var(--ticket-hover-border);
+  box-shadow: 0 4px 12px rgba(13, 63, 49, 0.08);
+}
+
+.dark .product-card.is-pressed,
+.dark .product-card.is-touch-pulse {
+  box-shadow: 0 6px 16px rgba(0, 8, 6, 0.42);
+}
+
+.product-card.is-pressed .ticket-pricebar::before,
+.product-card.is-pressed .ticket-pricebar::after,
+.product-card.is-touch-pulse .ticket-pricebar::before,
+.product-card.is-touch-pulse .ticket-pricebar::after {
+  border-color: var(--ticket-hover-border);
+}
+
+.product-card.is-pressed .ticket-go:not(:disabled),
+.product-card.is-touch-pulse .ticket-go:not(:disabled) {
+  background-color: var(--ui-leaf);
+  color: var(--ticket-go-hover-fg);
+}
+
+.product-card.is-pressed .product-card-link,
+.product-card.is-touch-pulse .product-card-link {
+  color: var(--ui-leaf);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .product-card.is-pressed {
+    transform: translateY(1px) scale(0.985);
+    transition-duration: 90ms;
+  }
+
+  .product-card.is-pressed .ticket-mark {
+    transform: scale(0.97);
   }
 }
 
@@ -833,6 +1028,7 @@ const handleCardLinkClick = (event: MouseEvent) => {
   }
 
   .product-card {
+    animation: none;
     transition: none;
   }
 }

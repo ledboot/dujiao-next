@@ -177,13 +177,25 @@
                   <span class="truncate">{{ brandSiteName }}</span>
                 </div>
 
-                <h1 class="min-w-0 text-2xl font-bold leading-[1.25] tracking-[-0.015em] text-foreground text-balance [overflow-wrap:anywhere] md:text-[2rem]">
-                  {{ resolvedHeroTitle }}
+                <h1
+                  :key="resolvedHeroTitle"
+                  :aria-label="resolvedHeroTitle"
+                  class="min-w-0 text-2xl font-bold leading-[1.25] tracking-[-0.015em] text-foreground text-balance [overflow-wrap:anywhere] md:text-[2rem]"
+                >
+                  <template v-for="token in heroTitleTokens" :key="token.key">
+                    <template v-if="token.isSpace">{{ token.text }}</template>
+                    <span
+                      v-else
+                      aria-hidden="true"
+                      class="hero-title-char"
+                      :style="{ '--i': token.index }"
+                    >{{ token.text }}</span>
+                  </template>
                 </h1>
 
                 <p
                   v-if="resolvedHeroSubtitle"
-                  class="text-sm leading-relaxed text-ink-secondary text-pretty md:text-base"
+                  class="hero-headline-sub text-sm leading-relaxed text-ink-secondary text-pretty md:text-base"
                 >
                   {{ resolvedHeroSubtitle }}
                 </p>
@@ -633,13 +645,25 @@
                   <span>{{ heroEyebrowText }}</span>
                 </div>
 
-                <h1 class="mt-2.5 mb-1.5 min-w-0 text-[2rem] font-extrabold leading-[1.2] tracking-[-0.04em] text-foreground [overflow-wrap:anywhere] md:text-[2.75rem] lg:text-[3.25rem]">
-                  {{ resolvedHeroTitle }}
+                <h1
+                  :key="resolvedHeroTitle"
+                  :aria-label="resolvedHeroTitle"
+                  class="mt-2.5 mb-1.5 min-w-0 text-[30px] font-extrabold leading-[1.22] tracking-[-0.045em] text-foreground [overflow-wrap:anywhere] sm:text-[38px] md:text-[46px] lg:text-[54px]"
+                >
+                  <template v-for="token in heroTitleTokens" :key="token.key">
+                    <template v-if="token.isSpace">{{ token.text }}</template>
+                    <span
+                      v-else
+                      aria-hidden="true"
+                      class="hero-title-char"
+                      :style="{ '--i': token.index }"
+                    >{{ token.text }}</span>
+                  </template>
                 </h1>
 
                 <p
                   v-if="resolvedHeroSubtitle"
-                  class="max-w-xl text-sm font-medium leading-relaxed text-foreground/85 text-pretty md:text-[17px]"
+                  class="hero-headline-sub max-w-xl text-sm font-medium leading-relaxed text-foreground/85 text-pretty md:text-[17px]"
                 >
                   {{ resolvedHeroSubtitle }}
                 </p>
@@ -928,82 +952,43 @@
         </div>
       </section>
 
-      <!-- Latest Updates: compact left-aligned date index list (single clean border-t, no stacked gaps) -->
-      <section v-if="latestSectionVisible" class="pb-12 md:pb-16">
+      <!-- Latest Updates / Buying Guides: 1:1 flat editorial hairline list -->
+      <section v-if="latestSectionVisible" class="pt-2 pb-12 md:pt-4 md:pb-16">
         <div class="theme-container">
-          <div class="border-t border-border pt-8 md:pt-12">
-            <div class="mb-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
-              <div class="min-w-0">
-                <h2 class="theme-section-heading text-xl text-foreground md:text-2xl">
-                  {{ t('home.latest.title') }}
-                </h2>
-                <p class="mt-1 text-sm text-ink-secondary">
-                  {{ t('home.latest.description') }}
-                </p>
-              </div>
-              <div class="flex shrink-0 flex-wrap items-center gap-4 text-sm font-semibold">
-                <router-link
-                  v-if="blogEnabled"
-                  to="/blog"
-                  class="theme-link inline-flex min-h-11 items-center whitespace-nowrap"
-                >
-                  {{ t('nav.blog') }}
-                </router-link>
-                <router-link
-                  v-if="noticeEnabled"
-                  to="/notice"
-                  class="theme-link inline-flex min-h-11 items-center whitespace-nowrap"
-                >
-                  {{ t('nav.notice') }}
-                </router-link>
-              </div>
-            </div>
-
-            <ul
-              v-if="posts.length > 0"
-              class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-[var(--ui-shadow-1)]"
+          <div class="mb-3.5 flex items-center justify-between gap-3">
+            <h2 class="theme-section-heading text-xl text-foreground md:text-2xl">
+              {{ t('home.latest.title') }}
+            </h2>
+            <router-link
+              :to="blogEnabled ? '/blog' : '/notice'"
+              class="hero-byline guide-byline-link inline-flex min-h-11 items-center rounded-sm transition-colors hover:text-leaf focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
-              <li v-for="(post, idx) in posts" :key="post.id">
-                <router-link
-                  :to="`/blog/${post.slug}`"
-                  class="group flex flex-col gap-1 px-4 py-3.5 transition-colors duration-[var(--ui-duration-fast)] hover:bg-secondary sm:flex-row sm:items-baseline sm:gap-4 sm:px-5 sm:py-4"
-                >
-                  <div class="flex shrink-0 items-baseline gap-2.5 sm:w-36">
-                    <span class="font-mono text-xs font-semibold tabular-nums text-leaf">
-                      {{ String(idx + 1).padStart(2, '0') }}
-                    </span>
-                    <time class="font-mono text-xs tabular-nums text-muted-foreground sm:text-sm">
-                      {{ formatDate(post.published_at) }}
-                    </time>
-                  </div>
-                  <div class="min-w-0 flex-1">
-                    <h3 class="line-clamp-2 text-sm font-semibold text-foreground transition-colors duration-[var(--ui-duration-fast)] group-hover:text-leaf sm:text-base">
-                      {{ getLocalizedText(post.title) }}
-                    </h3>
-                    <p
-                      v-if="getLocalizedText(post.summary)"
-                      class="mt-1 line-clamp-2 text-sm leading-relaxed text-ink-secondary"
-                    >
-                      {{ getLocalizedText(post.summary) }}
-                    </p>
-                  </div>
-                  <ChevronRight
-                    class="hidden size-4 shrink-0 self-center text-muted-foreground transition-colors duration-[var(--ui-duration-fast)] group-hover:text-leaf sm:block"
-                    :stroke-width="1.75"
-                    aria-hidden="true"
-                  />
-                </router-link>
-              </li>
-            </ul>
-
-            <EmptyState
-              v-else
-              variant="soft"
-              size="sm"
-              icon="order"
-              :title="t('blog.empty')"
-            />
+              <i aria-hidden="true" />
+              <span>{{ t('classic.guidesEyebrow') }}</span>
+            </router-link>
           </div>
+
+          <ul v-if="posts.length > 0" class="guide-list">
+            <li v-for="(post, idx) in posts" :key="post.id">
+              <router-link
+                :to="`/blog/${post.slug}`"
+                class="guide-row focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+                :style="{ '--row-i': idx }"
+              >
+                <span class="guide-num">{{ String(idx + 1).padStart(2, '0') }}</span>
+                <span class="guide-title">{{ getLocalizedText(post.title) }}</span>
+                <ArrowUpRight class="guide-arrow" :stroke-width="1.75" aria-hidden="true" />
+              </router-link>
+            </li>
+          </ul>
+
+          <EmptyState
+            v-else
+            variant="soft"
+            size="sm"
+            icon="order"
+            :title="t('blog.empty')"
+          />
         </div>
       </section>
     </template>
@@ -1028,7 +1013,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch, type ComponentPublicInstance } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { ArrowDown, ArrowRight, ChevronLeft, ChevronRight, Megaphone, Pause, Play, Search, X } from 'lucide-vue-next'
+import { ArrowDown, ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight, Megaphone, Pause, Play, Search, X } from 'lucide-vue-next'
 import { categoryAPI, postAPI, productAPI } from '../api'
 import { buildCategoryGroups, type PublicCategory } from '../utils/category'
 import { getImageUrl } from '../utils/image'
@@ -1295,7 +1280,24 @@ const resolvedHeroTitle = computed(() => {
   if (bannerCount.value > 0 && bannerLocalizedTitle.value) {
     return bannerLocalizedTitle.value
   }
-  return brandSiteName.value || brandSiteDescription.value || t('nav.products')
+  if (brandSiteName.value) {
+    if (/会员|會員|代充|top-?up|subscription/i.test(brandSiteName.value)) {
+      return brandSiteName.value
+    }
+    return t('classic.heroTitleWithBrand', { site: brandSiteName.value })
+  }
+  return brandSiteDescription.value || t('nav.products')
+})
+
+const heroTitleTokens = computed(() => {
+  const parts = resolvedHeroTitle.value.match(/AI|./gu) || []
+  let idx = 0
+  return parts.map((text, pos) => {
+    if (text === ' ') {
+      return { key: `space-${pos}`, text, isSpace: true, index: 0 }
+    }
+    return { key: `char-${pos}-${text}`, text, isSpace: false, index: idx++ }
+  })
 })
 
 const resolvedHeroSubtitle = computed(() => {
@@ -1432,16 +1434,6 @@ usePageSeo({
 })
 
 // ==================== Card Mode ====================
-const formatDate = (dateString: string) => {
-  if (!dateString) return ''
-  const date = new Date(dateString)
-  if (Number.isNaN(date.getTime())) return ''
-  const y = date.getFullYear()
-  const m = String(date.getMonth() + 1).padStart(2, '0')
-  const d = String(date.getDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
-}
-
 const goToProduct = (slug: string) => {
   router.push(`/products/${slug}`)
 }
@@ -1473,7 +1465,7 @@ const loadHomeCategories = async () => {
 const loadLatestPosts = async () => {
   if (!latestSectionVisible.value) return
   try {
-    const params: Record<string, unknown> = { page: 1, page_size: 3 }
+    const params: Record<string, unknown> = { page: 1, page_size: 5 }
     if (blogEnabled.value && !noticeEnabled.value) params.type = 'blog'
     if (!blogEnabled.value && noticeEnabled.value) params.type = 'notice'
     const response = await postAPI.list(params)
@@ -1760,10 +1752,25 @@ onUnmounted(() => {
   );
 }
 
+.hero-title-char {
+  display: inline-block;
+}
+
+@keyframes hero-ink-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.47em);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @keyframes hero-takeoff {
   from {
     opacity: 0.35;
-    transform: translate(-24px, 10px);
+    transform: translate(-26px, 10px);
   }
   to {
     opacity: 1;
@@ -1772,8 +1779,99 @@ onUnmounted(() => {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .hero-title-char {
+    animation: hero-ink-in 0.53s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--i, 0) * 46ms) backwards;
+  }
+
+  .hero-headline-sub {
+    animation: hero-ink-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.2s backwards;
+  }
+
   .hero-flight {
-    animation: hero-takeoff 0.82s var(--ui-ease-out, cubic-bezier(0.16, 1, 0.3, 1)) backwards;
+    animation: hero-takeoff 0.86s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+}
+
+.guide-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.guide-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 48px;
+  padding: 14px 3px;
+  border-top: 1px solid var(--ui-border);
+  color: var(--ui-text-primary);
+  text-decoration: none;
+  transition: color 160ms ease-out;
+}
+
+.guide-list li:last-child .guide-row {
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.guide-row:hover,
+.guide-row:focus-visible {
+  color: var(--ui-leaf);
+}
+
+.guide-row:hover .guide-title {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.guide-num {
+  flex: none;
+  font-family: var(--ui-mono, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  color: #537365;
+}
+
+.dark .guide-num {
+  color: #7ca899;
+}
+
+.guide-title {
+  min-width: 0;
+  flex: 1;
+  font-size: 14px;
+  line-height: 1.55;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 768px) {
+  .guide-title {
+    font-size: 14.5px;
+  }
+}
+
+.guide-arrow {
+  margin-left: auto;
+  width: 17px;
+  height: 17px;
+  flex: none;
+  color: var(--ui-text-secondary);
+  transition: transform 160ms ease-out, color 160ms ease-out;
+}
+
+.guide-row:hover .guide-arrow,
+.guide-row:focus-visible .guide-arrow {
+  color: var(--ui-leaf);
+  transform: translate(2px, -2px);
+}
+
+@media (max-width: 540px) {
+  .guide-row {
+    gap: 11px;
+    padding: 12px 2px;
   }
 }
 
