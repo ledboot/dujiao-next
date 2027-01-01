@@ -1,14 +1,18 @@
 <template>
-  <div v-if="props.channels.length > 0" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+  <div
+    v-if="props.channels.length > 0"
+    class="grid grid-cols-1 gap-3 sm:grid-cols-2 classic:grid-cols-[repeat(auto-fit,minmax(min(100%,168px),1fr))] classic:sm:grid-cols-[repeat(auto-fit,minmax(min(100%,168px),1fr))] classic:gap-[10px]"
+  >
     <button
       v-for="channel in props.channels"
       :key="channel.id"
       type="button"
+      data-yy-action="choice"
       :disabled="isDisabled(channel)"
       :aria-pressed="isSelected(channel)"
       :title="isDisabled(channel) ? channelHint(channel) : ''"
       @click="handleSelect(channel)"
-      class="min-h-[68px] w-full rounded-xl border p-4 text-left transition-[background-color,border-color,box-shadow] duration-[var(--ui-duration-fast)] [-webkit-tap-highlight-color:transparent] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/20 classic:rounded-md classic:focus-visible:ring-0 classic:focus-visible:outline-solid classic:focus-visible:outline-2 classic:focus-visible:outline-offset-[3px] classic:focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60 classic:disabled:opacity-100 classic:disabled:border-input classic:disabled:bg-muted classic:disabled:text-muted-foreground"
+      class="min-h-[68px] w-full rounded-xl border p-4 text-left transition-[background-color,border-color,box-shadow] duration-[var(--ui-duration-fast)] [-webkit-tap-highlight-color:transparent] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-60 classic:relative classic:min-h-[76px] classic:cursor-pointer classic:rounded-[10px] classic:p-[14px] classic:pr-9 classic:focus-visible:ring-0 classic:focus-visible:outline-solid classic:focus-visible:outline-2 classic:focus-visible:outline-offset-[3px] classic:focus-visible:outline-ring classic:disabled:cursor-not-allowed classic:disabled:opacity-100"
       :class="isSelected(channel)
         ? 'border-leaf bg-primary-soft shadow-[inset_0_0_0_1px_var(--classic-leaf,var(--ui-accent))]'
         : 'border-border bg-card hover:border-hairline-strong hover:bg-secondary'"
@@ -21,37 +25,42 @@
             alt=""
             aria-hidden="true"
             loading="lazy"
-            class="h-6 w-6 shrink-0 rounded-sm object-contain"
+            class="h-6 w-6 shrink-0 rounded-sm object-contain classic:h-7 classic:w-7"
           />
-          <div class="min-w-0 text-sm font-semibold leading-snug text-foreground [overflow-wrap:anywhere]">
+          <div class="min-w-0 text-sm font-semibold leading-snug text-foreground [overflow-wrap:anywhere] classic:text-[14px] classic:font-[650] classic:leading-[20px] classic:text-inherit">
             {{ channel.name }}
           </div>
         </div>
-        <Badge v-if="isSelected(channel)" variant="accent" size="xs" class="shrink-0">
+        <Badge
+          v-if="isSelected(channel)"
+          variant="accent"
+          size="xs"
+          class="shrink-0 classic:pointer-events-none classic:absolute classic:top-2 classic:right-2 classic:size-5 classic:min-h-0 classic:justify-center classic:gap-0 classic:rounded-full classic:border-0 classic:bg-primary classic:p-0 classic:text-primary-foreground"
+        >
           <Check class="h-3.5 w-3.5 shrink-0" :stroke-width="2.25" aria-hidden="true" />
-          <span>{{ t('payment.selected') }}</span>
+          <span class="classic:sr-only">{{ t('payment.selected') }}</span>
         </Badge>
       </div>
       <div
         v-if="channel.fee_policy === 'customer_surcharge'"
-        class="mt-2 text-xs font-medium text-warning"
+        class="mt-2 text-xs font-medium text-warning classic:mt-1.5 classic:text-[12px] classic:leading-[18px]"
       >
         {{ t('payment.feeLabel') }}：<span class="font-mono tabular-nums">{{ customerFeeDescription(channel) }}</span>
       </div>
-      <div v-if="isDisabled(channel)" class="mt-2 text-xs font-medium text-warning">
+      <div v-if="isDisabled(channel)" class="mt-2 text-xs font-medium text-warning classic:mt-1.5 classic:text-[12px] classic:leading-[18px]">
         {{ channelHint(channel) }}
       </div>
     </button>
   </div>
   <div
     v-else-if="props.showBalanceOption"
-    class="rounded-md border border-border bg-secondary px-4 py-3 text-sm text-ink-secondary"
+    class="rounded-md border border-border bg-secondary px-4 py-3 text-sm text-ink-secondary classic:rounded-[10px] classic:border-[var(--yy-edge)] classic:bg-[var(--ui-bg-soft)]"
   >
     {{ t('payment.channelEmptyUseBalance') }}
   </div>
   <div
     v-else
-    class="rounded-md border border-border bg-secondary px-4 py-3 text-sm text-ink-secondary"
+    class="rounded-md border border-border bg-secondary px-4 py-3 text-sm text-ink-secondary classic:rounded-[10px] classic:border-[var(--yy-edge)] classic:bg-[var(--ui-bg-soft)]"
   >
     {{ t('payment.channelEmpty') }}
   </div>

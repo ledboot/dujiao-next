@@ -3,26 +3,64 @@
     class="product-list-item group relative flex items-center gap-3 rounded-lg border border-border bg-card p-3 text-card-foreground shadow-[var(--ui-shadow-1)] sm:gap-4 sm:p-3.5"
     :class="{ 'is-sold-out': soldOut }"
   >
-    <!-- Thumbnail (56px mobile / 72px desktop) -->
-    <div class="relative size-14 shrink-0 overflow-hidden rounded-sm bg-secondary theme-img-edge sm:size-[72px]">
+    <!-- Brand / Category / Product Thumbnail (56/34 mobile -> 72/44 desktop) -->
+    <span
+      v-if="currentCandidate?.type === 'brand' && brandMark.brand"
+      class="yunyou-brand size-14 shrink-0 sm:size-[72px]"
+      :data-brand="brandMark.brand"
+      aria-hidden="true"
+    >
       <img
-        v-if="displayImageSrc && !imageErrored"
-        :src="displayImageSrc"
-        :alt="getLocalizedText(product.title)"
+        :key="currentCandidate.src"
+        :src="currentCandidate.src"
+        alt=""
+        width="34"
+        height="34"
+        :loading="index < 4 ? 'eager' : 'lazy'"
+        decoding="async"
+        class="size-[34px] object-contain sm:size-[44px]"
+        @error="handleImageError"
+      />
+    </span>
+    <div
+      v-else-if="currentCandidate?.type === 'category'"
+      class="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-[10px] border border-[var(--yy-brand-edge)] bg-[var(--yy-brand-bg)] sm:size-[72px]"
+      aria-hidden="true"
+    >
+      <img
+        :key="currentCandidate.src"
+        :src="currentCandidate.src"
+        alt=""
+        width="34"
+        height="34"
+        :loading="index < 4 ? 'eager' : 'lazy'"
+        decoding="async"
+        class="size-[34px] object-contain sm:size-[44px]"
+        @error="handleImageError"
+      />
+    </div>
+    <div
+      v-else-if="currentCandidate?.type === 'photo'"
+      class="relative size-14 shrink-0 overflow-hidden rounded-sm bg-secondary theme-img-edge sm:size-[72px]"
+      aria-hidden="true"
+    >
+      <img
+        :key="currentCandidate.src"
+        :src="currentCandidate.src"
+        alt=""
         :loading="index < 4 ? 'eager' : 'lazy'"
         decoding="async"
         class="product-list-img h-full w-full object-cover"
         :class="soldOut ? 'grayscale saturate-50 opacity-85' : ''"
         @error="handleImageError"
       />
-      <div
-        v-else
-        class="flex h-full w-full items-center justify-center text-muted-foreground"
-        role="img"
-        :aria-label="getLocalizedText(product.title)"
-      >
-        <ImageIcon class="size-6" :stroke-width="1.5" aria-hidden="true" />
-      </div>
+    </div>
+    <div
+      v-else
+      class="flex size-14 shrink-0 items-center justify-center rounded-sm bg-secondary text-muted-foreground theme-img-edge sm:size-[72px]"
+      aria-hidden="true"
+    >
+      <ImageIcon class="size-6" :stroke-width="1.5" />
     </div>
 
     <!-- Info Column (shrinkable; 2-line title + prioritized badges + mobile price below) -->
@@ -150,18 +188,25 @@
         </template>
       </div>
 
-      <!-- Quick buy button (sibling above stretched link, >= 44x44px) -->
-      <Button
-        type="button"
-        variant="secondary"
-        size="icon"
-        class="relative z-20 h-11 w-11 shrink-0 rounded-md"
-        :aria-label="t('products.quickBuyAria')"
-        :disabled="soldOut"
-        @click="$emit('quickBuy', product)"
+      <!-- Quick buy button (wrapped above stretched link so disabled pointer-events-none never falls through) -->
+      <div
+        class="relative z-20 inline-flex shrink-0"
+        :class="{ 'cursor-not-allowed': soldOut }"
+        @click.stop
       >
-        <ShoppingCart class="size-[18px]" :stroke-width="1.75" aria-hidden="true" />
-      </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          size="icon"
+          data-yy-action="soft"
+          class="h-11 w-11 rounded-md"
+          :aria-label="t('products.quickBuyAria')"
+          :disabled="soldOut"
+          @click.stop="$emit('quickBuy', product)"
+        >
+          <ShoppingCart class="size-[18px]" :stroke-width="1.75" aria-hidden="true" />
+        </Button>
+      </div>
 
       <ChevronRight
         class="hidden size-4 shrink-0 text-muted-foreground transition-colors duration-[var(--ui-duration-fast)] sm:block"
@@ -176,7 +221,8 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronRight, Image as ImageIcon, ShoppingCart } from 'lucide-vue-next'
-import { getFirstImageUrl, getImageUrl } from '../utils/image'
+import { getFirstImageUrl } from '../utils/image'
+import { resolveBrandLogo } from '../utils/brandLogo'
 import { useLocalized, useProductLabels } from '../composables/useProduct'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -218,31 +264,45 @@ const hasStockAnomaly = computed(() =>
   props.product?.stock_status === 'low_stock',
 )
 
+type ListImageCandidate = { src: string; type: 'category' | 'brand' | 'photo' }
+
+const brandMark = computed(() => resolveBrandLogo(props.product, getLocalizedText))
 const imageErrored = ref(false)
 const attemptIdx = ref(0)
 
-const imageCandidates = computed<string[]>(() => {
-  const arr: string[] = []
-  const primary = getFirstImageUrl(props.product?.images)
-  if (primary) arr.push(primary)
-  const categoryIcon = props.product?.category?.icon
-  if (categoryIcon) {
-    const resolved = getImageUrl(categoryIcon)
-    if (resolved && resolved !== primary) arr.push(resolved)
+const imageCandidates = computed<ListImageCandidate[]>(() => {
+  const arr: ListImageCandidate[] = []
+  const seen = new Set<string>()
+  const push = (src: string, type: ListImageCandidate['type']) => {
+    if (!src || seen.has(src)) return
+    seen.add(src)
+    arr.push({ src, type })
   }
+  push(brandMark.value.iconSrc, 'category')
+  push(brandMark.value.logoSrc, 'brand')
+  push(getFirstImageUrl(props.product?.images), 'photo')
   return arr
 })
 
-const displayImageSrc = computed(() => imageCandidates.value[attemptIdx.value] ?? '')
+const currentCandidate = computed(() =>
+  imageErrored.value ? null : (imageCandidates.value[attemptIdx.value] ?? null),
+)
 
-watch(imageCandidates, () => {
-  attemptIdx.value = 0
-  imageErrored.value = false
-}, { deep: true })
+watch(
+  () => [
+    props.product?.id,
+    props.product?.slug,
+    imageCandidates.value.map((item) => `${item.type}:${item.src}`).join('|'),
+  ],
+  () => {
+    attemptIdx.value = 0
+    imageErrored.value = false
+  },
+)
 
 const handleImageError = () => {
   if (attemptIdx.value < imageCandidates.value.length - 1) {
-    attemptIdx.value++
+    attemptIdx.value += 1
   } else {
     imageErrored.value = true
   }
@@ -259,10 +319,15 @@ const handleLinkClick = (event: MouseEvent) => {
 
 <style scoped>
 .product-list-item {
+  cursor: pointer;
   transition:
     border-color var(--ui-duration-fast, 120ms) var(--ui-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
     background-color var(--ui-duration-fast, 120ms) var(--ui-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
     box-shadow var(--ui-duration-panel, 220ms) var(--ui-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.product-list-item:focus-within {
+  border-color: var(--ui-leaf);
 }
 
 .product-list-item:has(.product-list-link:focus-visible) {
@@ -277,14 +342,12 @@ const handleLinkClick = (event: MouseEvent) => {
   }
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .product-list-item:not(.is-sold-out):hover {
-    border-color: var(--ui-border-strong);
-    box-shadow: var(--ui-shadow-2);
-  }
+.product-list-item:not(.is-sold-out):hover {
+  border-color: var(--ui-leaf);
+  box-shadow: var(--ui-shadow-2);
+}
 
-  .product-list-item:hover .product-list-link {
-    color: var(--ui-leaf, var(--ui-accent));
-  }
+.product-list-item:hover .product-list-link {
+  color: var(--ui-leaf, var(--ui-accent));
 }
 </style>

@@ -201,7 +201,7 @@
                 </p>
 
                 <div v-if="bannerCount > 0 && hasHeroLink" class="pt-1.5">
-                  <Button type="button" size="sm" @click="goToHeroLink">
+                  <Button type="button" size="sm" class="home-hero-cta" @click="goToHeroLink">
                     <span>{{ heroPrimaryButtonText }}</span>
                     <ArrowRight class="size-4" :stroke-width="2" aria-hidden="true" />
                   </Button>
@@ -235,7 +235,8 @@
                     v-for="(_, bIdx) in banners"
                     :key="`list-dot-${bIdx}`"
                     type="button"
-                    class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md transition-colors hover:bg-secondary/60"
+                    data-yy-action="soft"
+                    class="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md"
                     :aria-label="t('common.switchBanner', { n: bIdx + 1 })"
                     :aria-current="bIdx === currentBannerIndex ? 'true' : undefined"
                     @click="onSelectHeroBanner(bIdx)"
@@ -251,6 +252,7 @@
                     type="button"
                     variant="outline"
                     size="icon"
+                    data-yy-action="soft"
                     class="bg-card"
                     :aria-label="bannerPaused ? t('classic.resumeBanner') : t('classic.pauseBanner')"
                     :aria-pressed="bannerPaused"
@@ -263,6 +265,7 @@
                     type="button"
                     variant="outline"
                     size="icon"
+                    data-yy-action="soft"
                     class="bg-card"
                     :aria-label="t('common.previousBanner')"
                     @click="onPrevHeroBanner"
@@ -273,6 +276,7 @@
                     type="button"
                     variant="outline"
                     size="icon"
+                    data-yy-action="soft"
                     class="bg-card"
                     :aria-label="t('common.nextBanner')"
                     @click="onNextHeroBanner"
@@ -288,7 +292,8 @@
           <button
             v-if="hasHomeAnnouncement"
             type="button"
-            class="flex min-h-11 w-full items-center gap-2.5 rounded-b-xl border border-border bg-secondary px-4 py-3 text-start text-xs transition-colors duration-[var(--ui-duration-fast)] hover:bg-primary-soft/80 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:px-5 md:text-[13px]"
+            data-yy-action="soft"
+            class="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-b-xl border border-border bg-secondary px-4 py-3 text-start text-xs focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:px-5 md:text-[13px]"
             @click="openHomeAnnouncement"
           >
             <Megaphone class="size-4 shrink-0 text-leaf" :stroke-width="1.75" aria-hidden="true" />
@@ -346,7 +351,8 @@
                   <button
                     v-if="listSearchQuery"
                     type="button"
-                    class="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground"
+                    data-yy-action="soft"
+                    class="absolute right-0 top-0 flex h-11 w-11 cursor-pointer items-center justify-center rounded-md text-muted-foreground"
                     :aria-label="t('classic.clearSearch')"
                     @click="listClearSearch"
                   >
@@ -376,7 +382,8 @@
                 <button
                   v-if="listSearchQuery"
                   type="button"
-                  class="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground"
+                  data-yy-action="soft"
+                  class="absolute right-0 top-0 flex h-11 w-11 cursor-pointer items-center justify-center rounded-md text-muted-foreground"
                   :aria-label="t('classic.clearSearch')"
                   @click="listClearSearch"
                 >
@@ -673,13 +680,13 @@
                     v-if="bannerCount > 0 && hasHeroLink"
                     type="button"
                     size="lg"
-                    class="rounded-full px-6 gap-2.5"
+                    class="home-hero-cta rounded-full px-6 gap-2.5"
                     @click="goToHeroLink"
                   >
                     <span>{{ heroPrimaryButtonText }}</span>
                     <ArrowRight class="size-4" :stroke-width="2" aria-hidden="true" />
                   </Button>
-                  <Button v-else as-child size="lg" class="rounded-full px-6 gap-2.5">
+                  <Button v-else as-child size="lg" class="home-hero-cta rounded-full px-6 gap-2.5">
                     <a href="#featured">
                       <span>{{ t('classic.browseCatalog') }}</span>
                       <ArrowDown class="size-4" :stroke-width="2" aria-hidden="true" />
@@ -715,7 +722,8 @@
                     v-for="(_, index) in banners"
                     :key="`hero-dot-${index}`"
                     type="button"
-                    class="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md transition-colors hover:bg-secondary/60"
+                    data-yy-action="soft"
+                    class="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md"
                     :aria-label="t('common.switchBanner', { n: index + 1 })"
                     :aria-current="index === currentBannerIndex ? 'true' : undefined"
                     @click="onSelectHeroBanner(index)"
@@ -732,6 +740,7 @@
                     type="button"
                     variant="outline"
                     size="icon"
+                    data-yy-action="soft"
                     class="bg-card"
                     :aria-label="bannerPaused ? t('classic.resumeBanner') : t('classic.pauseBanner')"
                     :aria-pressed="bannerPaused"
@@ -744,6 +753,7 @@
                     type="button"
                     variant="outline"
                     size="icon"
+                    data-yy-action="soft"
                     class="bg-card"
                     :aria-label="t('common.previousBanner')"
                     @click="onPrevHeroBanner"
@@ -754,6 +764,7 @@
                     type="button"
                     variant="outline"
                     size="icon"
+                    data-yy-action="soft"
                     class="bg-card"
                     :aria-label="t('common.nextBanner')"
                     @click="onNextHeroBanner"
@@ -769,7 +780,8 @@
           <button
             v-if="hasHomeAnnouncement"
             type="button"
-            class="flex min-h-11 w-full items-center gap-2.5 rounded-b-xl border border-border bg-secondary px-4 py-3 text-start text-xs transition-colors duration-[var(--ui-duration-fast)] hover:bg-primary-soft/80 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:px-5 md:text-[13px]"
+            data-yy-action="soft"
+            class="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-b-xl border border-border bg-secondary px-4 py-3 text-start text-xs focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring md:px-5 md:text-[13px]"
             @click="openHomeAnnouncement"
           >
             <Megaphone class="size-4 shrink-0 text-leaf" :stroke-width="1.75" aria-hidden="true" />
@@ -831,7 +843,8 @@
                 <button
                   v-else
                   type="button"
-                  class="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+                  data-yy-action="soft"
+                  class="absolute right-0 top-0 flex h-11 w-11 cursor-pointer items-center justify-center rounded-md text-muted-foreground focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
                   :aria-label="t('classic.clearSearch')"
                   @click="clearHomeSearch"
                 >
@@ -846,16 +859,17 @@
             v-if="homeCategoryTabs.length > 0"
             ref="homeTabsRef"
             :aria-label="t('classic.categoryTabsLabel')"
-            class="no-scrollbar relative mb-5 flex items-center gap-5 overflow-x-auto border-b border-border md:mb-6 md:gap-8"
+            class="no-scrollbar relative mb-5 flex items-center gap-1.5 overflow-x-auto border-b border-border md:mb-6 md:gap-3"
           >
             <button
               :ref="(el) => setTabButtonRef('all', el)"
               type="button"
+              data-yy-action="soft"
               :aria-pressed="selectedHomeCategoryId === null"
-              class="home-cat-tab relative inline-flex min-h-11 shrink-0 items-center whitespace-nowrap pb-3 pt-2.5 text-sm transition-colors duration-[var(--ui-duration-fast)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+              class="home-cat-tab relative inline-flex h-11 min-h-11 shrink-0 cursor-pointer items-center whitespace-nowrap rounded-t-[9px] px-[10px] py-0 text-sm leading-[44px] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
               :class="selectedHomeCategoryId === null
                 ? 'font-bold text-leaf'
-                : 'font-medium text-ink-secondary hover:text-leaf'"
+                : 'font-medium text-ink-secondary'"
               @click="selectedHomeCategoryId = null"
             >
               {{ t('products.allCategories') }}
@@ -865,11 +879,12 @@
               :key="tab.id"
               :ref="(el) => setTabButtonRef(tab.id, el)"
               type="button"
+              data-yy-action="soft"
               :aria-pressed="selectedHomeCategoryId === tab.id"
-              class="home-cat-tab relative inline-flex min-h-11 shrink-0 items-center whitespace-nowrap pb-3 pt-2.5 text-sm transition-colors duration-[var(--ui-duration-fast)] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+              class="home-cat-tab relative inline-flex h-11 min-h-11 shrink-0 cursor-pointer items-center whitespace-nowrap rounded-t-[9px] px-[10px] py-0 text-sm leading-[44px] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
               :class="selectedHomeCategoryId === tab.id
                 ? 'font-bold text-leaf'
-                : 'font-medium text-ink-secondary hover:text-leaf'"
+                : 'font-medium text-ink-secondary'"
               @click="selectedHomeCategoryId = tab.id"
             >
               {{ tab.label }}
@@ -1484,7 +1499,10 @@ const showAnnouncementIfNeeded = () => {
   }
 }
 
+let isHomeMounted = false
+
 onMounted(async () => {
+  isHomeMounted = true
   window.addEventListener('keydown', onWindowKeydown)
   window.addEventListener('resize', updateTabInk, { passive: true })
 
@@ -1493,6 +1511,10 @@ onMounted(async () => {
     syncReducedMotion()
     reducedMotionQuery.addEventListener?.('change', syncReducedMotion)
   }
+
+  void document.fonts?.ready?.then(() => {
+    if (isHomeMounted) updateTabInk()
+  })
 
   const loadHeroBanners = async () => {
     await loadBanners()
@@ -1513,6 +1535,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  isHomeMounted = false
   window.removeEventListener('keydown', onWindowKeydown)
   window.removeEventListener('resize', updateTabInk)
   tabsResizeObserver?.disconnect()
@@ -1879,6 +1902,20 @@ onUnmounted(() => {
   display: none;
 }
 
+.home-hero-cta:hover {
+  background-color: var(--ui-accent-hover);
+}
+
+.home-hero-cta:active {
+  background-color: var(--ui-accent-active);
+}
+
+.home-cat-tab:hover {
+  background-color: var(--yy-mint);
+  color: var(--yy-leaf);
+  box-shadow: inset 0 0 0 1px var(--yy-leaf);
+}
+
 .home-tab-ink {
   position: absolute;
   left: 0;
@@ -1900,7 +1937,21 @@ onUnmounted(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .home-tab-ink {
+  .home-hero-cta:hover {
+  background-color: var(--ui-accent-hover);
+}
+
+.home-hero-cta:active {
+  background-color: var(--ui-accent-active);
+}
+
+.home-cat-tab:hover {
+  background-color: var(--yy-mint);
+  color: var(--yy-leaf);
+  box-shadow: inset 0 0 0 1px var(--yy-leaf);
+}
+
+.home-tab-ink {
     transition: none;
   }
 }

@@ -1,6 +1,8 @@
 <template>
-  <div class="space-y-6">
-    <div class="rounded-2xl border border-border bg-card p-5 shadow-sm classic:rounded-lg classic:shadow-[var(--ui-shadow-1)] sm:p-6">
+  <div class="space-y-6 classic:space-y-[var(--yy-space)]">
+    <div
+      class="yunyou-ticket-panel rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6 classic:rounded-[14px] classic:border-[var(--yy-edge)] classic:bg-[var(--yy-panel)] classic:p-[var(--yy-block)_var(--yy-pad)] classic:sm:p-[var(--yy-block)_var(--yy-pad)] classic:shadow-[var(--yy-lift)]"
+    >
       <PanelHeading
         :title="t('personalCenter.security.title')"
         :description="requiresOldEmailCode ? t('personalCenter.security.subtitle') : t('personalCenter.security.subtitleBindOnly')"
@@ -38,6 +40,8 @@
         @oidc-bind="startTelegramOidcBind"
       />
 
+      <div class="my-[18px] hidden border-t border-dashed border-[var(--yy-rule)] classic:block" aria-hidden="true" />
+
       <GoogleBindingSection
         :google-enabled="googleAuthorizationEnabled"
         :google-bound="googleBound"
@@ -60,6 +64,8 @@
         @script-error="handleGoogleScriptError"
         @unbind="handleUnbindGoogle"
       />
+
+      <div class="my-[18px] hidden border-t border-dashed border-[var(--yy-rule)] classic:block" aria-hidden="true" />
 
       <EmailChangeForm
         :current-email-display="currentEmailDisplay"

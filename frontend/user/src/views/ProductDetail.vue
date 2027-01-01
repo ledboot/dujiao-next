@@ -46,8 +46,49 @@
 
         <!-- Top-aligned 5:6 Split (eliminates left-column void; CTA fits cleanly inside 900px viewport) -->
         <div class="mb-8 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start md:mb-10">
-          <!-- Left: Product Image Gallery -->
+          <!-- Left: Product Image Gallery (or 4:3 category/brand stage when product has no images) -->
+          <div
+            v-if="!images.length && currentHeroMark"
+            class="detail-brand-stage relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-[14px] border border-[var(--yy-edge)] shadow-[var(--yy-lift)]"
+            role="img"
+            :aria-label="getLocalizedText(product.title)"
+          >
+            <span
+              v-if="currentHeroMark.type === 'brand' && brandMark.brand"
+              class="yunyou-brand size-[88px] rounded-[18px] md:size-[112px] md:rounded-[22px]"
+              :data-brand="brandMark.brand"
+              aria-hidden="true"
+            >
+              <img
+                :key="currentHeroMark.src"
+                :src="currentHeroMark.src"
+                alt=""
+                width="54"
+                height="54"
+                decoding="async"
+                class="size-[54px] object-contain md:size-[68px]"
+                @error="handleHeroMarkError"
+              />
+            </span>
+            <span
+              v-else
+              class="inline-grid size-[88px] place-items-center overflow-hidden rounded-[18px] border border-[var(--yy-brand-edge)] bg-[var(--yy-brand-bg)] md:size-[112px] md:rounded-[22px]"
+              aria-hidden="true"
+            >
+              <img
+                :key="currentHeroMark.src"
+                :src="currentHeroMark.src"
+                alt=""
+                width="54"
+                height="54"
+                decoding="async"
+                class="size-[54px] object-contain md:size-[68px]"
+                @error="handleHeroMarkError"
+              />
+            </span>
+          </div>
           <ProductImageGallery
+            v-else
             :images="images"
             :current-image="currentImage"
             :product-title="getLocalizedText(product.title)"
@@ -56,11 +97,44 @@
 
           <!-- Right: Compact Purchase Info Card -->
           <div class="rounded-lg border border-border bg-card p-5 text-card-foreground shadow-[var(--ui-shadow-1)] md:p-6">
-            <!-- Category & Tags -->
+            <!-- Brand / Category Badge & Tags -->
             <div
-              v-if="categoryName || (product.tags && product.tags.length > 0)"
-              class="mb-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
+              v-if="currentBadgeMark || categoryName || (product.tags && product.tags.length > 0)"
+              class="mb-2.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
             >
+              <span
+                v-if="currentBadgeMark?.type === 'brand' && brandMark.brand"
+                class="yunyou-brand size-8 shrink-0 md:size-9"
+                :data-brand="brandMark.brand"
+                aria-hidden="true"
+              >
+                <img
+                  :key="currentBadgeMark.src"
+                  :src="currentBadgeMark.src"
+                  alt=""
+                  width="20"
+                  height="20"
+                  decoding="async"
+                  class="size-5 object-contain md:size-[22px]"
+                  @error="handleBadgeMarkError"
+                />
+              </span>
+              <span
+                v-else-if="currentBadgeMark?.type === 'category'"
+                class="inline-grid size-8 shrink-0 place-items-center overflow-hidden rounded-[10px] border border-[var(--yy-brand-edge)] bg-[var(--yy-brand-bg)] md:size-9"
+                aria-hidden="true"
+              >
+                <img
+                  :key="currentBadgeMark.src"
+                  :src="currentBadgeMark.src"
+                  alt=""
+                  width="20"
+                  height="20"
+                  decoding="async"
+                  class="size-5 object-contain md:size-[22px]"
+                  @error="handleBadgeMarkError"
+                />
+              </span>
               <span v-if="categoryName" class="font-medium text-ink-secondary">
                 {{ categoryName }}
               </span>
@@ -263,16 +337,10 @@
                   v-for="sku in activeSkus"
                   :key="sku.id"
                   type="button"
+                  data-yy-action="choice"
                   :aria-pressed="normalizeSkuId(sku.id) === selectedSkuId"
-                  class="flex min-h-11 flex-col items-start gap-1 rounded-md border px-3.5 py-2.5 text-start text-sm transition-[border-color,background-color,color] duration-[var(--ui-duration-fast)] [-webkit-tap-highlight-color:transparent]"
-                  :class="[
-                    normalizeSkuId(sku.id) === selectedSkuId
-                      ? 'border-leaf bg-primary-soft text-foreground ring-1 ring-leaf'
-                      : 'border-input bg-card text-foreground hover:border-hairline-strong hover:bg-secondary',
-                    isSkuPurchasable(sku)
-                      ? 'cursor-pointer'
-                      : 'cursor-not-allowed border-dashed bg-muted text-muted-foreground hover:bg-muted',
-                  ]"
+                  class="flex min-h-11 flex-col items-start gap-1 rounded-md px-3.5 py-2.5 text-start text-sm [-webkit-tap-highlight-color:transparent]"
+                  :class="isSkuPurchasable(sku) ? 'cursor-pointer' : 'cursor-not-allowed border-dashed'"
                   :disabled="!isSkuPurchasable(sku)"
                   @click="selectedSkuId = normalizeSkuId(sku.id)"
                 >
@@ -316,7 +384,8 @@
               <div class="inline-flex items-center rounded-md border border-input bg-card focus-within:border-leaf">
                 <button
                   type="button"
-                  class="flex h-11 w-11 items-center justify-center rounded-l-md text-foreground transition-colors duration-[var(--ui-duration-fast)] hover:bg-secondary focus-visible:relative focus-visible:z-10 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground"
+                  data-yy-action="soft"
+                  class="flex h-11 w-11 cursor-pointer items-center justify-center rounded-l-md text-foreground focus-visible:relative focus-visible:z-10 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring disabled:cursor-not-allowed"
                   :aria-label="t('classic.decreaseQty')"
                   :disabled="quantity <= quantityEffectiveMin"
                   @click="quantity = Math.max(quantityEffectiveMin, quantity - 1)"
@@ -327,14 +396,15 @@
                   :id="quantityInputId"
                   type="text"
                   inputmode="numeric"
-                  class="h-11 w-16 border-x border-input bg-card text-center font-mono text-base font-semibold tabular-nums text-foreground focus-visible:relative focus-visible:z-10 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring sm:text-sm [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                  class="h-11 w-16 cursor-text border-x border-input bg-card text-center font-mono text-base font-semibold tabular-nums text-foreground focus-visible:relative focus-visible:z-10 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring sm:text-sm [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                   :value="quantity"
                   @change="handleQuantityInput($event)"
                   @keydown.enter.prevent="($event.target as HTMLInputElement)?.blur()"
                 />
                 <button
                   type="button"
-                  class="flex h-11 w-11 items-center justify-center rounded-r-md text-foreground transition-colors duration-[var(--ui-duration-fast)] hover:bg-secondary focus-visible:relative focus-visible:z-10 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground"
+                  data-yy-action="soft"
+                  class="flex h-11 w-11 cursor-pointer items-center justify-center rounded-r-md text-foreground focus-visible:relative focus-visible:z-10 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring disabled:cursor-not-allowed"
                   :aria-label="t('classic.increaseQty')"
                   :disabled="quantityEffectiveLimit !== null && quantity >= quantityEffectiveLimit"
                   @click="quantity = quantity + 1"
@@ -353,13 +423,13 @@
                 <AlertDescription class="font-semibold text-warning">{{ purchaseWarning }}</AlertDescription>
               </Alert>
 
-              <div class="rounded-lg bg-summary p-4 text-on-summary shadow-[var(--ui-shadow-1)] md:p-5">
+              <div class="yunyou-stub">
                 <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                   <div class="min-w-0">
-                    <div class="text-xs font-medium text-on-summary/80">
+                    <div data-yy-label class="text-xs font-medium">
                       {{ t('classic.estimatedTotal') }}
                     </div>
-                    <div class="mt-0.5 truncate text-xs text-on-summary/75">
+                    <div data-yy-label class="mt-0.5 truncate text-xs">
                       <template v-if="selectedSku">{{ skuDisplayText(selectedSku) }} × {{ quantity }}</template>
                       <template v-else>{{ t('productDetail.quantity') }} × {{ quantity }}</template>
                     </div>
@@ -368,45 +438,48 @@
                     tabindex="0"
                     role="region"
                     :aria-label="t('classic.estimatedTotal')"
-                    class="max-w-full overflow-x-auto rounded-sm focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-warm"
+                    class="max-w-full overflow-x-auto rounded-sm"
                   >
-                    <span class="font-mono text-2xl font-bold tabular-nums whitespace-nowrap text-warm">
+                    <span data-yy-total class="whitespace-nowrap">
                       {{ estimatedTotalDisplay }}
                     </span>
                   </div>
                 </div>
 
-                <hr class="theme-dashed-divider-summary my-3.5" aria-hidden="true" />
-
-                <Button
-                  v-if="requiresLogin"
-                  type="button"
-                  size="lg"
-                  class="w-full bg-warm font-bold text-warm-foreground hover:bg-warm-hover classic:[&:not(:disabled):not([aria-disabled=true])]:active:bg-warm-active classic:focus-visible:outline-warm"
-                  @click="goLogin"
-                >
-                  {{ t('productDetail.loginToBuy') }}
-                </Button>
-                <div v-else class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div class="yunyou-cut">
                   <Button
-                    type="button"
-                    variant="outline"
-                    size="lg"
-                    class="border-on-summary/35 bg-transparent text-on-summary hover:border-on-summary/60 hover:bg-on-summary/12 hover:text-on-summary classic:bg-transparent classic:hover:bg-on-summary/12 classic:hover:border-on-summary/60 classic:[&:not(:disabled):not([aria-disabled=true])]:active:bg-on-summary/20 classic:focus-visible:outline-warm classic:disabled:border-on-summary/25 classic:disabled:bg-[#234F48] classic:disabled:text-[#B8C8C0]"
-                    :disabled="!canPurchase"
-                    @click="addToCart"
-                  >
-                    {{ t('productDetail.addToCart') }}
-                  </Button>
-                  <Button
+                    v-if="requiresLogin"
                     type="button"
                     size="lg"
-                    class="bg-warm font-bold text-warm-foreground hover:bg-warm-hover classic:[&:not(:disabled):not([aria-disabled=true])]:active:bg-warm-active classic:focus-visible:outline-warm classic:disabled:border-on-summary/25 classic:disabled:bg-[#234F48] classic:disabled:text-[#B8C8C0]"
-                    :disabled="!canPurchase"
-                    @click="buyNow"
+                    data-yy-action="gold"
+                    class="w-full min-h-[48px]"
+                    @click="goLogin"
                   >
-                    {{ t('productDetail.buyNow') }}
+                    {{ t('productDetail.loginToBuy') }}
                   </Button>
+                  <div v-else class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="lg"
+                      data-yy-action="inverse"
+                      class="w-full min-h-[46px]"
+                      :disabled="!canPurchase"
+                      @click="addToCart"
+                    >
+                      {{ t('productDetail.addToCart') }}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="lg"
+                      data-yy-action="gold"
+                      class="w-full min-h-[46px]"
+                      :disabled="!canPurchase"
+                      @click="buyNow"
+                    >
+                      {{ t('productDetail.buyNow') }}
+                    </Button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -522,10 +595,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onUnmounted, useId } from 'vue'
+import { computed, ref, onUnmounted, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowLeft, Check, Lock, Minus, Pencil, Plus, RotateCw, Tag, UserPlus, Zap } from 'lucide-vue-next'
 import { getImageUrl } from '../utils/image'
+import { resolveBrandLogo } from '../utils/brandLogo'
 import { processHtmlForDisplay } from '../utils/content'
 import { resolveSkuStockDisplay } from '../utils/publicStock'
 import { useProductDetail } from '../composables/useProductDetail'
@@ -587,6 +661,67 @@ const {
   mobileBarShowProductPromotionPrice, mobileBarProductPromotionPriceDisplay, mobileBarProductPriceDisplay,
 } = useProductDetail({ onLoaded: () => setupMobileBarObserver() })
 
+// Brand & category icon fallback queue (category icon -> official brand logo -> collapse / gallery fallback)
+type DetailMarkCandidate = { src: string; type: 'category' | 'brand' }
+
+const brandMark = computed(() => resolveBrandLogo(product.value, getLocalizedText))
+
+const detailMarkCandidates = computed<DetailMarkCandidate[]>(() => {
+  const list: DetailMarkCandidate[] = []
+  const seen = new Set<string>()
+  const push = (src: string, type: DetailMarkCandidate['type']) => {
+    if (!src || seen.has(src)) return
+    seen.add(src)
+    list.push({ src, type })
+  }
+  push(brandMark.value.iconSrc, 'category')
+  push(brandMark.value.logoSrc, 'brand')
+  return list
+})
+
+const badgeMarkIdx = ref(0)
+const badgeMarkExhausted = ref(false)
+const heroMarkIdx = ref(0)
+const heroMarkExhausted = ref(false)
+
+watch(
+  () => [
+    product.value?.id,
+    product.value?.slug,
+    detailMarkCandidates.value.map((item) => `${item.type}:${item.src}`).join('|'),
+  ],
+  () => {
+    badgeMarkIdx.value = 0
+    badgeMarkExhausted.value = false
+    heroMarkIdx.value = 0
+    heroMarkExhausted.value = false
+  },
+)
+
+const currentBadgeMark = computed(() =>
+  badgeMarkExhausted.value ? null : (detailMarkCandidates.value[badgeMarkIdx.value] ?? null),
+)
+
+const currentHeroMark = computed(() =>
+  heroMarkExhausted.value ? null : (detailMarkCandidates.value[heroMarkIdx.value] ?? null),
+)
+
+const handleBadgeMarkError = () => {
+  if (badgeMarkIdx.value < detailMarkCandidates.value.length - 1) {
+    badgeMarkIdx.value += 1
+  } else {
+    badgeMarkExhausted.value = true
+  }
+}
+
+const handleHeroMarkError = () => {
+  if (heroMarkIdx.value < detailMarkCandidates.value.length - 1) {
+    heroMarkIdx.value += 1
+  } else {
+    heroMarkExhausted.value = true
+  }
+}
+
 // Semantic token classes for SKU stock badge (replaces legacy slate/rose/amber/emerald classes)
 const getSemanticSkuStockClass = (sku: any) => {
   const display = resolveSkuStockDisplay(product.value, sku)
@@ -632,6 +767,10 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.detail-brand-stage {
+  background: linear-gradient(108deg in srgb, var(--yy-mint) 30%, var(--yy-wash-end) 100%);
+}
+
 .related-post-card {
   transition:
     border-color var(--ui-duration-panel, 220ms) var(--ui-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
@@ -643,14 +782,12 @@ onUnmounted(() => {
   transition: transform var(--ui-duration-slow, 320ms) var(--ui-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .related-post-card:hover {
-    border-color: var(--ui-border-strong);
-    box-shadow: var(--ui-shadow-2);
-  }
+.related-post-card:hover {
+  border-color: var(--ui-leaf);
+  box-shadow: var(--ui-shadow-2);
 }
 
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+@media (prefers-reduced-motion: no-preference) {
   .related-post-card:hover {
     transform: translateY(-2px);
   }

@@ -1,6 +1,8 @@
 <template>
-  <div class="space-y-6">
-    <div class="rounded-2xl border border-border bg-card p-5 shadow-sm classic:rounded-lg classic:shadow-[var(--ui-shadow-1)] sm:p-6">
+  <div class="space-y-6 classic:space-y-[var(--yy-space)]">
+    <div
+      class="yunyou-ticket-panel rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6 classic:rounded-[14px] classic:border-[var(--yy-edge)] classic:bg-[var(--yy-panel)] classic:p-[var(--yy-block)_var(--yy-pad)] classic:sm:p-[var(--yy-block)_var(--yy-pad)] classic:shadow-[var(--yy-lift)]"
+    >
       <PanelHeading :title="t('personalCenter.giftCard.title')" :description="t('personalCenter.giftCard.subtitle')" :icon="Gift">
         <template #actions>
           <Badge variant="accent" size="sm">{{ t('personalCenter.tabs.giftCard') }}</Badge>
@@ -13,7 +15,7 @@
 
       <div
         v-if="lastRedeem"
-        class="mb-6 rounded-lg border border-success/30 bg-success-soft p-4"
+        class="mb-6 rounded-lg border border-success/30 bg-success-soft p-4 classic:rounded-[12px] classic:border-dashed classic:border-[var(--yy-control)] classic:bg-[var(--yy-mint)]"
         role="status"
       >
         <div class="flex items-start gap-3">
@@ -40,20 +42,25 @@
         </div>
       </div>
 
-      <form class="max-w-[496px] space-y-4" @submit.prevent="submitRedeem">
+      <form class="max-w-[496px] space-y-4 classic:max-w-none" @submit.prevent="submitRedeem">
         <div>
-          <Label class="mb-2 block text-sm font-semibold">{{ t('personalCenter.giftCard.codeLabel') }}</Label>
+          <Label class="mb-2 block text-sm font-semibold classic:mb-1.5 classic:text-[14px] classic:leading-[20px]">
+            {{ t('personalCenter.giftCard.codeLabel') }}
+          </Label>
           <Input
             v-model="redeemForm.code"
             type="text"
             maxlength="80"
             autocomplete="off"
             :placeholder="t('personalCenter.giftCard.codePlaceholder')"
-            class="min-h-11 font-mono text-base sm:text-sm"
+            class="min-h-11 font-mono text-base sm:text-sm classic:h-12 classic:min-h-12 classic:max-w-[496px] classic:rounded-[9px] classic:text-[16px] classic:sm:text-[16px]"
           />
         </div>
 
-        <div v-if="redeemCaptchaEnabled" class="rounded-md border border-border bg-secondary/40 px-4 py-3">
+        <div
+          v-if="redeemCaptchaEnabled"
+          class="rounded-md border border-border bg-secondary/40 px-4 py-3 classic:rounded-[10px] classic:border-[var(--yy-edge)] classic:bg-secondary/50"
+        >
           <p class="text-xs font-semibold text-ink-secondary">{{ t('auth.common.captchaLabel') }}</p>
           <div class="mt-2">
             <ImageCaptcha
@@ -72,11 +79,18 @@
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-3 pt-1">
-          <Button type="submit" :disabled="submitting" class="min-h-11 px-5 font-semibold">
+        <div class="flex flex-wrap items-center gap-3 pt-1 classic:border-t classic:border-dashed classic:border-[var(--yy-rule)] classic:pt-4">
+          <Button type="submit" :disabled="submitting" class="min-h-11 px-5 font-semibold classic:min-h-[46px] classic:rounded-[10px]">
             {{ submitting ? t('personalCenter.giftCard.redeeming') : t('personalCenter.giftCard.redeemButton') }}
           </Button>
-          <Button type="button" variant="outline" :disabled="submitting" class="min-h-11 font-semibold" @click="resetForm">
+          <Button
+            type="button"
+            variant="outline"
+            data-yy-action="soft"
+            :disabled="submitting"
+            class="min-h-11 font-semibold classic:min-h-[46px] classic:rounded-[10px]"
+            @click="resetForm"
+          >
             {{ t('personalCenter.giftCard.resetButton') }}
           </Button>
         </div>

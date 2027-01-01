@@ -1,33 +1,38 @@
 <template>
   <section
     v-if="manualFormProducts.length"
-    class="rounded-2xl border border-border bg-card p-5 text-card-foreground md:p-6 classic:rounded-lg classic:shadow-[var(--ui-shadow-1)]"
+    class="yunyou-ticket-panel yunyou-segment rounded-2xl border border-border bg-card p-5 text-card-foreground md:p-6 classic:rounded-[14px] classic:border-[var(--yy-edge)] classic:bg-[var(--yy-panel)] classic:px-[var(--yy-pad)] classic:py-[var(--yy-block)] classic:md:px-[var(--yy-pad)] classic:md:py-[var(--yy-block)] classic:text-[var(--yy-ink)] classic:shadow-[var(--yy-lift)]"
   >
-    <h2 class="text-lg font-bold text-foreground">{{ t('checkout.manualFormTitle') }}</h2>
-    <p class="mt-1.5 text-sm text-ink-secondary">{{ t('checkout.manualFormTip') }}</p>
-    <div class="mt-5 space-y-5">
+    <h2 class="text-lg font-bold text-foreground classic:text-[16px] classic:leading-[22px] classic:md:text-[18px] classic:md:leading-[25px]">
+      <span class="yunyou-kicker" data-heading>{{ t('checkout.manualFormTitle') }}</span>
+    </h2>
+    <p class="mt-1.5 text-sm text-ink-secondary classic:leading-[22px]">{{ t('checkout.manualFormTip') }}</p>
+    <div class="mt-5 space-y-5 classic:mt-4 classic:space-y-0">
       <div
-        v-for="manualItem in manualFormProducts"
+        v-for="(manualItem, idx) in manualFormProducts"
         :key="manualItem.itemKey"
-        class="rounded-xl border border-border bg-secondary p-4 classic:rounded-md"
+        class="rounded-xl border border-border bg-secondary p-4 classic:rounded-none classic:border-0 classic:bg-transparent classic:p-0"
+        :class="idx > 0 ? 'classic:mt-4 classic:border-t classic:border-dashed classic:border-[var(--yy-rule)] classic:pt-4' : ''"
       >
-        <h3 class="mb-4 text-base font-semibold text-foreground [overflow-wrap:anywhere]">{{ manualItemTitle(manualItem) }}</h3>
+        <h3 class="mb-4 text-base font-semibold text-foreground [overflow-wrap:anywhere] classic:text-[15px] classic:font-bold classic:leading-[21px]">
+          {{ manualItemTitle(manualItem) }}
+        </h3>
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div
             v-for="field in manualItem.fields"
             :key="`${manualItem.itemKey}-${field.key}`"
-            class="min-w-0 space-y-2"
+            class="min-w-0 space-y-2 classic:space-y-1.5"
             :class="field.type === 'textarea' ? 'md:col-span-2' : ''"
           >
             <label
               v-if="field.type !== 'radio' && field.type !== 'checkbox'"
               :for="fieldDomId(manualItem.itemKey, field.key)"
-              class="block text-sm font-semibold text-foreground"
+              class="block text-sm font-semibold text-foreground classic:leading-[20px]"
             >
               {{ getManualFieldLabel(field) }}
               <span v-if="field.required" class="ml-1 text-danger" aria-hidden="true">*</span>
             </label>
-            <div v-else class="block text-sm font-semibold text-foreground">
+            <div v-else class="block text-sm font-semibold text-foreground classic:leading-[20px]">
               {{ getManualFieldLabel(field) }}
               <span v-if="field.required" class="ml-1 text-danger" aria-hidden="true">*</span>
             </div>
@@ -38,6 +43,7 @@
               :model-value="getFieldValue(manualItem.itemKey, field.key)"
               @update:model-value="updateFieldValue(manualItem.itemKey, field.key, $event)"
               rows="3"
+              class="classic:rounded-[9px] classic:border-[var(--yy-control)] classic:px-3 classic:text-base classic:md:text-sm"
               :placeholder="getManualFieldPlaceholder(field)"
               :aria-invalid="hasFieldError(manualItem.itemKey, field.key) ? 'true' : undefined"
               :aria-describedby="hasFieldError(manualItem.itemKey, field.key) ? fieldErrorId(manualItem.itemKey, field.key) : undefined"
@@ -50,7 +56,7 @@
               @change="updateFieldValue(manualItem.itemKey, field.key, ($event.target as HTMLSelectElement).value)"
               :class="[
                 selectClass,
-                hasFieldError(manualItem.itemKey, field.key) ? 'border-danger' : '',
+                hasFieldError(manualItem.itemKey, field.key) ? 'border-danger classic:border-danger' : '',
               ]"
               :aria-invalid="hasFieldError(manualItem.itemKey, field.key) ? 'true' : undefined"
               :aria-describedby="hasFieldError(manualItem.itemKey, field.key) ? fieldErrorId(manualItem.itemKey, field.key) : undefined"
@@ -63,13 +69,17 @@
               v-else-if="field.type === 'radio'"
               role="radiogroup"
               :aria-label="getManualFieldLabel(field)"
-              class="space-y-1 rounded-md border bg-card p-2"
-              :class="hasFieldError(manualItem.itemKey, field.key) ? 'border-danger' : 'border-input'"
+              class="space-y-1 rounded-md border bg-card p-2 classic:space-y-1.5 classic:rounded-[9px]"
+              :class="hasFieldError(manualItem.itemKey, field.key) ? 'border-danger classic:border-danger' : 'border-input classic:border-[var(--yy-control)]'"
             >
               <label
                 v-for="option in field.options"
                 :key="option"
-                class="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-2 text-sm text-foreground transition-colors hover:bg-secondary"
+                :data-selected="getFieldValue(manualItem.itemKey, field.key) === option ? 'true' : undefined"
+                class="yy-manual-option flex min-h-11 cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-2 text-sm text-foreground transition-colors hover:bg-secondary classic:rounded-[7px]"
+                :class="getFieldValue(manualItem.itemKey, field.key) === option
+                  ? 'classic:bg-[var(--yy-mint)] classic:font-semibold classic:text-[var(--yy-ink)] classic:shadow-[inset_0_0_0_1px_var(--yy-leaf)]'
+                  : ''"
               >
                 <input
                   :checked="getFieldValue(manualItem.itemKey, field.key) === option"
@@ -87,13 +97,17 @@
               v-else-if="field.type === 'checkbox'"
               role="group"
               :aria-label="getManualFieldLabel(field)"
-              class="space-y-1 rounded-md border bg-card p-2"
-              :class="hasFieldError(manualItem.itemKey, field.key) ? 'border-danger' : 'border-input'"
+              class="space-y-1 rounded-md border bg-card p-2 classic:space-y-1.5 classic:rounded-[9px]"
+              :class="hasFieldError(manualItem.itemKey, field.key) ? 'border-danger classic:border-danger' : 'border-input classic:border-[var(--yy-control)]'"
             >
               <label
                 v-for="option in field.options"
                 :key="option"
-                class="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-2 text-sm text-foreground transition-colors hover:bg-secondary"
+                :data-selected="isCheckboxChecked(manualItem.itemKey, field.key, option) ? 'true' : undefined"
+                class="yy-manual-option flex min-h-11 cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-2 text-sm text-foreground transition-colors hover:bg-secondary classic:rounded-[7px]"
+                :class="isCheckboxChecked(manualItem.itemKey, field.key, option)
+                  ? 'classic:bg-[var(--yy-mint)] classic:font-semibold classic:text-[var(--yy-ink)] classic:shadow-[inset_0_0_0_1px_var(--yy-leaf)]'
+                  : ''"
               >
                 <input
                   :checked="isCheckboxChecked(manualItem.itemKey, field.key, option)"
@@ -112,6 +126,7 @@
               :model-value="getFieldValue(manualItem.itemKey, field.key)"
               @update:model-value="updateFieldValue(manualItem.itemKey, field.key, $event)"
               :type="field.type === 'number' ? 'number' : field.type === 'email' ? 'email' : field.type === 'phone' ? 'tel' : 'text'"
+              class="classic:h-auto classic:min-h-[46px] classic:rounded-[9px] classic:border-[var(--yy-control)] classic:px-3 classic:text-base classic:md:text-sm"
               :placeholder="getManualFieldPlaceholder(field)"
               :aria-invalid="hasFieldError(manualItem.itemKey, field.key) ? 'true' : undefined"
               :aria-describedby="hasFieldError(manualItem.itemKey, field.key) ? fieldErrorId(manualItem.itemKey, field.key) : undefined"
@@ -121,7 +136,7 @@
               v-if="hasFieldError(manualItem.itemKey, field.key)"
               :id="fieldErrorId(manualItem.itemKey, field.key)"
               role="alert"
-              class="mt-1.5 text-xs font-medium text-danger"
+              class="mt-1.5 text-xs font-medium text-danger classic:leading-[19px]"
             >
               {{ manualFieldError(manualItem.itemKey, field.key) }}
             </p>
@@ -139,7 +154,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 
 const selectClass =
-  'block h-11 min-h-11 w-full min-w-0 max-w-full rounded-md border border-input bg-card px-3 py-2 text-base md:text-sm text-foreground transition-colors duration-[var(--ui-duration-fast)] hover:border-leaf focus-visible:border-leaf focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/15 classic:focus-visible:ring-0 classic:focus-visible:outline-solid classic:focus-visible:outline-2 classic:focus-visible:outline-offset-[3px] classic:focus-visible:outline-ring'
+  'yy-manual-select block h-11 min-h-11 w-full min-w-0 max-w-full rounded-md border border-input bg-card px-3 py-2 text-base md:text-sm text-foreground transition-colors duration-[var(--ui-duration-fast)] hover:border-leaf focus-visible:border-leaf focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/15 classic:h-auto classic:min-h-[46px] classic:rounded-[9px] classic:border-[var(--yy-control)] classic:px-3 classic:text-base classic:md:text-sm classic:focus-visible:ring-0 classic:focus-visible:outline-solid classic:focus-visible:outline-2 classic:focus-visible:outline-offset-[3px] classic:focus-visible:outline-ring'
 
 interface ManualFormField {
   key: string
@@ -222,3 +237,12 @@ const toggleCheckboxValue = (itemKey: string, fieldKey: string, option: string, 
   updateFieldValue(itemKey, fieldKey, list)
 }
 </script>
+
+<style scoped>
+.classic-ui .yy-manual-option:not([data-selected="true"]):hover {
+  background-color: var(--ui-bg-soft);
+}
+.classic-ui .yy-manual-select:not(:disabled):hover {
+  border-color: var(--yy-leaf);
+}
+</style>

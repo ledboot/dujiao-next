@@ -1,7 +1,15 @@
 <template>
-  <div class="space-y-6">
-    <div class="rounded-2xl border border-border bg-card p-5 shadow-sm classic:rounded-lg classic:shadow-[var(--ui-shadow-1)] sm:p-6">
-      <PanelHeading :title="t('personalCenter.apiPanel.title')" :description="t('personalCenter.apiPanel.subtitle')" :icon="Key">
+  <div class="space-y-6 classic:space-y-[var(--yy-space)]">
+    <div
+      class="yunyou-ticket-panel rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6 classic:rounded-[14px] classic:border-[var(--yy-edge)] classic:bg-[var(--yy-panel)] classic:p-[var(--yy-block)_var(--yy-pad)] classic:sm:p-[var(--yy-block)_var(--yy-pad)] classic:shadow-[var(--yy-lift)]"
+    >
+      <PanelHeading
+        ref="panelHeadingRef"
+        :tabindex="isClassicUi ? -1 : undefined"
+        :title="t('personalCenter.apiPanel.title')"
+        :description="t('personalCenter.apiPanel.subtitle')"
+        :icon="Key"
+      >
         <template #actions>
           <Badge variant="accent" size="sm">{{ t('personalCenter.tabs.api') }}</Badge>
         </template>
@@ -17,17 +25,17 @@
       </div>
 
       <!-- No credential / null -->
-      <div v-else-if="!credential" class="rounded-md border border-dashed border-hairline-strong p-5">
+      <div v-else-if="!credential" class="rounded-md border border-dashed border-hairline-strong p-5 classic:rounded-[12px] classic:border-[var(--yy-rule)]">
         <p class="text-sm text-ink-secondary">
           {{ t('personalCenter.apiPanel.noCredential') }}
         </p>
-        <Button type="button" :disabled="submitting" class="mt-4 min-h-11 font-semibold" @click="handleApply">
+        <Button type="button" :disabled="submitting" class="mt-4 min-h-11 font-semibold classic:min-h-[46px] classic:rounded-[10px]" @click="handleApply">
           {{ submitting ? t('personalCenter.apiPanel.applying') : t('personalCenter.apiPanel.apply') }}
         </Button>
       </div>
 
       <!-- Pending review -->
-      <div v-else-if="credential.status === 'pending_review'" class="rounded-md border border-dashed border-hairline-strong p-5">
+      <div v-else-if="credential.status === 'pending_review'" class="rounded-md border border-dashed border-hairline-strong p-5 classic:rounded-[12px] classic:border-[var(--yy-rule)]">
         <div class="flex items-start gap-3">
           <div class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-warning-soft text-warning" aria-hidden="true">
             <AlertTriangle class="h-4 w-4" />
@@ -40,7 +48,7 @@
       </div>
 
       <!-- Rejected -->
-      <div v-else-if="credential.status === 'rejected'" class="rounded-md border border-dashed border-hairline-strong p-5">
+      <div v-else-if="credential.status === 'rejected'" class="rounded-md border border-dashed border-hairline-strong p-5 classic:rounded-[12px] classic:border-[var(--yy-rule)]">
         <div class="flex items-start gap-3">
           <div class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-danger-soft text-danger" aria-hidden="true">
             <XCircle class="h-4 w-4" />
@@ -50,7 +58,7 @@
             <p v-if="credential.reject_reason" class="mt-1 text-sm text-ink-secondary [overflow-wrap:anywhere]">
               {{ t('personalCenter.apiPanel.rejectReason', { reason: credential.reject_reason }) }}
             </p>
-            <Button type="button" :disabled="submitting" class="mt-4 min-h-11 font-semibold" @click="handleApply">
+            <Button type="button" :disabled="submitting" class="mt-4 min-h-11 font-semibold classic:min-h-[46px] classic:rounded-[10px]" @click="handleApply">
               {{ submitting ? t('personalCenter.apiPanel.applying') : t('personalCenter.apiPanel.reapply') }}
             </Button>
           </div>
@@ -63,7 +71,7 @@
           <!-- First-time notice: secret never viewed -->
           <div
             v-if="!hasViewedSecret && !newSecret"
-            class="rounded-md border border-info/30 bg-info-soft p-4"
+            class="rounded-md border border-info/30 bg-info-soft p-4 classic:rounded-[12px]"
           >
             <div class="flex items-start gap-3">
               <div class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-info text-primary-foreground" aria-hidden="true">
@@ -77,7 +85,7 @@
                 <Button
                   type="button"
                   :disabled="submitting"
-                  class="mt-3 min-h-11 font-semibold"
+                  class="mt-3 min-h-11 font-semibold classic:min-h-[46px] classic:rounded-[10px]"
                   @click="handleFirstGenerate"
                 >
                   {{ submitting ? t('personalCenter.apiPanel.regenerating') : t('personalCenter.apiPanel.generateSecret') }}
@@ -87,26 +95,34 @@
           </div>
 
           <!-- API Key -->
-          <div class="rounded-md border border-border bg-card p-4">
+          <div class="rounded-md border border-border bg-card p-4 classic:rounded-[10px] classic:border-[var(--yy-edge)]">
             <div class="text-xs font-medium text-muted-foreground">{{ t('classic.apiKey') }}</div>
-            <div class="mt-2 flex flex-col items-start gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-              <span class="max-w-full rounded-sm border border-border bg-secondary px-2.5 py-1.5 font-mono text-sm text-foreground [overflow-wrap:anywhere]">
+            <div class="mt-2 flex flex-col items-start gap-2 sm:flex-row sm:flex-wrap sm:items-center classic:sm:justify-between">
+              <span class="max-w-full rounded-sm border border-border bg-secondary px-2.5 py-1.5 font-mono text-sm text-foreground [overflow-wrap:anywhere] classic:rounded-[8px] classic:border-[var(--yy-edge)]">
                 {{ credential.api_key || '-' }}
               </span>
-              <Button type="button" variant="outline" size="sm" @click="copyToClipboard(credential.api_key || '')">
+              <Button type="button" variant="outline" size="sm" data-yy-action="soft" @click="copyToClipboard(credential.api_key || '')">
                 {{ t('personalCenter.apiPanel.copy') }}
               </Button>
             </div>
           </div>
 
           <!-- API Secret -->
-          <div class="rounded-md border border-border bg-card p-4">
+          <div class="rounded-md border border-border bg-card p-4 classic:rounded-[10px] classic:border-[var(--yy-edge)]">
             <div class="text-xs font-medium text-muted-foreground">{{ t('classic.apiSecret') }}</div>
-            <div class="mt-2 flex flex-col items-start gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-              <span class="max-w-full rounded-sm border border-border bg-secondary px-2.5 py-1.5 font-mono text-sm text-foreground [overflow-wrap:anywhere]">
+            <div class="mt-2 flex flex-col items-start gap-2 sm:flex-row sm:flex-wrap sm:items-center classic:sm:justify-between">
+              <span class="max-w-full rounded-sm border border-border bg-secondary px-2.5 py-1.5 font-mono text-sm text-foreground [overflow-wrap:anywhere] classic:rounded-[8px] classic:border-[var(--yy-edge)]">
                 {{ maskedSecret }}
               </span>
-              <Button type="button" variant="outline" size="sm" :disabled="submitting" @click="handleRegenerate">
+              <Button
+                ref="regenerateBtnRef"
+                type="button"
+                variant="outline"
+                size="sm"
+                data-yy-action="soft"
+                :disabled="submitting"
+                @click="handleRegenerate"
+              >
                 {{ t('personalCenter.apiPanel.regenerate') }}
               </Button>
             </div>
@@ -118,7 +134,7 @@
           <!-- Newly generated secret (shown once) -->
           <div
             v-if="newSecret"
-            class="rounded-md border border-success/30 bg-success-soft p-4"
+            class="rounded-md border border-success/30 bg-success-soft p-4 classic:rounded-[12px] classic:border-[var(--yy-edge)] classic:bg-[var(--yy-panel)]"
             role="status"
           >
             <div class="flex items-start gap-3">
@@ -130,14 +146,18 @@
                 <p class="mt-1 text-xs text-ink-secondary">
                   {{ t('personalCenter.apiPanel.newSecretWarning') }}
                 </p>
-                <div class="mt-3 flex flex-col items-start gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-                  <span class="max-w-full select-all rounded-sm border border-success/30 bg-card px-2.5 py-1.5 font-mono text-sm text-foreground [overflow-wrap:anywhere]">
+                <div class="yunyou-code-vault mt-3 flex flex-col items-start gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                  <code
+                    data-yy-code
+                    class="max-w-full select-all rounded-sm border border-success/30 bg-card px-2.5 py-1.5 font-mono text-sm text-foreground [overflow-wrap:anywhere] classic:border-0 classic:bg-transparent classic:p-0"
+                  >
                     {{ newSecret }}
-                  </span>
+                  </code>
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
+                    data-yy-action="soft"
                     @click="copyToClipboard(newSecret)"
                   >
                     {{ t('personalCenter.apiPanel.copySecret') }}
@@ -148,7 +168,7 @@
           </div>
 
           <!-- Enable / Disable toggle -->
-          <div class="rounded-md border border-border bg-card p-4">
+          <div class="rounded-md border border-border bg-card p-4 classic:rounded-[10px] classic:border-[var(--yy-edge)]">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div class="min-w-0">
                 <div class="text-sm font-semibold text-foreground">{{ t('personalCenter.apiPanel.statusLabel') }}</div>
@@ -185,22 +205,59 @@
         <Transition name="fade">
           <div
             v-if="showConfirm"
-            role="dialog"
-            aria-modal="true"
-            :aria-label="t('personalCenter.apiPanel.regenerateTitle')"
-            class="fixed inset-0 z-[110] flex items-center justify-center bg-[var(--ui-scrim)] px-4"
-            @click.self="showConfirm = false"
+            class="fixed inset-0 z-[110] flex items-center justify-center bg-[var(--ui-scrim)] px-4 classic:p-3"
+            :class="{ 'classic-ui': isClassicUi }"
+            @click.self="closeConfirm"
           >
-            <div class="w-full max-w-[448px] rounded-xl border border-border bg-card p-6 shadow-[var(--ui-shadow-3)]">
-              <h3 class="text-lg font-bold text-foreground">{{ t('personalCenter.apiPanel.regenerateTitle') }}</h3>
-              <p class="mt-2 text-sm text-ink-secondary">
-                {{ t('personalCenter.apiPanel.regenerateDesc') }}
-              </p>
-              <div class="mt-5 flex flex-wrap justify-end gap-2.5">
-                <Button type="button" variant="outline" class="min-h-11 font-semibold" @click="showConfirm = false">
+            <div
+              ref="confirmDialogRef"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="api-regenerate-title"
+              class="yunyou-modal w-full max-w-[448px] rounded-xl border border-border bg-card p-6 shadow-[var(--ui-shadow-3)] classic:max-h-[min(86dvh,680px)] classic:w-full classic:max-w-[min(440px,100%)] classic:gap-0 classic:rounded-[16px] classic:border-[var(--yy-edge)] classic:bg-[var(--yy-paper)] classic:p-0 classic:text-[var(--yy-ink)] classic:shadow-[var(--yy-modal-shadow)]"
+              :style="isClassicUi ? { '--yy-dialog-w': '440px' } : undefined"
+            >
+              <span class="yunyou-tape hidden classic:block" aria-hidden="true" />
+              <div class="contents classic:flex classic:items-center classic:justify-between classic:gap-3 yunyou-header-band classic:px-4 classic:py-3.5 classic:md:px-[23px] classic:md:py-[19px]">
+                <h3
+                  id="api-regenerate-title"
+                  class="text-lg font-bold text-foreground classic:min-w-0 classic:flex-1 classic:text-[18px] classic:font-[750] classic:leading-[26px] classic:md:text-[20px] classic:md:leading-[29px]"
+                >
+                  <span class="yunyou-kicker" data-heading>{{ t('personalCenter.apiPanel.regenerateTitle') }}</span>
+                </h3>
+                <button
+                  v-if="isClassicUi"
+                  type="button"
+                  class="yunyou-close-btn"
+                  :aria-label="t('classic.close')"
+                  @click="closeConfirm"
+                >
+                  <X class="size-[18px]" :stroke-width="2" aria-hidden="true" />
+                </button>
+              </div>
+              <div class="yunyou-modal-body mt-2 classic:mt-0 classic:p-4 classic:md:px-[23px] classic:md:py-5">
+                <p class="text-sm text-ink-secondary classic:text-[14px] classic:leading-[24px]">
+                  {{ t('personalCenter.apiPanel.regenerateDesc') }}
+                </p>
+              </div>
+              <div class="yunyou-modal-foot mt-5 flex flex-wrap justify-end gap-2.5 classic:mt-0 classic:gap-[10px] classic:border-t classic:border-dashed classic:border-[var(--yy-rule)] classic:px-4 classic:pt-3.5 classic:pb-[calc(14px+var(--ui-safe-b,0px))] classic:md:px-[23px] classic:md:py-4">
+                <Button
+                  ref="cancelConfirmBtnRef"
+                  type="button"
+                  variant="outline"
+                  data-yy-action="soft"
+                  class="min-h-11 font-semibold classic:min-h-[46px] classic:rounded-[10px]"
+                  @click="closeConfirm"
+                >
                   {{ t('personalCenter.apiPanel.cancel') }}
                 </Button>
-                <Button type="button" variant="destructive" :disabled="submitting" class="min-h-11 font-semibold" @click="confirmRegenerate">
+                <Button
+                  type="button"
+                  variant="destructive"
+                  :disabled="submitting"
+                  class="min-h-11 font-semibold classic:min-h-[46px] classic:rounded-[10px]"
+                  @click="confirmRegenerate"
+                >
                   {{ submitting ? t('personalCenter.apiPanel.regenerating') : t('personalCenter.apiPanel.regenerateConfirm') }}
                 </Button>
               </div>
@@ -213,17 +270,21 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { getActiveTemplate } from '@/templates/registry'
 import { apiCredentialAPI } from '../../api'
 import { pageAlertVariant, pageAlertToneClass, type PageAlert } from '../../utils/alerts'
-import { AlertTriangle, XCircle, Info, Check, Key } from 'lucide-vue-next'
+import { AlertTriangle, XCircle, Info, Check, Key, X } from 'lucide-vue-next'
 import PanelHeading from '../../components/shared/PanelHeading.vue'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 
 const { t } = useI18n()
+const route = useRoute()
+const isClassicUi = computed(() => getActiveTemplate() === 'classic' || route.meta.resellerConsole === true)
 
 interface CredentialData {
   id: number
@@ -243,6 +304,151 @@ const panelAlert = ref<PageAlert | null>(null)
 const newSecret = ref('')
 const showConfirm = ref(false)
 const hasViewedSecret = ref(false)
+
+const panelHeadingRef = ref<{ $el?: HTMLElement } | null>(null)
+const regenerateBtnRef = ref<{ $el?: HTMLElement } | null>(null)
+const confirmDialogRef = ref<HTMLElement | null>(null)
+const cancelConfirmBtnRef = ref<{ $el?: HTMLElement } | null>(null)
+let previousActiveElement: HTMLElement | null = null
+let isConfirmModalManaged = false
+let didLockBodyScroll = false
+let previousBodyOverflow = ''
+let isUnmounted = false
+
+const isVisibleFocusable = (el: HTMLElement): boolean => {
+  if (
+    el.hasAttribute('disabled') ||
+    ('disabled' in el && Boolean((el as HTMLButtonElement).disabled)) ||
+    el.getAttribute('aria-disabled') === 'true' ||
+    el.getAttribute('aria-hidden') === 'true'
+  ) {
+    return false
+  }
+  if (el.closest('[inert], [aria-hidden="true"]')) return false
+  if (typeof window === 'undefined') return true
+  const style = window.getComputedStyle(el)
+  if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') {
+    return false
+  }
+  return el.getClientRects().length > 0
+}
+
+const canRestoreFocus = (el: HTMLElement | null): el is HTMLElement => {
+  if (!el || !el.isConnected) return false
+  if (typeof document !== 'undefined' && (el === document.body || el === document.documentElement)) {
+    return false
+  }
+  return isVisibleFocusable(el)
+}
+
+const acquireBodyScrollLock = () => {
+  if (didLockBodyScroll || typeof document === 'undefined') return
+  previousBodyOverflow = document.body.style.overflow
+  document.body.style.overflow = 'hidden'
+  didLockBodyScroll = true
+}
+
+const releaseBodyScrollLock = () => {
+  if (!didLockBodyScroll || typeof document === 'undefined') return
+  document.body.style.overflow = previousBodyOverflow
+  previousBodyOverflow = ''
+  didLockBodyScroll = false
+}
+
+const restoreConfirmFocus = () => {
+  const target = previousActiveElement
+  previousActiveElement = null
+  if (canRestoreFocus(target)) {
+    target.focus()
+    if (typeof document === 'undefined' || document.activeElement === target) {
+      return
+    }
+  }
+  const regenerateEl = regenerateBtnRef.value?.$el ?? null
+  if (canRestoreFocus(regenerateEl)) {
+    regenerateEl.focus()
+    if (typeof document === 'undefined' || document.activeElement === regenerateEl) {
+      return
+    }
+  }
+  const headingEl = panelHeadingRef.value?.$el
+  if (headingEl instanceof HTMLElement && headingEl.isConnected && headingEl.getClientRects().length > 0) {
+    headingEl.focus()
+  }
+}
+
+const getConfirmFocusables = () => {
+  if (!confirmDialogRef.value) return []
+  return Array.from(
+    confirmDialogRef.value.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    ),
+  ).filter(isVisibleFocusable)
+}
+
+const closeConfirm = () => {
+  if (submitting.value) return
+  showConfirm.value = false
+}
+
+const onConfirmKeydown = (e: KeyboardEvent) => {
+  if (e.key === 'Escape') {
+    closeConfirm()
+    return
+  }
+  if (e.key !== 'Tab') return
+  const focusables = getConfirmFocusables()
+  if (focusables.length === 0) {
+    e.preventDefault()
+    return
+  }
+  const first = focusables[0]
+  const last = focusables[focusables.length - 1]
+  const active = document.activeElement as HTMLElement | null
+  const activeIndex = active ? focusables.indexOf(active) : -1
+  if (e.shiftKey) {
+    if (activeIndex <= 0) {
+      e.preventDefault()
+      last?.focus()
+    }
+  } else if (activeIndex === -1 || activeIndex >= focusables.length - 1) {
+    e.preventDefault()
+    first?.focus()
+  }
+}
+
+watch(showConfirm, async (isOpen) => {
+  if (isOpen) {
+    if (!isClassicUi.value) return
+    isConfirmModalManaged = true
+    previousActiveElement = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    document.addEventListener('keydown', onConfirmKeydown)
+    acquireBodyScrollLock()
+    await nextTick()
+    if (isUnmounted || !isConfirmModalManaged || !showConfirm.value) return
+    if (cancelConfirmBtnRef.value?.$el && isVisibleFocusable(cancelConfirmBtnRef.value.$el)) {
+      cancelConfirmBtnRef.value.$el.focus()
+    } else {
+      getConfirmFocusables()[0]?.focus()
+    }
+  } else if (isConfirmModalManaged) {
+    isConfirmModalManaged = false
+    document.removeEventListener('keydown', onConfirmKeydown)
+    releaseBodyScrollLock()
+    await nextTick()
+    if (isUnmounted || showConfirm.value) return
+    restoreConfirmFocus()
+  }
+})
+
+watch(isClassicUi, (classic) => {
+  if (!classic && isConfirmModalManaged) {
+    isConfirmModalManaged = false
+    document.removeEventListener('keydown', onConfirmKeydown)
+    releaseBodyScrollLock()
+    previousActiveElement = null
+  }
+})
 
 const maskedSecret = computed(() => {
   if (credential.value?.api_secret_masked) {
@@ -402,6 +608,19 @@ const copyToClipboard = async (text: string) => {
 
 onMounted(() => {
   loadCredential()
+})
+
+onBeforeUnmount(() => {
+  isUnmounted = true
+  if (isConfirmModalManaged) {
+    isConfirmModalManaged = false
+    document.removeEventListener('keydown', onConfirmKeydown)
+    releaseBodyScrollLock()
+    if (canRestoreFocus(previousActiveElement)) {
+      previousActiveElement.focus()
+    }
+  }
+  previousActiveElement = null
 })
 </script>
 

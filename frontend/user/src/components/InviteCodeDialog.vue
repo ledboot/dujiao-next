@@ -10,7 +10,8 @@
     >
       <div
         v-if="userAuthStore.inviteTicket"
-        class="fixed inset-0 z-[110] flex items-center justify-center p-4"
+        class="fixed inset-0 z-[110] flex items-center justify-center p-4 classic:p-3"
+        :class="{ 'classic-ui': isClassicTemplate }"
         @keydown.esc="cancel"
       >
         <div
@@ -33,35 +34,70 @@
             aria-modal="true"
             aria-labelledby="invite-code-dialog-title"
             aria-describedby="invite-code-dialog-message"
-            class="relative z-10 grid max-h-[min(86dvh,760px)] w-full max-w-[min(448px,calc(100%-32px))] gap-4 overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-2xl classic:rounded-xl classic:shadow-[var(--ui-shadow-3)]"
+            class="yunyou-modal relative z-10 grid max-h-[min(86dvh,760px)] w-full max-w-[min(448px,calc(100%-32px))] gap-4 overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-2xl classic:flex classic:max-h-[min(86dvh,680px)] classic:w-full classic:max-w-[min(440px,100%)] classic:flex-col classic:gap-0 classic:overflow-hidden classic:rounded-[16px] classic:border-[var(--yy-edge)] classic:bg-[var(--yy-paper)] classic:p-0 classic:text-[var(--yy-ink)] classic:shadow-[var(--yy-modal-shadow)]"
+            :style="isClassicTemplate ? { '--yy-dialog-w': '440px' } : undefined"
             @submit.prevent="submit"
           >
-            <div>
-              <h3 id="invite-code-dialog-title" class="text-lg font-bold leading-snug text-foreground">
-                {{ t('auth.invite.dialogTitle') }}
-              </h3>
-              <p id="invite-code-dialog-message" class="mt-2 text-sm leading-relaxed text-ink-secondary text-pretty">
+            <span class="yunyou-tape hidden classic:block" aria-hidden="true" />
+
+            <div class="yunyou-header-band classic:px-4 classic:py-3.5 classic:md:px-[23px] classic:md:py-[19px]">
+              <div class="contents classic:flex classic:items-center classic:justify-between classic:gap-3">
+                <h3
+                  id="invite-code-dialog-title"
+                  class="text-lg font-bold leading-snug text-foreground classic:min-w-0 classic:flex-1 classic:text-[18px] classic:font-[750] classic:leading-[26px] classic:md:text-[20px] classic:md:leading-[29px]"
+                >
+                  <span class="yunyou-kicker" data-heading>{{ t('auth.invite.dialogTitle') }}</span>
+                </h3>
+                <button
+                  v-if="isClassicTemplate"
+                  type="button"
+                  class="yunyou-close-btn"
+                  :aria-label="t('classic.close')"
+                  @click="cancel"
+                >
+                  <X class="size-[18px]" :stroke-width="2" aria-hidden="true" />
+                </button>
+              </div>
+              <p
+                id="invite-code-dialog-message"
+                class="mt-2 text-sm leading-relaxed text-ink-secondary text-pretty classic:mt-1.5 classic:text-[14px] classic:leading-[22px]"
+              >
                 {{ t('auth.invite.dialogMessage') }}
               </p>
             </div>
-            <FormField :label="t('auth.invite.codeLabel')" :error="error" required>
-              <template #default="{ id, hasError, describedBy }">
-                <Input
-                  :id="id"
-                  v-model="code"
-                  autocomplete="off"
-                  class="h-11"
-                  :aria-invalid="hasError || undefined"
-                  :aria-describedby="describedBy"
-                  :placeholder="t('auth.invite.codePlaceholder')"
-                />
-              </template>
-            </FormField>
-            <div class="mt-1 flex flex-wrap items-center justify-end gap-3">
-              <Button type="button" variant="outline" @click="cancel">
+
+            <div class="contents classic:block yunyou-modal-body classic:p-4 classic:md:px-[23px] classic:md:py-5">
+              <FormField :label="t('auth.invite.codeLabel')" :error="error" required>
+                <template #default="{ id, hasError, describedBy }">
+                  <Input
+                    :id="id"
+                    v-model="code"
+                    autocomplete="off"
+                    class="h-11 classic:h-12 classic:font-mono classic:text-[16px]"
+                    :aria-invalid="hasError || undefined"
+                    :aria-describedby="describedBy"
+                    :placeholder="t('auth.invite.codePlaceholder')"
+                  />
+                </template>
+              </FormField>
+            </div>
+
+            <div class="yunyou-modal-foot mt-1 flex flex-wrap items-center justify-end gap-3 classic:mt-0 classic:gap-[10px] classic:border-t classic:border-dashed classic:border-[var(--yy-rule)] classic:px-4 classic:pt-3.5 classic:pb-[calc(14px+var(--ui-safe-b,0px))] classic:md:px-[23px] classic:md:py-4">
+              <Button
+                type="button"
+                variant="outline"
+                data-yy-action="soft"
+                class="classic:min-h-[46px] classic:rounded-[10px]"
+                @click="cancel"
+              >
                 {{ t('common.cancel') }}
               </Button>
-              <Button type="submit" :disabled="userAuthStore.loading || !code.trim()">
+              <Button
+                type="submit"
+                data-yy-action="gold"
+                class="classic:min-h-[46px] classic:rounded-[10px]"
+                :disabled="userAuthStore.loading || !code.trim()"
+              >
                 {{ userAuthStore.loading ? t('auth.invite.submitting') : t('auth.invite.submit') }}
               </Button>
             </div>
@@ -73,8 +109,10 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { getActiveTemplate } from '@/templates/registry'
+import { X } from 'lucide-vue-next'
 import { useUserAuthStore } from '../stores/userAuth'
 import FormField from './FormField.vue'
 import { Button } from '@/components/ui/button'
@@ -91,10 +129,22 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const userAuthStore = useUserAuthStore()
+const isClassicTemplate = computed(() => getActiveTemplate() === 'classic')
 const code = ref('')
 const error = ref('')
 const formRef = ref<HTMLFormElement | null>(null)
 let previousActiveElement: HTMLElement | null = null
+
+const isVisibleFocusable = (el: HTMLElement): boolean => {
+  if (el.hasAttribute('disabled') || el.getAttribute('aria-hidden') === 'true') return false
+  if (el.closest('[inert], [aria-hidden="true"]')) return false
+  if (typeof window === 'undefined') return true
+  const style = window.getComputedStyle(el)
+  if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') {
+    return false
+  }
+  return el.getClientRects().length > 0
+}
 
 const getFocusableElements = () => {
   if (!formRef.value) return []
@@ -102,7 +152,7 @@ const getFocusableElements = () => {
     formRef.value.querySelectorAll<HTMLElement>(
       'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
     ),
-  )
+  ).filter(isVisibleFocusable)
 }
 
 const onKeydown = (e: KeyboardEvent) => {
@@ -112,13 +162,20 @@ const onKeydown = (e: KeyboardEvent) => {
   }
   if (e.key !== 'Tab') return
   const focusables = getFocusableElements()
-  if (focusables.length === 0) return
+  if (focusables.length === 0) {
+    e.preventDefault()
+    return
+  }
   const first = focusables[0]
   const last = focusables[focusables.length - 1]
-  if (e.shiftKey && document.activeElement === first) {
-    e.preventDefault()
-    last?.focus()
-  } else if (!e.shiftKey && document.activeElement === last) {
+  const active = document.activeElement as HTMLElement | null
+  const activeIndex = active ? focusables.indexOf(active) : -1
+  if (e.shiftKey) {
+    if (activeIndex <= 0) {
+      e.preventDefault()
+      last?.focus()
+    }
+  } else if (activeIndex === -1 || activeIndex >= focusables.length - 1) {
     e.preventDefault()
     first?.focus()
   }
@@ -135,7 +192,7 @@ watch(() => userAuthStore.inviteTicket, async (ticket) => {
     document.removeEventListener('keydown', onKeydown)
     document.body.style.overflow = ''
     await nextTick()
-    previousActiveElement?.focus()
+    if (previousActiveElement?.isConnected) previousActiveElement.focus()
     previousActiveElement = null
   }
 })
@@ -144,6 +201,8 @@ watch(() => userAuthStore.inviteTicket, async (ticket) => {
 onUnmounted(() => {
   document.removeEventListener('keydown', onKeydown)
   document.body.style.overflow = ''
+  if (previousActiveElement?.isConnected) previousActiveElement.focus()
+  previousActiveElement = null
   userAuthStore.clearInviteTicket()
 })
 

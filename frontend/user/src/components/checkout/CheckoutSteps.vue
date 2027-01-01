@@ -1,6 +1,6 @@
 <template>
   <ol
-    class="flex items-center list-none rounded-lg border border-border bg-card px-4 py-3.5 shadow-[var(--ui-shadow-1)] sm:px-5 sm:py-4"
+    class="flex items-center list-none rounded-lg border border-border bg-card px-4 py-3.5 shadow-[var(--ui-shadow-1)] sm:px-5 sm:py-4 classic:gap-3 classic:rounded-[14px] classic:border-[var(--yy-edge)] classic:bg-[var(--yy-panel)] classic:p-3 classic:sm:p-3 classic:md:p-4 classic:shadow-[var(--yy-lift)]"
     :aria-label="t('checkoutSteps.label')"
   >
     <template v-for="(step, idx) in steps" :key="step.key">
@@ -13,16 +13,18 @@
           v-if="idx > 0"
           aria-hidden="true"
           class="h-0.5 flex-1 rounded-full transition-colors duration-[var(--ui-duration-normal)]"
-          :class="step.status !== 'upcoming' ? 'bg-primary' : 'bg-border'"
+          :class="step.status !== 'upcoming'
+            ? 'bg-primary classic:h-0.5 classic:rounded-full classic:bg-primary'
+            : 'bg-border classic:h-0 classic:rounded-none classic:border-t-2 classic:border-dashed classic:border-[var(--yy-rule)] classic:bg-transparent'"
         ></div>
         <div class="flex shrink-0 items-center gap-2">
           <span
-            class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border font-mono text-xs font-bold tabular-nums transition-colors duration-[var(--ui-duration-fast)]"
+            class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border font-mono text-xs font-bold tabular-nums transition-colors duration-[var(--ui-duration-fast)] classic:text-[13px]"
             :class="step.status === 'current'
-              ? 'border-transparent bg-primary text-primary-foreground shadow-[0_0_0_3px_var(--ui-accent-soft)]'
+              ? 'border-transparent bg-primary text-primary-foreground shadow-[0_0_0_3px_var(--ui-accent-soft)] classic:border-[var(--yy-pine)] classic:bg-[var(--yy-gold)] classic:text-[var(--yy-pine)] classic:shadow-[0_0_0_3px_var(--yy-mint)]'
               : step.status === 'done'
                 ? 'border-transparent bg-primary text-primary-foreground'
-                : 'border-input bg-card text-muted-foreground'"
+                : 'border-input bg-card text-muted-foreground classic:border-[var(--yy-control)] classic:bg-[var(--yy-panel)] classic:text-muted-foreground'"
           >
             <Check v-if="step.status === 'done'" class="h-3.5 w-3.5" :stroke-width="2.5" aria-hidden="true" />
             <span v-else>{{ idx + 1 }}</span>
@@ -30,10 +32,10 @@
           <span
             class="text-sm leading-snug transition-colors duration-[var(--ui-duration-fast)]"
             :class="step.status === 'current'
-              ? 'inline font-semibold text-foreground'
+              ? 'inline font-semibold text-foreground classic:font-bold'
               : step.status === 'done'
-                ? 'hidden font-medium text-ink-secondary sm:inline'
-                : 'hidden font-medium text-muted-foreground sm:inline'"
+                ? 'hidden font-medium text-ink-secondary sm:inline classic:inline classic:sr-only classic:sm:not-sr-only'
+                : 'hidden font-medium text-muted-foreground sm:inline classic:inline classic:sr-only classic:sm:not-sr-only'"
           >
             {{ step.label }}
           </span>

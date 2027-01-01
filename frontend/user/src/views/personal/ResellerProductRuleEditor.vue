@@ -1,18 +1,17 @@
 <template>
-  <div class="space-y-4">
-    <div class="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-      <div class="min-w-0">
-        <div class="text-sm font-bold text-foreground [overflow-wrap:anywhere]">{{ label }}</div>
-        <div class="mt-1.5 flex flex-wrap items-center gap-2">
-          <Badge variant="neutral" size="xs" class="font-mono tabular-nums whitespace-nowrap">{{ t('personalCenter.reseller.productSettings.basePrice') }} {{ basePrice }}</Badge>
-          <Badge :variant="invalid ? 'danger' : 'accent'" size="xs" class="font-mono tabular-nums whitespace-nowrap">{{ t('personalCenter.reseller.productSettings.effectivePrice') }} {{ hasSalePrice ? effectivePrice : '-' }}</Badge>
-          <span v-if="hasSalePrice && invalid && errorHint" class="text-xs font-medium text-danger">{{ errorHint }}</span>
-        </div>
-      </div>
+  <div class="space-y-3.5 py-3.5">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="min-w-0 text-sm font-bold text-foreground [overflow-wrap:anywhere]">{{ label }}</div>
       <label class="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
         <Switch :model-value="modelValue.is_listed" @update:model-value="updateBoolean" />
         <span>{{ t('personalCenter.reseller.productSettings.listed') }}</span>
       </label>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <Badge variant="neutral" size="xs" class="font-mono tabular-nums whitespace-nowrap">{{ t('personalCenter.reseller.productSettings.basePrice') }} {{ basePrice }}</Badge>
+      <Badge :variant="invalid ? 'danger' : 'accent'" size="xs" class="font-mono tabular-nums whitespace-nowrap">{{ t('personalCenter.reseller.productSettings.effectivePrice') }} {{ hasSalePrice ? effectivePrice : '-' }}</Badge>
+      <span v-if="hasSalePrice && invalid && errorHint" class="text-xs font-medium text-danger">{{ errorHint }}</span>
     </div>
 
     <Alert v-if="!hasSalePrice" variant="destructive">
@@ -21,7 +20,7 @@
 
     <div class="grid grid-cols-1 gap-3 md:grid-cols-[220px_minmax(0,1fr)]">
       <Select :model-value="modelValue.pricing_mode" @update:model-value="(v) => updateString('pricing_mode', v)">
-        <SelectTrigger class="min-h-11 w-full">
+        <SelectTrigger class="min-h-11 w-full classic:min-h-[46px] classic:rounded-[9px]">
           <SelectValue :placeholder="t('personalCenter.reseller.productSettings.pricingMode')" />
         </SelectTrigger>
         <SelectContent>
@@ -36,7 +35,7 @@
         :model-value="modelValue.markup_percent"
         type="text"
         inputmode="decimal"
-        class="min-h-11 font-mono tabular-nums text-base sm:text-sm"
+        class="min-h-11 font-mono tabular-nums text-base sm:text-sm classic:min-h-[46px] classic:rounded-[9px] classic:text-[16px] classic:md:text-[14px]"
         :placeholder="t('personalCenter.reseller.productSettings.markupPercentField')"
         @update:model-value="(v) => updateString('markup_percent', v)"
       />
@@ -45,7 +44,7 @@
         :model-value="modelValue.fixed_markup_amount"
         type="text"
         inputmode="decimal"
-        class="min-h-11 font-mono tabular-nums text-base sm:text-sm"
+        class="min-h-11 font-mono tabular-nums text-base sm:text-sm classic:min-h-[46px] classic:rounded-[9px] classic:text-[16px] classic:md:text-[14px]"
         :placeholder="t('personalCenter.reseller.productSettings.fixedMarkupField')"
         @update:model-value="(v) => updateString('fixed_markup_amount', v)"
       />
@@ -54,7 +53,7 @@
         :model-value="modelValue.fixed_price_amount"
         type="text"
         inputmode="decimal"
-        class="min-h-11 font-mono tabular-nums text-base sm:text-sm"
+        class="min-h-11 font-mono tabular-nums text-base sm:text-sm classic:min-h-[46px] classic:rounded-[9px] classic:text-[16px] classic:md:text-[14px]"
         :placeholder="t('personalCenter.reseller.productSettings.fixedPriceField')"
         @update:model-value="(v) => updateString('fixed_price_amount', v)"
       />

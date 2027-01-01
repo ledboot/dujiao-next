@@ -1,79 +1,79 @@
 <template>
-  <div class="space-y-5">
+  <div class="space-y-5 classic:space-y-[var(--yy-space)]">
     <PanelHeading :title="t('orders.title')" :description="t('orders.subtitle')" :icon="ShoppingBag">
       <template #actions>
         <Badge variant="neutral" size="sm" class="font-mono tabular-nums">
           {{ t('orders.pageInfo', { page: activePagination.page, total: activePagination.total_page }) }}
         </Badge>
-        <Button as-child variant="outline" size="sm">
+        <Button as-child variant="outline" size="sm" data-yy-action="soft">
           <router-link to="/products">{{ t('orders.continueShopping') }}</router-link>
         </Button>
       </template>
     </PanelHeading>
 
     <!-- Tab 切换 -->
-    <div class="grid grid-cols-2 rounded-xl border border-border bg-card p-1 classic:rounded-md">
+    <div
+      class="grid grid-cols-2 rounded-xl border border-border bg-card p-1 classic:gap-1.5 classic:rounded-[12px] classic:border-[var(--yy-edge)] classic:bg-[var(--yy-panel)] classic:p-1.5 classic:shadow-[var(--yy-lift)]"
+    >
       <button
         type="button"
+        data-yy-action="pill"
         :aria-pressed="activeTab === 'product'"
-        class="relative min-h-11 rounded-lg px-3 py-2 text-center text-sm font-semibold transition-[background-color,color] duration-[var(--ui-duration-fast)] classic:rounded-sm"
+        class="relative min-h-11 rounded-lg px-3 py-2 text-center text-sm font-semibold transition-[background-color,color] duration-[var(--ui-duration-fast)] classic:rounded-[9px]"
         :class="activeTab === 'product'
-          ? 'bg-primary text-primary-foreground classic:bg-primary-soft classic:text-leaf'
+          ? 'bg-primary text-primary-foreground'
           : 'text-ink-secondary hover:bg-secondary hover:text-foreground'"
         @click="switchTab('product')"
       >
         {{ t('orders.tabs.product') }}
-        <span
-          v-if="activeTab === 'product'"
-          aria-hidden="true"
-          class="hidden classic:block absolute inset-x-4 bottom-0 h-[3px] rounded-t-sm bg-leaf"
-        ></span>
       </button>
       <button
         type="button"
+        data-yy-action="pill"
         :aria-pressed="activeTab === 'recharge'"
-        class="relative min-h-11 rounded-lg px-3 py-2 text-center text-sm font-semibold transition-[background-color,color] duration-[var(--ui-duration-fast)] classic:rounded-sm"
+        class="relative min-h-11 rounded-lg px-3 py-2 text-center text-sm font-semibold transition-[background-color,color] duration-[var(--ui-duration-fast)] classic:rounded-[9px]"
         :class="activeTab === 'recharge'
-          ? 'bg-primary text-primary-foreground classic:bg-primary-soft classic:text-leaf'
+          ? 'bg-primary text-primary-foreground'
           : 'text-ink-secondary hover:bg-secondary hover:text-foreground'"
         @click="switchTab('recharge')"
       >
         {{ t('orders.tabs.recharge') }}
-        <span
-          v-if="activeTab === 'recharge'"
-          aria-hidden="true"
-          class="hidden classic:block absolute inset-x-4 bottom-0 h-[3px] rounded-t-sm bg-leaf"
-        ></span>
       </button>
     </div>
 
     <!-- 普通订单 Tab -->
     <template v-if="activeTab === 'product'">
-      <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div class="grid grid-cols-2 gap-3 lg:grid-cols-4 classic:grid-cols-1 classic:min-[360px]:grid-cols-2 classic:lg:grid-cols-4">
         <StatCard :label="t('orders.stats.totalMatched')" :value="orderPagination.total" :icon="ShoppingBag" tone="info" mono />
         <StatCard :label="t('orders.stats.currentPage')" :value="orders.length" :icon="Layers" tone="neutral" mono />
         <StatCard :label="t('orders.stats.pendingPayment')" :value="pendingPaymentCount" :icon="Clock" tone="warning" mono />
         <StatCard :label="t('orders.stats.finished')" :value="finishedCount" :icon="CheckCircle2" tone="success" mono />
       </div>
 
-      <div class="rounded-2xl border border-border bg-card p-4 shadow-sm classic:rounded-lg classic:shadow-[var(--ui-shadow-1)]">
-        <div class="flex flex-col gap-3 lg:flex-row lg:items-end">
-          <div class="w-full min-w-0 lg:max-w-sm">
-            <Label class="mb-1.5 block text-xs font-semibold text-ink-secondary">{{ t('orders.filters.keyword') }}</Label>
+      <div
+        class="yunyou-ticket-panel rounded-2xl border border-border bg-card p-4 shadow-sm classic:rounded-[14px] classic:border-[var(--yy-edge)] classic:bg-[var(--yy-panel)] classic:p-4 classic:shadow-[var(--yy-lift)] classic:md:p-5"
+      >
+        <div class="flex flex-col gap-3 lg:flex-row lg:items-end classic:md:flex-row classic:md:flex-wrap classic:md:items-end">
+          <div class="w-full min-w-0 lg:max-w-sm classic:md:min-w-[200px] classic:md:flex-1">
+            <Label class="mb-1.5 block text-xs font-semibold text-ink-secondary classic:text-[14px] classic:leading-[20px]">
+              {{ t('orders.filters.keyword') }}
+            </Label>
             <Input
               v-model="orderFilters.orderNo"
               type="text"
               :placeholder="t('orders.filters.orderNoPlaceholder')"
-              class="min-h-11 text-base sm:text-sm"
+              class="min-h-11 text-base sm:text-sm classic:min-h-[46px] classic:rounded-[9px] classic:text-[16px] classic:md:text-[14px]"
               @input="handleOrderNoInput"
               @keyup.enter="applyOrderFilters"
             />
           </div>
 
-          <div class="w-full lg:w-56">
-            <Label class="mb-1.5 block text-xs font-semibold text-ink-secondary">{{ t('orders.filters.status') }}</Label>
+          <div class="w-full lg:w-56 classic:md:w-48 classic:lg:w-56">
+            <Label class="mb-1.5 block text-xs font-semibold text-ink-secondary classic:text-[14px] classic:leading-[20px]">
+              {{ t('orders.filters.status') }}
+            </Label>
             <Select v-model="orderStatusProxy">
-              <SelectTrigger class="min-h-11 w-full"><SelectValue /></SelectTrigger>
+              <SelectTrigger class="min-h-11 w-full classic:min-h-[46px] classic:rounded-[9px]"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem v-for="item in orderStatusOptions" :key="item.value || 'all'" :value="item.value || 'all'">
                   {{ item.label }}
@@ -82,14 +82,14 @@
             </Select>
           </div>
 
-          <div class="flex w-full flex-wrap items-center gap-2 lg:w-auto">
-            <Button type="button" class="min-h-11 font-semibold" @click="applyOrderFilters">
+          <div class="flex w-full flex-wrap items-center gap-2 lg:w-auto classic:md:ms-auto classic:md:w-auto classic:md:justify-end">
+            <Button type="button" class="min-h-11 font-semibold classic:min-h-[46px] classic:rounded-[10px]" @click="applyOrderFilters">
               {{ t('orders.filters.search') }}
             </Button>
-            <Button type="button" variant="outline" class="min-h-11 font-semibold" @click="resetOrderFilters">
+            <Button type="button" variant="outline" data-yy-action="soft" class="min-h-11 font-semibold classic:min-h-[46px] classic:rounded-[10px]" @click="resetOrderFilters">
               {{ t('orders.filters.reset') }}
             </Button>
-            <Button type="button" variant="outline" class="min-h-11 font-semibold" @click="refreshOrdersCurrentPage">
+            <Button type="button" variant="outline" data-yy-action="soft" class="min-h-11 font-semibold classic:min-h-[46px] classic:rounded-[10px]" @click="refreshOrdersCurrentPage">
               {{ t('orders.filters.refresh') }}
             </Button>
           </div>
@@ -116,9 +116,50 @@
         <article
           v-for="order in orders"
           :key="order.order_no"
-          class="rounded-2xl border border-border bg-card p-5 shadow-sm transition-[border-color,background-color] duration-[var(--ui-duration-fast)] hover:border-hairline-strong classic:rounded-lg classic:shadow-[var(--ui-shadow-1)] sm:p-6"
+          class="yunyou-ticket-panel rounded-2xl border border-border bg-card p-5 shadow-sm transition-[border-color,background-color] duration-[var(--ui-duration-fast)] hover:border-hairline-strong sm:p-6 classic:rounded-[14px] classic:border-[var(--yy-edge)] classic:bg-[var(--yy-panel)] classic:p-4 classic:sm:p-4 classic:md:p-5 classic:shadow-[var(--yy-lift)] classic:transition-none classic:hover:border-[var(--yy-edge)]"
         >
-          <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <!-- Classic two-tier ticket card -->
+          <template v-if="isClassicUi">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                  {{ t('orders.orderNo') }}：<bdi class="font-mono text-ink-secondary">{{ order.order_no }}</bdi>
+                </div>
+                <div class="mt-1 font-mono text-xs tabular-nums text-muted-foreground">{{ formatDate(order.created_at) }}</div>
+              </div>
+              <Badge :variant="statusVariant(order.status)" size="sm" class="shrink-0">
+                {{ statusLabel(order.status) }}
+              </Badge>
+            </div>
+
+            <div class="mt-3 flex flex-col gap-3 border-t border-dashed border-[var(--yy-rule)] pt-3 sm:flex-row sm:items-center sm:justify-between">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                  <span class="text-xs text-muted-foreground">{{ t(order.paid_at ? 'orderDetail.amountTotal' : 'orderDetail.amountPayable') }}</span>
+                  <span class="font-mono text-lg font-bold tabular-nums whitespace-nowrap text-foreground">{{ formatMoney(orderDisplayAmount(order), order.currency) }}</span>
+                </div>
+                <div v-if="hasDiscount(order)" class="mt-1.5 flex flex-wrap gap-2 text-xs">
+                  <Badge v-if="hasDiscountAmount(order.discount_amount)" variant="success" size="sm" class="font-mono tabular-nums">
+                    {{ t('orderDetail.couponDiscountLabel') }}：{{ formatDiscountMoney(order.discount_amount, order.currency) }}
+                  </Badge>
+                  <Badge v-if="hasDiscountAmount(order.promotion_discount_amount)" variant="danger" size="sm" class="font-mono tabular-nums">
+                    {{ t('orderDetail.promotionDiscountLabel') }}：{{ formatDiscountMoney(order.promotion_discount_amount, order.currency) }}
+                  </Badge>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <Button as-child variant="outline" size="sm" data-yy-action="soft">
+                  <router-link :to="`/orders/${order.order_no}`">{{ t('orders.viewDetails') }}</router-link>
+                </Button>
+                <Button v-if="order.status === 'pending_payment'" as-child size="sm" data-yy-action="gold">
+                  <router-link :to="`/pay?order_no=${order.order_no}`">{{ t('orders.payNow') }}</router-link>
+                </Button>
+              </div>
+            </div>
+          </template>
+
+          <!-- Vault card (preserved untouched) -->
+          <div v-else class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div class="min-w-0">
               <div class="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                 {{ t('orders.orderNo') }}：<bdi class="font-mono text-ink-secondary">{{ order.order_no }}</bdi>
@@ -164,30 +205,36 @@
 
     <!-- 充值订单 Tab -->
     <template v-if="activeTab === 'recharge'">
-      <div class="grid grid-cols-2 gap-3 lg:grid-cols-3">
+      <div class="grid grid-cols-2 gap-3 lg:grid-cols-3 classic:grid-cols-1 classic:min-[360px]:grid-cols-2 classic:lg:grid-cols-3">
         <StatCard :label="t('orders.stats.totalMatched')" :value="rechargePagination.total" :icon="Wallet" tone="info" mono />
         <StatCard :label="t('orders.stats.currentPage')" :value="rechargeOrders.length" :icon="Layers" tone="neutral" mono />
         <StatCard :label="t('orders.stats.pendingPayment')" :value="rechargePendingCount" :icon="Clock" tone="warning" mono />
       </div>
 
-      <div class="rounded-2xl border border-border bg-card p-4 shadow-sm classic:rounded-lg classic:shadow-[var(--ui-shadow-1)]">
-        <div class="flex flex-col gap-3 lg:flex-row lg:items-end">
-          <div class="w-full min-w-0 lg:max-w-sm">
-            <Label class="mb-1.5 block text-xs font-semibold text-ink-secondary">{{ t('orders.rechargeFilters.keyword') }}</Label>
+      <div
+        class="yunyou-ticket-panel rounded-2xl border border-border bg-card p-4 shadow-sm classic:rounded-[14px] classic:border-[var(--yy-edge)] classic:bg-[var(--yy-panel)] classic:p-4 classic:shadow-[var(--yy-lift)] classic:md:p-5"
+      >
+        <div class="flex flex-col gap-3 lg:flex-row lg:items-end classic:md:flex-row classic:md:flex-wrap classic:md:items-end">
+          <div class="w-full min-w-0 lg:max-w-sm classic:md:min-w-[200px] classic:md:flex-1">
+            <Label class="mb-1.5 block text-xs font-semibold text-ink-secondary classic:text-[14px] classic:leading-[20px]">
+              {{ t('orders.rechargeFilters.keyword') }}
+            </Label>
             <Input
               v-model="rechargeFilters.rechargeNo"
               type="text"
               :placeholder="t('orders.rechargeFilters.rechargeNoPlaceholder')"
-              class="min-h-11 text-base sm:text-sm"
+              class="min-h-11 text-base sm:text-sm classic:min-h-[46px] classic:rounded-[9px] classic:text-[16px] classic:md:text-[14px]"
               @input="handleRechargeNoInput"
               @keyup.enter="applyRechargeFilters"
             />
           </div>
 
-          <div class="w-full lg:w-56">
-            <Label class="mb-1.5 block text-xs font-semibold text-ink-secondary">{{ t('orders.filters.status') }}</Label>
+          <div class="w-full lg:w-56 classic:md:w-48 classic:lg:w-56">
+            <Label class="mb-1.5 block text-xs font-semibold text-ink-secondary classic:text-[14px] classic:leading-[20px]">
+              {{ t('orders.filters.status') }}
+            </Label>
             <Select v-model="rechargeStatusProxy">
-              <SelectTrigger class="min-h-11 w-full"><SelectValue /></SelectTrigger>
+              <SelectTrigger class="min-h-11 w-full classic:min-h-[46px] classic:rounded-[9px]"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem v-for="item in rechargeStatusOptions" :key="item.value || 'all'" :value="item.value || 'all'">
                   {{ item.label }}
@@ -196,14 +243,14 @@
             </Select>
           </div>
 
-          <div class="flex w-full flex-wrap items-center gap-2 lg:w-auto">
-            <Button type="button" class="min-h-11 font-semibold" @click="applyRechargeFilters">
+          <div class="flex w-full flex-wrap items-center gap-2 lg:w-auto classic:md:ms-auto classic:md:w-auto classic:md:justify-end">
+            <Button type="button" class="min-h-11 font-semibold classic:min-h-[46px] classic:rounded-[10px]" @click="applyRechargeFilters">
               {{ t('orders.filters.search') }}
             </Button>
-            <Button type="button" variant="outline" class="min-h-11 font-semibold" @click="resetRechargeFilters">
+            <Button type="button" variant="outline" data-yy-action="soft" class="min-h-11 font-semibold classic:min-h-[46px] classic:rounded-[10px]" @click="resetRechargeFilters">
               {{ t('orders.filters.reset') }}
             </Button>
-            <Button type="button" variant="outline" class="min-h-11 font-semibold" @click="refreshRechargeCurrentPage">
+            <Button type="button" variant="outline" data-yy-action="soft" class="min-h-11 font-semibold classic:min-h-[46px] classic:rounded-[10px]" @click="refreshRechargeCurrentPage">
               {{ t('orders.filters.refresh') }}
             </Button>
           </div>
@@ -226,9 +273,39 @@
         <article
           v-for="ro in rechargeOrders"
           :key="ro.recharge_no"
-          class="rounded-2xl border border-border bg-card p-5 shadow-sm transition-[border-color,background-color] duration-[var(--ui-duration-fast)] hover:border-hairline-strong classic:rounded-lg classic:shadow-[var(--ui-shadow-1)] sm:p-6"
+          class="yunyou-ticket-panel rounded-2xl border border-border bg-card p-5 shadow-sm transition-[border-color,background-color] duration-[var(--ui-duration-fast)] hover:border-hairline-strong sm:p-6 classic:rounded-[14px] classic:border-[var(--yy-edge)] classic:bg-[var(--yy-panel)] classic:p-4 classic:sm:p-4 classic:md:p-5 classic:shadow-[var(--yy-lift)] classic:transition-none classic:hover:border-[var(--yy-edge)]"
         >
-          <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <!-- Classic two-tier recharge card -->
+          <template v-if="isClassicUi">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                  {{ t('personalCenter.wallet.rechargeNoLabel') }}：<bdi class="font-mono text-ink-secondary">{{ ro.recharge_no }}</bdi>
+                </div>
+                <div class="mt-1 font-mono text-xs tabular-nums text-muted-foreground">{{ formatDate(ro.created_at) }}</div>
+              </div>
+              <Badge :variant="rechargeStatusVariant(ro.status)" size="sm" class="shrink-0">
+                {{ rechargeStatusText(ro.status) }}
+              </Badge>
+            </div>
+
+            <div class="mt-3 flex flex-col gap-3 border-t border-dashed border-[var(--yy-rule)] pt-3 sm:flex-row sm:items-center sm:justify-between">
+              <div class="font-mono text-lg font-bold tabular-nums whitespace-nowrap text-foreground">
+                {{ formatMoney(ro.amount, ro.currency) }}
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <Button as-child variant="outline" size="sm" data-yy-action="soft">
+                  <router-link :to="`/recharge-orders/${ro.recharge_no}`">{{ t('orders.viewDetails') }}</router-link>
+                </Button>
+                <Button v-if="ro.status === 'pending'" as-child size="sm" data-yy-action="gold">
+                  <router-link :to="`/recharge-orders/${ro.recharge_no}`">{{ t('orders.payNow') }}</router-link>
+                </Button>
+              </div>
+            </div>
+          </template>
+
+          <!-- Vault recharge card (preserved untouched) -->
+          <div v-else class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div class="min-w-0">
               <div class="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                 {{ t('personalCenter.wallet.rechargeNoLabel') }}：<bdi class="font-mono text-ink-secondary">{{ ro.recharge_no }}</bdi>
@@ -266,8 +343,10 @@
 <script setup lang="ts">
 import { orderDisplayAmount } from '../../utils/orderAmounts'
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ShoppingBag, Layers, Clock, CheckCircle2, Wallet } from 'lucide-vue-next'
+import { getActiveTemplate } from '@/templates/registry'
 import { userOrderAPI } from '../../api'
 import { walletAPI } from '../../api/wallet'
 import { orderStatusVariant, orderStatusLabel, type BadgeTone } from '../../utils/status'
@@ -284,6 +363,8 @@ import PanelHeading from '../../components/shared/PanelHeading.vue'
 import StatCard from '../../components/shared/StatCard.vue'
 
 const { t } = useI18n()
+const route = useRoute()
+const isClassicUi = computed(() => getActiveTemplate() === 'classic' || route.meta.resellerConsole === true)
 
 
 // ========== Tab 状态 ==========

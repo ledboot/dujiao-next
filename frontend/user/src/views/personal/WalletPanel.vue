@@ -1,14 +1,16 @@
 <template>
-  <div class="space-y-6">
+  <div class="space-y-6 classic:space-y-[var(--yy-space)]">
     <WalletBalanceCard
       :alert="walletAlert"
       :balance-display="balanceDisplay"
       :total-transactions="pagination.total"
       :current-page="pagination.page"
       :total-pages="pagination.total_page"
+      @go-recharge="handleGoRecharge"
     />
 
     <WalletRechargeForm
+      ref="rechargeFormRef"
       :amount="rechargeForm.amount"
       :channel-id="rechargeForm.channelId"
       :remark="rechargeForm.remark"
@@ -66,10 +68,15 @@ const pagination = ref({
 })
 const walletAlert = ref<PageAlert | null>(null)
 const channels = ref<any[]>([])
-const channelFetchTimer = ref<number | null>(null)
+const rechargeFormRef = ref<InstanceType<typeof WalletRechargeForm> | null>(null)
+let channelFetchTimer: ReturnType<typeof setTimeout> | null = null
 const channelFetchSeq = ref(0)
 const channelLoading = ref(false)
 const channelsResolvedAmount = ref('')
+
+const handleGoRecharge = () => {
+  rechargeFormRef.value?.focusAmount()
+}
 
 const rechargeForm = reactive({
   amount: '',
@@ -222,9 +229,9 @@ const scheduleLoadPaymentChannels = () => {
   const amountCents = amountToCents(amount)
   if (!amount || amountCents === null || amountCents <= 0) {
     channelFetchSeq.value += 1
-    if (channelFetchTimer.value) {
-      window.clearTimeout(channelFetchTimer.value)
-      channelFetchTimer.value = null
+    if (channelFetchTimer !== null) {
+      clearTimeout(channelFetchTimer)
+      channelFetchTimer = null
     }
     channelLoading.value = false
     channelsResolvedAmount.value = ''
@@ -236,12 +243,12 @@ const scheduleLoadPaymentChannels = () => {
   channelFetchSeq.value = seq
   channelLoading.value = true
 
-  if (channelFetchTimer.value) {
-    window.clearTimeout(channelFetchTimer.value)
-    channelFetchTimer.value = null
+  if (channelFetchTimer !== null) {
+    clearTimeout(channelFetchTimer)
+    channelFetchTimer = null
   }
-  channelFetchTimer.value = window.setTimeout(() => {
-    channelFetchTimer.value = null
+  channelFetchTimer = setTimeout(() => {
+    channelFetchTimer = null
     void loadPaymentChannels(seq, amount)
   }, 300)
 }
@@ -420,9 +427,9 @@ onMounted(() => {
 
 onUnmounted(() => {
   channelFetchSeq.value += 1
-  if (channelFetchTimer.value) {
-    window.clearTimeout(channelFetchTimer.value)
-    channelFetchTimer.value = null
+  if (channelFetchTimer !== null) {
+    clearTimeout(channelFetchTimer)
+    channelFetchTimer = null
   }
   channelLoading.value = false
 })

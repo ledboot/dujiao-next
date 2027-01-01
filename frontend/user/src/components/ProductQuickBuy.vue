@@ -13,6 +13,7 @@
       <div
         v-if="visible"
         class="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] classic:z-[110] classic:bg-[var(--ui-scrim)] classic:backdrop-blur-none"
+        :class="{ 'classic-ui': isClassicTemplate }"
         aria-hidden="true"
         @click="close"
       />
@@ -34,7 +35,8 @@
     >
       <div
         v-if="visible"
-        class="fixed inset-x-0 bottom-0 z-50 md:inset-0 md:flex md:items-center md:justify-center md:p-6 classic:z-[110] classic:md:p-4"
+        class="fixed inset-x-0 bottom-0 z-50 md:inset-0 md:flex md:items-center md:justify-center md:p-6 classic:z-[110] classic:md:p-3"
+        :class="{ 'classic-ui': isClassicTemplate }"
         @click.self="close"
       >
         <div
@@ -42,20 +44,33 @@
           role="dialog"
           aria-modal="true"
           :aria-labelledby="dialogTitleId"
-          class="flex max-h-[85vh] w-full flex-col overflow-hidden rounded-t-2xl border-t bg-card/95 text-card-foreground shadow-2xl backdrop-blur-xl md:max-h-[75vh] md:max-w-md md:rounded-2xl md:border classic:max-h-[90dvh] classic:rounded-t-xl classic:border-border classic:bg-card classic:backdrop-blur-none classic:shadow-[var(--ui-shadow-3)] classic:md:max-h-[min(86dvh,760px)] classic:md:max-w-[min(520px,calc(100%-32px))] classic:md:rounded-xl"
+          class="yunyou-modal flex max-h-[85vh] w-full flex-col overflow-hidden rounded-t-2xl border-t bg-card/95 text-card-foreground shadow-2xl backdrop-blur-xl md:max-h-[75vh] md:max-w-md md:rounded-2xl md:border classic:max-h-[88dvh] classic:w-full classic:max-w-none classic:gap-0 classic:rounded-t-[18px] classic:rounded-b-none classic:border classic:border-b-0 classic:border-[var(--yy-edge)] classic:bg-[var(--yy-paper)] classic:p-0 classic:text-[var(--yy-ink)] classic:backdrop-blur-none classic:shadow-[var(--yy-modal-shadow)] classic:md:max-h-[min(86dvh,680px)] classic:md:max-w-[min(520px,100%)] classic:md:rounded-[16px] classic:md:border-b"
+          :style="isClassicTemplate ? { '--yy-dialog-w': '520px' } : undefined"
           @click.stop
         >
+          <span class="yunyou-tape hidden classic:block" aria-hidden="true" />
+
           <!-- Mobile drag handle -->
-          <div class="flex shrink-0 justify-center pt-2.5 pb-1 md:hidden" aria-hidden="true">
+          <div class="quickbuy-handle-bg flex shrink-0 justify-center pt-2.5 pb-1 md:hidden" aria-hidden="true">
             <div class="h-1 w-9 rounded-full bg-hairline-strong" />
           </div>
 
           <!-- Header bar (desktop in vault, mobile & desktop in classic) -->
-          <div class="hidden shrink-0 items-center justify-between gap-2 px-5 pt-4 pb-0 md:flex classic:flex classic:border-b classic:border-border classic:px-4 classic:py-2.5 classic:md:px-5 classic:md:py-3.5">
-            <h2 :id="dialogTitleId" class="text-sm font-semibold text-foreground classic:text-base classic:font-bold">
-              {{ t('quickBuy.title') }}
+          <div class="yunyou-header-band hidden shrink-0 items-center justify-between gap-2 px-5 pt-4 pb-0 md:flex classic:flex classic:border-b-0 classic:px-4 classic:py-3 classic:md:px-[23px] classic:md:py-[19px]">
+            <h2 :id="dialogTitleId" class="text-sm font-semibold text-foreground classic:text-[18px] classic:font-[750] classic:leading-[26px] classic:md:text-[20px] classic:md:leading-[29px]">
+              <span class="yunyou-kicker" data-heading>{{ t('quickBuy.title') }}</span>
             </h2>
+            <button
+              v-if="isClassicTemplate"
+              type="button"
+              class="yunyou-close-btn"
+              :aria-label="t('classic.close')"
+              @click="close"
+            >
+              <X class="size-[18px]" :stroke-width="2" aria-hidden="true" />
+            </button>
             <Button
+              v-else
               type="button"
               variant="ghost"
               size="icon"
@@ -68,17 +83,60 @@
           </div>
 
           <!-- Scrollable content area -->
-          <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 md:px-5 md:pt-4 classic:py-4">
+          <div class="yunyou-modal-body min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 md:px-5 md:pt-4 classic:p-4 classic:md:px-[23px] classic:md:py-5">
             <!-- Product header (90/100px in vault, 64/80px in classic) -->
             <div class="mb-4 flex gap-3.5">
               <button
                 type="button"
-                class="h-[90px] w-[90px] shrink-0 cursor-pointer overflow-hidden rounded-xl border border-border bg-secondary md:h-[100px] md:w-[100px] md:rounded-2xl classic:size-16 classic:rounded-sm classic:md:size-20"
+                class="h-[90px] w-[90px] shrink-0 cursor-pointer overflow-hidden rounded-xl border border-border bg-secondary md:h-[100px] md:w-[100px] md:rounded-2xl classic:size-16 classic:rounded-[10px] classic:md:size-20"
+                :class="isClassicTemplate && currentClassicImage?.type === 'brand' ? 'classic:border-0 classic:bg-transparent' : ''"
                 :aria-label="productTitle"
                 @click="goToDetail"
               >
+                <span
+                  v-if="isClassicTemplate && currentClassicImage?.type === 'brand' && brandMark.brand"
+                  class="yunyou-brand h-full w-full"
+                  :data-brand="brandMark.brand"
+                  aria-hidden="true"
+                >
+                  <img
+                    :key="currentClassicImage.src"
+                    :src="currentClassicImage.src"
+                    alt=""
+                    width="38"
+                    height="38"
+                    decoding="async"
+                    class="size-[38px] object-contain md:size-12"
+                    @error="handleClassicImageError"
+                  />
+                </span>
+                <span
+                  v-else-if="isClassicTemplate && currentClassicImage?.type === 'category'"
+                  class="flex h-full w-full items-center justify-center bg-[var(--yy-brand-bg)]"
+                  aria-hidden="true"
+                >
+                  <img
+                    :key="currentClassicImage.src"
+                    :src="currentClassicImage.src"
+                    alt=""
+                    width="38"
+                    height="38"
+                    decoding="async"
+                    class="size-[38px] object-contain md:size-12"
+                    @error="handleClassicImageError"
+                  />
+                </span>
                 <img
-                  v-if="productImage && !imageErrored"
+                  v-else-if="isClassicTemplate && currentClassicImage?.type === 'photo'"
+                  :key="currentClassicImage.src"
+                  :src="currentClassicImage.src"
+                  alt=""
+                  decoding="async"
+                  class="h-full w-full object-cover"
+                  @error="handleClassicImageError"
+                />
+                <img
+                  v-else-if="!isClassicTemplate && productImage && !imageErrored"
                   :src="productImage"
                   :alt="productTitle"
                   class="h-full w-full object-cover"
@@ -120,7 +178,7 @@
                 <div class="mt-auto flex flex-wrap items-baseline gap-x-2 gap-y-0.5 pt-2">
                   <template v-if="selectedSku && hasSelectedSkuWholesalePrice">
                     <span
-                      class="font-mono text-lg font-bold tabular-nums whitespace-nowrap md:text-xl"
+                      class="font-mono text-lg font-bold tabular-nums whitespace-nowrap md:text-xl classic:text-2xl"
                       :class="selectedSkuWholesaleFinalIsMember ? 'text-warning' : 'text-success'"
                     >
                       {{ formatPrice(selectedSkuWholesaleFinalPrice!, siteCurrency) }}
@@ -131,7 +189,7 @@
                   </template>
                   <template v-else-if="selectedSku && hasSkuPromotionPrice(selectedSku)">
                     <span
-                      class="font-mono text-lg font-bold tabular-nums whitespace-nowrap md:text-xl"
+                      class="font-mono text-lg font-bold tabular-nums whitespace-nowrap md:text-xl classic:text-2xl"
                       :class="selectedSkuPromotionFinalIsMember ? 'text-warning' : 'theme-price-promotion'"
                     >
                       {{ formatPrice(selectedSkuPromotionFinalPrice!, siteCurrency) }}
@@ -141,7 +199,7 @@
                     </span>
                   </template>
                   <template v-else-if="selectedSku && hasMemberPrice">
-                    <span class="font-mono text-lg font-bold tabular-nums whitespace-nowrap text-warning md:text-xl">
+                    <span class="font-mono text-lg font-bold tabular-nums whitespace-nowrap text-warning md:text-xl classic:text-2xl">
                       {{ formatPrice(selectedSkuMemberPrice!, siteCurrency) }}
                     </span>
                     <span class="theme-price-original text-xs">
@@ -149,12 +207,12 @@
                     </span>
                   </template>
                   <template v-else-if="selectedSku">
-                    <span class="font-mono text-lg font-bold tabular-nums whitespace-nowrap text-foreground md:text-xl">
+                    <span class="font-mono text-lg font-bold tabular-nums whitespace-nowrap text-foreground md:text-xl classic:text-2xl">
                       {{ formatPrice(selectedSku.price_amount, siteCurrency) }}
                     </span>
                   </template>
                   <template v-else-if="hasPromotionPrice(product)">
-                    <span class="font-mono text-lg font-bold tabular-nums whitespace-nowrap theme-price-promotion md:text-xl">
+                    <span class="font-mono text-lg font-bold tabular-nums whitespace-nowrap theme-price-promotion md:text-xl classic:text-2xl">
                       {{ formatPrice(getPromotionPriceAmount(product), siteCurrency) }}
                     </span>
                     <span class="theme-price-original text-xs">
@@ -162,7 +220,7 @@
                     </span>
                   </template>
                   <template v-else>
-                    <span class="font-mono text-lg font-bold tabular-nums whitespace-nowrap text-foreground md:text-xl">
+                    <span class="font-mono text-lg font-bold tabular-nums whitespace-nowrap text-foreground md:text-xl classic:text-2xl">
                       {{ formatPrice(product.price_amount, siteCurrency) }}
                     </span>
                   </template>
@@ -246,11 +304,12 @@
                   v-for="sku in activeSkus"
                   :key="sku.id"
                   type="button"
+                  data-yy-action="choice"
                   :aria-pressed="normalizeSkuId(sku.id) === selectedSkuId"
                   class="inline-flex min-h-11 items-center gap-1.5 rounded-md border px-3.5 py-2 text-sm transition-[border-color,background-color,color] duration-[var(--ui-duration-fast)] [-webkit-tap-highlight-color:transparent]"
                   :class="[
                     normalizeSkuId(sku.id) === selectedSkuId
-                      ? 'border-leaf bg-primary-soft font-semibold text-foreground ring-1 ring-leaf'
+                      ? 'border-leaf bg-primary-soft font-semibold text-foreground ring-1 ring-leaf classic:ring-0'
                       : 'border-input bg-card font-medium text-foreground hover:border-hairline-strong hover:bg-secondary',
                     isSkuPurchasable(sku)
                       ? 'cursor-pointer'
@@ -292,7 +351,8 @@
               <div class="inline-flex items-center rounded-md border border-input bg-card focus-within:border-leaf">
                 <button
                   type="button"
-                  class="flex h-11 w-11 items-center justify-center rounded-l-md text-foreground transition-colors duration-[var(--ui-duration-fast)] hover:bg-secondary focus-visible:relative focus-visible:z-10 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground"
+                  data-yy-action="soft"
+                  class="flex h-11 w-11 items-center justify-center rounded-l-md text-foreground transition-colors duration-[var(--ui-duration-fast)] hover:bg-secondary focus-visible:relative focus-visible:z-10 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground classic:cursor-pointer"
                   :aria-label="t('classic.decreaseQty')"
                   :disabled="quantity <= effectiveMin"
                   @click="quantity = Math.max(effectiveMin, quantity - 1)"
@@ -303,14 +363,15 @@
                   :id="quantityInputId"
                   type="text"
                   inputmode="numeric"
-                  class="h-11 w-14 border-x border-input bg-card text-center font-mono text-base font-semibold tabular-nums text-foreground focus-visible:relative focus-visible:z-10 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring sm:text-sm [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                  class="h-11 w-14 cursor-text border-x border-input bg-card text-center font-mono text-base font-semibold tabular-nums text-foreground focus-visible:relative focus-visible:z-10 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring sm:text-sm [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                   :value="quantity"
                   @change="handleQuantityInput($event)"
                   @keydown.enter.prevent="($event.target as HTMLInputElement)?.blur()"
                 />
                 <button
                   type="button"
-                  class="flex h-11 w-11 items-center justify-center rounded-r-md text-foreground transition-colors duration-[var(--ui-duration-fast)] hover:bg-secondary focus-visible:relative focus-visible:z-10 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground"
+                  data-yy-action="soft"
+                  class="flex h-11 w-11 items-center justify-center rounded-r-md text-foreground transition-colors duration-[var(--ui-duration-fast)] hover:bg-secondary focus-visible:relative focus-visible:z-10 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground classic:cursor-pointer"
                   :aria-label="t('classic.increaseQty')"
                   :disabled="effectiveLimit !== null && quantity >= effectiveLimit"
                   @click="quantity = quantity + 1"
@@ -338,12 +399,13 @@
           </div>
 
           <!-- Actions (sticky bottom, safe-area applied once) -->
-          <div class="shrink-0 border-t border-border px-4 py-3 theme-safe-bottom md:px-5 md:py-4">
+          <div class="yunyou-modal-foot yunyou-stub theme-safe-bottom shrink-0 border-t border-border px-4 py-3 md:px-5 md:py-4 classic:rounded-none classic:border-0 classic:border-t classic:border-dashed classic:border-[var(--yy-seam)] classic:bg-[var(--yy-pine)] classic:px-4 classic:pt-3.5 classic:pb-[calc(14px+var(--ui-safe-b,0px))] classic:text-[var(--yy-light)] classic:md:px-[23px] classic:md:py-4">
             <Button
               v-if="requiresLogin"
               type="button"
               size="lg"
-              class="w-full"
+              data-yy-action="gold"
+              class="w-full classic:min-h-[46px]"
               @click="goLogin"
             >
               {{ t('quickBuy.loginToBuy') }}
@@ -353,19 +415,21 @@
                 type="button"
                 variant="outline"
                 size="lg"
-                class="flex-1"
+                data-yy-action="inverse"
+                class="flex-1 classic:min-h-[46px]"
                 @click="goToDetail"
               >
                 {{ t('quickBuy.viewDetail') }}
               </Button>
             </div>
-            <div v-else class="flex flex-wrap gap-2.5">
+            <div v-else class="flex flex-wrap gap-2.5 classic:grid classic:grid-cols-1 classic:gap-2.5 classic:min-[360px]:grid-cols-2">
               <Button
                 type="button"
                 variant="outline"
                 size="lg"
+                data-yy-action="inverse"
                 :disabled="!canPurchase"
-                class="flex-1 min-w-[132px] gap-1.5"
+                class="flex-1 min-w-[132px] gap-1.5 classic:min-w-0 classic:min-h-[46px]"
                 @click="handleAddToCart"
               >
                 <ShoppingCart class="size-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
@@ -374,8 +438,9 @@
               <Button
                 type="button"
                 size="lg"
+                data-yy-action="gold"
                 :disabled="!canPurchase"
-                class="flex-1 min-w-[132px]"
+                class="flex-1 min-w-[132px] classic:min-w-0 classic:min-h-[46px]"
                 @click="handleBuyNow"
               >
                 {{ t('quickBuy.buyNow') }}
@@ -398,10 +463,12 @@ import { useBuyNowStore } from '../stores/buyNow'
 import { useUserAuthStore } from '../stores/userAuth'
 import { useUserProfileStore } from '../stores/userProfile'
 import { getFirstImageUrl, getImageUrl } from '../utils/image'
+import { resolveBrandLogo } from '../utils/brandLogo'
 import { normalizeSkuId, buildSkuDisplayText } from '../utils/sku'
 import { resolveSkuAvailableStock, resolveSkuStockDisplay, type PublicStockDisplay } from '../utils/publicStock'
 import { useLocalized, useProductLabels } from '../composables/useProduct'
 import { toast } from '../composables/useToast'
+import { getActiveTemplate } from '@/templates/registry'
 import { Check, X, Image as ImageIcon, Tag, Minus, Plus, ShoppingCart } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -469,6 +536,52 @@ const formatPromotionRule = (rule: any) => {
       return hasMin ? t('products.promotionHintSpecial', { amount, value }) : t('products.promotionHintSpecialNoMin', { value })
     default:
       return rule.name || ''
+  }
+}
+
+const isClassicTemplate = computed(() => getActiveTemplate() === 'classic')
+const brandMark = computed(() => resolveBrandLogo(props.product, getLocalizedText))
+
+type QuickBuyImageCandidate = { src: string; type: 'photo' | 'category' | 'brand' }
+
+const classicImageCandidates = computed<QuickBuyImageCandidate[]>(() => {
+  const list: QuickBuyImageCandidate[] = []
+  const seen = new Set<string>()
+  const push = (src: string, type: QuickBuyImageCandidate['type']) => {
+    if (!src || seen.has(src)) return
+    seen.add(src)
+    list.push({ src, type })
+  }
+  push(getFirstImageUrl(props.product?.images), 'photo')
+  push(brandMark.value.iconSrc, 'category')
+  push(brandMark.value.logoSrc, 'brand')
+  return list
+})
+
+const classicImageIdx = ref(0)
+const classicImageExhausted = ref(false)
+
+const currentClassicImage = computed(() =>
+  classicImageExhausted.value ? null : (classicImageCandidates.value[classicImageIdx.value] ?? null),
+)
+
+watch(
+  () => [
+    props.product?.id,
+    props.product?.slug,
+    classicImageCandidates.value.map((item) => `${item.type}:${item.src}`).join('|'),
+  ],
+  () => {
+    classicImageIdx.value = 0
+    classicImageExhausted.value = false
+  },
+)
+
+const handleClassicImageError = () => {
+  if (classicImageIdx.value < classicImageCandidates.value.length - 1) {
+    classicImageIdx.value += 1
+  } else {
+    classicImageExhausted.value = true
   }
 }
 
@@ -984,6 +1097,10 @@ const getProductImages = () => {
 </script>
 
 <style scoped>
+.classic-ui .quickbuy-handle-bg {
+  background: linear-gradient(108deg in srgb, var(--yy-mint) 30%, var(--yy-wash-end) 100%);
+}
+
 /* Mobile: slide up from bottom */
 .quick-buy-enter-active {
   transition:

@@ -679,6 +679,20 @@ html[data-telegram-mini-app="true"] body {
       outline-color: Highlight;
     }
   }
+
+  :where(.classic-ui, body:not(.vault-tokens):has(.classic-ui)) {
+    & :where(button, a[href], summary, select, input:is([type="button"],[type="submit"],
+      [type="reset"],[type="checkbox"],[type="radio"],[type="file"]),
+      [role="button"],[role="switch"],[role="tab"],[role="menuitem"],
+      [role="option"],[role="checkbox"],[role="radio"],[role="combobox"]:not(input),
+      label:has(input:is([type="checkbox"],[type="radio"]):enabled)):not(
+      :disabled,[aria-disabled="true"],[data-disabled],[inert],[inert] *) {
+      cursor: pointer;
+    }
+    & :where(button, select, input, a, [role]):is(:disabled,[aria-disabled="true"],[data-disabled]) {
+      cursor: not-allowed;
+    }
+  }
 }
 
 /* Custom Refined Scrollbar */
@@ -980,6 +994,150 @@ html[data-telegram-mini-app="true"] body {
   .theme-safe-bottom {
     padding-bottom: var(--ui-safe-b, env(safe-area-inset-bottom, 0px));
   }
+
+  /* =========================================================================
+     Yunyou AI Storefront v2 Classic Contracts (strictly isolated from Vault)
+     ========================================================================= */
+  :where(.classic-ui, body:not(.vault-tokens):has(.classic-ui)) {
+    --yy-paper: #fcfbf4;
+    --yy-mint: #e3f3e9;
+    --yy-wash-end: #fcfbf4;
+    --yy-stripe: #167461;
+    --yy-gap: #fffef5;
+    --yy-sun: #ffc83f;
+    --yy-glass: rgb(252 251 244 / .96);
+    --yy-close-bg: #e8eee5;
+    --yy-close-hover: #d6e8de;
+    --yy-close-active: #c5dfd0;
+    --yy-ink: var(--ui-text-primary);
+    --yy-leaf: var(--ui-leaf);
+    --yy-edge: var(--ui-border);
+    --yy-rule: var(--ui-border-strong);
+    --yy-control: var(--ui-border-control);
+    --yy-panel: var(--ui-bg-elevated);
+    --yy-pine: #103f38;
+    --yy-light: #f4f1e6;
+    --yy-sub: #c2e2d7;
+    --yy-seam: #84aa9c;
+    --yy-gold: #ffcc43;
+    --yy-gold-hover: #ffdb72;
+    --yy-gold-down: #f3bc31;
+    --yy-total: #ffdc73;
+    --yy-inverse-hover: #234f48;
+    --yy-inverse-down: #305f56;
+    --yy-muted-inverse: #b8c8c0;
+    --yy-pad: 15px;
+    --yy-block: 17px;
+    --yy-stub-x: 16px;
+    --yy-space: 13px;
+    --yy-lift: 0 3px 0 rgb(16 63 56 / .025);
+    --yy-modal-shadow: 0 15px 65px rgb(8 41 33 / .22);
+    --yy-brand-bg: #fff;
+    --yy-brand-edge: #d4dfd4;
+    --yy-brand-gpt: #103f38;
+    --yy-brand-filter: brightness(0) invert(1);
+
+    & .yunyou-tape {
+      display: block; width: 100%; height: 6px; flex: 0 0 auto; pointer-events: none;
+      background: repeating-linear-gradient(-55deg, var(--yy-gap) 0 8px,
+        var(--yy-stripe) 8px 17px, var(--yy-gap) 17px 25px, var(--yy-sun) 25px 34px);
+    }
+    & .yunyou-kicker {
+      display: inline-flex; align-items: center; gap: 10px; min-width: 0;
+      max-width: 100%; color: var(--yy-leaf); font: 700 12px/18px var(--ui-sans);
+      letter-spacing: .04em; overflow-wrap: anywhere;
+    }
+    & .yunyou-kicker::before {
+      content: ""; flex: 0 0 29px; height: 8px; margin-inline-start: 2px;
+      transform: skewX(-31deg); background: repeating-linear-gradient(
+        90deg, currentColor 0 6px, transparent 6px 10px); pointer-events: none;
+    }
+    & .yunyou-kicker[data-heading] { font: inherit; letter-spacing: inherit; color: inherit; vertical-align: middle; }
+    & .yunyou-kicker[data-heading]::before { color: var(--yy-leaf); }
+    & .yunyou-header-band {
+      min-width: 0; padding: var(--yy-block) var(--yy-pad); color: var(--yy-ink);
+      background: linear-gradient(108deg in srgb, var(--yy-mint) 30%, var(--yy-wash-end) 100%);
+      overflow-wrap: anywhere;
+    }
+    & .yunyou-ticket-panel {
+      min-width: 0; border: 1px solid var(--yy-edge); border-radius: 14px;
+      background: var(--yy-panel); color: var(--yy-ink); box-shadow: var(--yy-lift);
+    }
+    & .yunyou-ticket-panel > .yunyou-header-band:first-child { border-radius: 13px 13px 0 0; }
+    & .yunyou-ticket-panel > .yunyou-tape:last-child { border-radius: 0 0 13px 13px; }
+    & .yunyou-modal {
+      display: flex; flex-direction: column; width: 100%; max-width: var(--yy-dialog-w, 440px);
+      max-height: min(86dvh, 680px); overflow: hidden; overscroll-behavior: contain;
+      border: 1px solid var(--yy-edge); border-radius: 16px; padding: 0; gap: 0;
+      background: var(--yy-paper); color: var(--yy-ink); box-shadow: var(--yy-modal-shadow);
+    }
+    & .yunyou-modal > .yunyou-header-band { flex: none; max-height: 35dvh; overflow-y: auto; padding: 14px 16px; }
+    & .yunyou-modal-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px; }
+    & .yunyou-modal-foot { flex: none; gap: 10px; border-top: 1px dashed var(--yy-rule); padding: 14px 16px calc(14px + var(--ui-safe-b, 0px)); }
+    & .yunyou-segment { padding: var(--yy-block) var(--yy-pad); min-width: 0; }
+    & .yunyou-cut { position: relative; border-top: 1px dashed var(--yy-rule); }
+    & .yunyou-cut[data-notch]::before, & .yunyou-cut[data-notch]::after {
+      content: ""; position: absolute; top: -9px; width: 9px; height: 16px;
+      border: 1px solid var(--yy-edge); background: var(--yy-paper); pointer-events: none;
+    }
+    & .yunyou-cut[data-notch]::before { left: -1px; border-left: 0; border-radius: 0 12px 12px 0; }
+    & .yunyou-cut[data-notch]::after { right: -1px; border-right: 0; border-radius: 12px 0 0 12px; }
+    & .yunyou-stub {
+      --yy-rule: var(--yy-seam); --yy-edge: var(--yy-paper);
+      min-width: 0; position: relative; padding: 18px var(--yy-stub-x);
+      border-radius: 13px; background: var(--yy-pine); color: var(--yy-light);
+    }
+    & .yunyou-stub .yunyou-kicker, & .yunyou-stub .yunyou-kicker::before,
+    & .yunyou-stub [data-yy-label] { color: var(--yy-sub); }
+    & .yunyou-stub [data-yy-total] {
+      color: var(--yy-total); font: 750 24px/1.25 var(--ui-mono);
+      font-variant-numeric: tabular-nums;
+    }
+    & .yunyou-stub > .yunyou-cut {
+      margin: 18px calc(-1 * var(--yy-stub-x)) 0; padding: 18px var(--yy-stub-x) 0;
+    }
+    & .yunyou-code-vault {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+      gap: 10px; min-width: 0; padding: 12px; background: var(--yy-mint);
+      color: var(--yy-ink); border: 1px dashed var(--yy-control); border-radius: 10px;
+    }
+    & .yunyou-code-vault :is(code,[data-yy-code]) {
+      flex: 1 1 220px; min-width: 0; max-width: 100%; font: 700 14px/1.6 var(--ui-mono);
+      white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; text-transform: none;
+    }
+    & .yunyou-brand {
+      display: inline-grid; place-items: center; flex: none; border-radius: 10px;
+      background: var(--yy-brand-bg); box-shadow: inset 0 0 0 1px var(--yy-brand-edge);
+    }
+    & .yunyou-brand > img { display: block; object-fit: contain; }
+    & .yunyou-brand[data-brand="gpt"] { background: var(--yy-brand-gpt); box-shadow: none; }
+    & .yunyou-brand[data-brand="gpt"] > img { filter: var(--yy-brand-filter); }
+  }
+  .dark :where(.classic-ui, body:not(.vault-tokens):has(.classic-ui)) {
+    --yy-paper: #0b1512; --yy-mint: #16392f; --yy-wash-end: #101e1a;
+    --yy-gap: #16392f; --yy-stripe: #66ddb5; --yy-sun: #ffcc43;
+    --yy-glass: rgb(11 21 18 / .96);
+    --yy-close-bg: #1b312a; --yy-close-hover: #244339; --yy-close-active: #2e5548; --yy-lift: 0 3px 0 rgb(0 8 6 / .30);
+    --yy-modal-shadow: 0 15px 65px rgb(0 8 6 / .62);
+    --yy-brand-bg: #fcfbf4; --yy-brand-edge: #bbcec1;
+    --yy-brand-gpt: #e3f3e9; --yy-brand-filter: none;
+  }
+  @media (min-width: 768px) {
+    :where(.classic-ui, body:not(.vault-tokens):has(.classic-ui)) {
+      --yy-pad: 24px; --yy-block: 21px; --yy-stub-x: 24px; --yy-space: 18px;
+      & .yunyou-modal > .yunyou-header-band { padding: 19px 23px; }
+      & .yunyou-modal-body { padding: 20px 23px; }
+      & .yunyou-modal-foot { padding: 16px 23px; }
+      & .yunyou-stub { padding-block: 22px; }
+      & .yunyou-stub [data-yy-total] { font-size: 28px; }
+      & .yunyou-code-vault { padding: 14px 17px; }
+      & .yunyou-code-vault :is(code,[data-yy-code]) { font-size: 16px; }
+    }
+  }
+  :where(.classic-ui, body:not(.vault-tokens):has(.classic-ui)) :where(button,a,[role="button"]):where([data-yy-action]) {
+    min-height: 44px;
+    min-width: 44px;
+  }
 }
 
 @keyframes classic-skeleton-sweep {
@@ -1093,6 +1251,114 @@ html[data-telegram-mini-app="true"] body {
   body.vault-tokens .shadow-xl,
   body.vault-tokens .shadow-2xl {
     box-shadow: var(--ui-shadow-3);
+  }
+
+  /* Yunyou AI Storefront v2 Action, Choice & Short-Viewport Modal Utilities */
+  :where(.classic-ui, body:not(.vault-tokens):has(.classic-ui)) {
+    & :is(button,a,[role="button"])[data-yy-action] {
+      transition: background-color 120ms ease-out, color 120ms ease-out,
+        border-color 120ms ease-out, box-shadow 120ms ease-out, transform 120ms ease-out;
+    }
+    & :is(button,a,[role="button"])[data-yy-action]:not(:disabled,[aria-disabled="true"],[data-disabled]) {
+      cursor: pointer;
+      &[data-yy-action="soft"]:hover, &[data-yy-action="pill"]:hover {
+        background: var(--yy-mint); color: var(--yy-leaf);
+        box-shadow: inset 0 0 0 1px var(--yy-control);
+      }
+      &[data-yy-action="pill"]:is([aria-current="page"],[aria-pressed="true"],[data-current="true"]) {
+        background: var(--ui-accent); color: var(--ui-text-on-accent); box-shadow: none;
+        &:hover { background: var(--ui-accent-hover); }
+      }
+      &[data-yy-action="choice"] {
+        background: var(--yy-panel); border: 1px solid var(--yy-control); color: var(--yy-ink);
+        &:hover { background: var(--ui-bg-soft); border-color: var(--yy-leaf);
+          box-shadow: inset 0 0 0 1px var(--yy-leaf); }
+        &[aria-pressed="true"] { background: var(--yy-mint); border-color: var(--yy-leaf);
+          box-shadow: inset 0 0 0 1px var(--yy-leaf); }
+        &[aria-pressed="true"]:hover { box-shadow: inset 0 0 0 2px var(--yy-leaf); }
+      }
+      &[data-yy-action="gold"] {
+        background: var(--yy-gold); color: var(--yy-pine); border: 1px solid var(--yy-pine);
+        font-weight: 750; border-radius: 10px;
+        &:hover { background: var(--yy-gold-hover); box-shadow: inset 0 -2px 0 var(--yy-pine); }
+        &:active { background: var(--yy-gold-down); }
+      }
+      &[data-yy-action="inverse"] {
+        background: var(--yy-pine); color: var(--yy-light); border: 1px solid var(--yy-seam);
+        border-radius: 10px;
+        &:hover { background: var(--yy-inverse-hover); border-color: var(--yy-light); }
+        &:active { background: var(--yy-inverse-down); border-color: var(--yy-light); }
+      }
+      &:is([data-yy-action="choice"],[data-yy-action="soft"],[data-yy-action="pill"]):active {
+        box-shadow: inset 0 0 0 2px currentColor;
+      }
+    }
+    & :is(button,a)[data-yy-action]:is(:disabled,[aria-disabled="true"],[data-disabled]) {
+      cursor: not-allowed; opacity: 1; transform: none; box-shadow: none;
+      color: var(--ui-text-muted); background: var(--ui-bg-muted); border: 1px solid var(--yy-control);
+    }
+    & .yunyou-stub :is(button,a)[data-yy-action]:is(:disabled,[aria-disabled="true"],[data-disabled]) {
+      background: var(--yy-inverse-hover); color: var(--yy-muted-inverse); border-color: var(--yy-seam);
+    }
+    & .yunyou-stub :is(button,a,[tabindex]):focus-visible {
+      outline: 2px solid var(--yy-gold); outline-offset: 3px;
+    }
+    & .product-mobile-bar :is(.yy-default,.yy-outline):not(:disabled,[aria-disabled="true"]):hover {
+      background: var(--ui-accent-hover); color: var(--ui-text-on-accent);
+      border-color: var(--ui-accent-hover); box-shadow: inset 0 -2px 0 currentColor;
+    }
+    & .yunyou-stub .yy-submit[data-yy-action="gold"] {
+      display: flex; width: 100%; min-height: 50px; padding: 12px; margin-top: 17px;
+      font-size: 16px; line-height: 1.4; white-space: normal;
+    }
+    & .yunyou-close-btn {
+      position: relative; display: inline-grid; place-items: center;
+      width: 36px; height: 36px; min-width: 36px; min-height: 36px; flex: none;
+      border: 0; border-radius: 10px; background: var(--yy-close-bg); color: var(--yy-ink);
+      cursor: pointer;
+      transition: background-color 120ms ease-out, color 120ms ease-out;
+      &::after { content: ""; position: absolute; inset: -4px; }
+      &:hover { background: var(--yy-close-hover); color: var(--yy-leaf); }
+      &:active { background: var(--yy-close-active); }
+      &:focus-visible { outline: 2px solid var(--yy-leaf); outline-offset: 3px; }
+    }
+    & .yunyou-announcement-prose {
+      & :is(h1, h2, h3, h4) {
+        font-size: 15px; font-weight: 700; line-height: 1.4;
+        margin: 12px 0 4px; color: var(--yy-ink);
+      }
+      & :is(h1, h2, h3, h4):first-child { margin-top: 0; }
+      & p {
+        font-size: 14px; line-height: 1.7; color: var(--ui-text-secondary);
+        margin: 0 0 8px; overflow-wrap: anywhere;
+      }
+      & p:last-child { margin-bottom: 0; }
+      & :is(ul, ol) { margin: 6px 0 8px; padding-left: 18px; color: var(--ui-text-secondary); font-size: 14px; line-height: 1.7; }
+      & hr { border: 0; border-top: 1px solid var(--yy-edge); margin: 12px 0; }
+      & a { color: var(--yy-leaf); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+      & strong { color: var(--yy-ink); font-weight: 650; }
+      & img { height: auto; max-width: 100%; border-radius: 8px; }
+      & table { display: block; width: 100%; overflow-x: auto; }
+    }
+  }
+  @media (max-height: 500px) {
+    :where(.classic-ui, body:not(.vault-tokens):has(.classic-ui)) {
+      & .yunyou-modal { overflow-y: auto; }
+      & .yunyou-modal > .yunyou-header-band { max-height: none; overflow-y: visible; }
+      & .yunyou-modal-body { flex: none; overflow: visible; }
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :where(.classic-ui, body:not(.vault-tokens):has(.classic-ui))
+      :is(button,a)[data-yy-action]:not(:disabled,[aria-disabled="true"],[data-disabled]):active {
+      transform: translateY(1px);
+    }
+  }
+  @media (forced-colors: active) {
+    :where(.classic-ui, body:not(.vault-tokens):has(.classic-ui)) {
+      & [data-yy-action]:is([aria-pressed="true"],[aria-current="page"]) { border: 2px solid Highlight; }
+      & .yunyou-stub :is(button,a,[tabindex]):focus-visible { outline-color: Highlight; }
+    }
   }
 }
 

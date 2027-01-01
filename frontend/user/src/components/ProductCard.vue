@@ -20,77 +20,49 @@
     <!-- Clipped pointer-following warm radial wash (keeps card overflow visible for side notches) -->
     <span class="ticket-wash" aria-hidden="true" />
 
-    <!-- Top Row: Brand/Service Vector Icon Tile + Delivery Pill (+ optional stock anomaly pill) -->
+    <!-- Top Row: Brand/Service Icon Tile + Delivery Pill (+ optional stock anomaly pill) -->
     <div class="flex items-center justify-between gap-2">
+      <!-- Official brand logo uses standalone .yunyou-brand (never .ticket-mark) -->
       <span
-        class="ticket-mark shrink-0"
-        :class="hasCategoryIcon ? 'is-category-icon' : `is-${brandMarkKind}`"
+        v-if="currentMark?.type === 'brand'"
+        class="yunyou-brand ticket-brand-tile shrink-0"
+        :data-brand="currentMark.brand"
         aria-hidden="true"
       >
-        <!-- Admin category icon takes priority over built-in vector marks -->
         <img
-          v-if="hasCategoryIcon"
-          :src="categoryIconSrc"
+          :key="currentMark.src"
+          :src="currentMark.src"
           alt=""
+          width="22"
+          height="22"
+          decoding="async"
+          @error="handleMarkError"
+        />
+      </span>
+
+      <span
+        v-else
+        class="ticket-mark shrink-0"
+        :class="ticketMarkClass"
+        aria-hidden="true"
+      >
+        <!-- Admin category icon takes priority over brand / service marks -->
+        <img
+          v-if="currentMark?.type === 'category'"
+          :key="currentMark.src"
+          :src="currentMark.src"
+          alt=""
+          width="22"
+          height="22"
           loading="lazy"
           decoding="async"
-          class="h-full w-full rounded-[inherit] object-cover"
-          :class="soldOut ? 'grayscale saturate-50 opacity-80' : ''"
-          @error="categoryIconErrored = true"
+          class="size-[22px] object-contain md:size-[25px]"
+          @error="handleMarkError"
         />
-
-        <!-- OpenAI / ChatGPT 6-petal rosette -->
-        <svg
-          v-else-if="brandMarkKind === 'gpt'"
-          viewBox="-16 -16 32 32"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2.05"
-          stroke-linejoin="round"
-        >
-          <path
-            v-for="i in 6"
-            :key="i"
-            :transform="`rotate(${(i - 1) * 60})`"
-            d="M-4.6 2.66V-7.2A7.3 7.3 0 0 1 9.94-8.17"
-          />
-        </svg>
-
-        <!-- Claude 15-ray starburst -->
-        <svg
-          v-else-if="brandMarkKind === 'claude'"
-          viewBox="-12 -12 24 24"
-          fill="currentColor"
-        >
-          <path
-            v-for="i in 15"
-            :key="i"
-            :transform="`rotate(${(i - 1) * 24})`"
-            :d="`M-1.35 1L-1.1 -${10.2 + ((i - 1) % 3) * 0.7}L.85 -10.8L1.7 0Z`"
-          />
-        </svg>
-
-        <!-- Gemini 4-point gradient sparkle -->
-        <svg
-          v-else-if="brandMarkKind === 'gemini'"
-          viewBox="0 0 32 32"
-        >
-          <defs>
-            <linearGradient :id="geminiGradientId" x1="0" y1="0.8" x2="0.9" y2="0.15">
-              <stop offset="0%" stop-color="#235cd8" />
-              <stop offset="52%" stop-color="#509aff" />
-              <stop offset="100%" stop-color="#a26abc" />
-            </linearGradient>
-          </defs>
-          <path
-            :fill="`url(#${geminiGradientId})`"
-            d="M16 0Q17 14 32 16Q18 17 16 32Q14 18 0 16Q14 14 16 0"
-          />
-        </svg>
 
         <!-- SMS Verification Bubble -->
         <svg
-          v-else-if="brandMarkKind === 'receive-sms'"
+          v-else-if="currentMark?.type === 'service' && currentMark.kind === 'receive-sms'"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -103,7 +75,7 @@
 
         <!-- Static Residential IP Globe -->
         <svg
-          v-else-if="brandMarkKind === 'static-ip'"
+          v-else-if="currentMark?.type === 'service' && currentMark.kind === 'static-ip'"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -116,7 +88,7 @@
 
         <!-- Agents / Reseller -->
         <svg
-          v-else-if="brandMarkKind === 'agents'"
+          v-else-if="currentMark?.type === 'service' && currentMark.kind === 'agents'"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -129,14 +101,15 @@
 
         <!-- Fallback: real product thumbnail or neutral package icon -->
         <img
-          v-else-if="productImageSrc && !productImageErrored"
-          :src="productImageSrc"
+          v-else-if="currentMark?.type === 'photo'"
+          :key="currentMark.src"
+          :src="currentMark.src"
           alt=""
           loading="lazy"
           decoding="async"
           class="h-full w-full rounded-[inherit] object-cover"
           :class="soldOut ? 'grayscale saturate-50 opacity-80' : ''"
-          @error="productImageErrored = true"
+          @error="handleMarkError"
         />
         <Package v-else class="size-5" :stroke-width="1.75" />
       </span>
@@ -223,26 +196,31 @@
 
       <button
         type="button"
-        class="ticket-go relative z-20 grid size-[28px] shrink-0 place-items-center rounded-full text-foreground before:absolute before:-inset-2 before:content-[''] md:size-[32px]"
+        class="ticket-go relative z-20 grid size-11 shrink-0 place-items-center rounded-full text-foreground"
         :aria-label="t('products.quickBuyAria')"
         :disabled="soldOut"
         @click.stop="$emit('quickBuy', product)"
       >
-        <ArrowUpRight class="size-4" :stroke-width="2" aria-hidden="true" />
+        <ArrowUpRight class="size-[18px]" :stroke-width="2" aria-hidden="true" />
       </button>
     </div>
   </article>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowUpRight, Package, ShieldCheck, User, Zap } from 'lucide-vue-next'
-import { getFirstImageUrl, getImageUrl } from '../utils/image'
+import { getFirstImageUrl } from '../utils/image'
+import { resolveBrandLogo, type Brand } from '../utils/brandLogo'
 import { useLocalized, useProductLabels } from '../composables/useProduct'
 
-type BrandMarkKind = 'gpt' | 'claude' | 'gemini' | 'receive-sms' | 'static-ip' | 'agents' | 'fallback'
 type DeliveryMode = 'auto' | 'upstream' | 'manual'
+type CardMarkCandidate =
+  | { type: 'category'; src: string }
+  | { type: 'brand'; src: string; brand: Brand }
+  | { type: 'service'; kind: 'receive-sms' | 'static-ip' | 'agents' }
+  | { type: 'photo'; src: string }
 
 interface PriceParts {
   prefix: string
@@ -278,7 +256,6 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const geminiGradientId = `ticket-gem-${useId()}`
 const { getLocalizedText, siteCurrency, formatPrice } = useLocalized()
 const {
   getFulfillmentTypeLabel,
@@ -321,33 +298,80 @@ const deliveryLabel = computed(() => {
   return getFulfillmentTypeLabel(deliveryMode.value)
 })
 
-// Resolve brand / service icon tile (category slug checked first so SMS/IP never misclassify)
-const resolveBrandMark = (product: any): BrandMarkKind => {
-  const catSlug = String(product?.category?.slug || '').toLowerCase().trim()
-  if (catSlug === 'receive-sms' || catSlug.includes('sms')) return 'receive-sms'
-  if (catSlug === 'static-ip' || catSlug.includes('static-ip') || catSlug === 'ip') return 'static-ip'
-  if (catSlug === 'agents' || catSlug === 'agent' || catSlug.includes('reseller')) return 'agents'
-  if (catSlug === 'claude') return 'claude'
-  if (catSlug === 'gemini') return 'gemini'
-  if (catSlug === 'gpt' || catSlug === 'chatgpt' || catSlug === 'openai') return 'gpt'
+// Resolve brand / service / image candidate queue (category icon -> brand/service -> product photo -> fallback)
+const brandMark = computed(() => resolveBrandLogo(props.product, getLocalizedText))
 
-  const catName = String(getLocalizedText(product?.category?.name) || '').toLowerCase()
-  const prodText = [
-    String(product?.slug || ''),
-    String(getLocalizedText(product?.title) || ''),
-    catName,
-  ].join(' ').toLowerCase()
+const markCandidates = computed<CardMarkCandidate[]>(() => {
+  const list: CardMarkCandidate[] = []
+  const seenUrls = new Set<string>()
+  const addUrl = (src: string, item: CardMarkCandidate) => {
+    if (!src || seenUrls.has(src)) return
+    seenUrls.add(src)
+    list.push(item)
+  }
 
-  if (/接码|验证码|receive-sms|\bsms\b/.test(prodText)) return 'receive-sms'
-  if (/静态|住宅ip|\bisp\b|static-ip|proxy/.test(prodText)) return 'static-ip'
-  if (/代理分销|网站代理|\bagents?\b|\breseller\b/.test(prodText)) return 'agents'
-  if (/claude/.test(prodText)) return 'claude'
-  if (/gemini|google\s*ai/.test(prodText)) return 'gemini'
-  if (/chatgpt|openai|codex|\bgpt\b/.test(prodText)) return 'gpt'
-  return 'fallback'
+  if (brandMark.value.iconSrc) {
+    addUrl(brandMark.value.iconSrc, { type: 'category', src: brandMark.value.iconSrc })
+  }
+
+  if (brandMark.value.brand && brandMark.value.logoSrc) {
+    addUrl(brandMark.value.logoSrc, {
+      type: 'brand',
+      src: brandMark.value.logoSrc,
+      brand: brandMark.value.brand,
+    })
+  } else if (
+    brandMark.value.kind === 'receive-sms' ||
+    brandMark.value.kind === 'static-ip' ||
+    brandMark.value.kind === 'agents'
+  ) {
+    list.push({ type: 'service', kind: brandMark.value.kind })
+  }
+
+  const photo = getFirstImageUrl(props.product?.images)
+  if (photo) {
+    addUrl(photo, { type: 'photo', src: photo })
+  }
+
+  return list
+})
+
+const markIdx = ref(0)
+const markExhausted = ref(false)
+
+watch(
+  () => [
+    props.product?.id,
+    props.product?.slug,
+    markCandidates.value
+      .map((item) => (item.type === 'service' ? `service:${item.kind}` : `${item.type}:${item.src}`))
+      .join('|'),
+  ],
+  () => {
+    markIdx.value = 0
+    markExhausted.value = false
+  },
+)
+
+const currentMark = computed(() =>
+  markExhausted.value ? null : (markCandidates.value[markIdx.value] ?? null),
+)
+
+const handleMarkError = () => {
+  if (markIdx.value < markCandidates.value.length - 1) {
+    markIdx.value += 1
+  } else {
+    markExhausted.value = true
+  }
 }
 
-const brandMarkKind = computed<BrandMarkKind>(() => resolveBrandMark(props.product))
+const ticketMarkClass = computed(() => {
+  const active = currentMark.value
+  if (!active) return 'is-fallback'
+  if (active.type === 'category') return 'is-category-icon'
+  if (active.type === 'service') return `is-${active.kind}`
+  return 'is-fallback'
+})
 
 // Display-only compact price formatter (strips trailing .00, uses currency symbol)
 const formatTicketPriceParts = (amount: unknown, currency: string): PriceParts => {
@@ -371,23 +395,6 @@ const formatTicketPriceParts = (amount: unknown, currency: string): PriceParts =
 const regularParts = computed(() => formatTicketPriceParts(props.product?.price_amount, siteCurrency.value))
 const promotionParts = computed(() => formatTicketPriceParts(getPromotionPriceAmount(props.product), siteCurrency.value))
 const exclusiveParts = computed(() => formatTicketPriceParts(exclusivePrice.value, siteCurrency.value))
-
-// Category icon (highest priority) and product image fallback loaders
-const categoryIconSrc = computed(() => {
-  const raw = props.product?.category?.icon
-  return raw ? getImageUrl(raw) : ''
-})
-const categoryIconErrored = ref(false)
-watch(categoryIconSrc, () => {
-  categoryIconErrored.value = false
-})
-const hasCategoryIcon = computed(() => Boolean(categoryIconSrc.value && !categoryIconErrored.value))
-
-const productImageSrc = computed(() => getFirstImageUrl(props.product?.images) || '')
-const productImageErrored = ref(false)
-watch(productImageSrc, () => {
-  productImageErrored.value = false
-})
 
 // Pointer-following warm radial glow + tactile hover & touch/press feedback
 const cardRef = ref<HTMLElement | null>(null)
@@ -546,10 +553,6 @@ const handleCardLinkClick = (event: MouseEvent) => {
   }
 }
 
-.product-card.is-sold-out {
-  opacity: 0.88;
-}
-
 /* Pointer-following radial wash (contained inside rounded corners, behind content) */
 .ticket-wash {
   position: absolute;
@@ -590,7 +593,30 @@ const handleCardLinkClick = (event: MouseEvent) => {
   opacity: 0.65;
 }
 
-/* Brand / Service Vector Icon Tile */
+/* Official Brand Tile (sizing only; colors/borders owned by global .yunyou-brand) */
+.ticket-brand-tile {
+  width: 35px;
+  height: 35px;
+}
+
+.ticket-brand-tile > img {
+  width: 22px;
+  height: 22px;
+}
+
+@media (min-width: 768px) {
+  .ticket-brand-tile {
+    width: 41px;
+    height: 41px;
+  }
+
+  .ticket-brand-tile > img {
+    width: 25px;
+    height: 25px;
+  }
+}
+
+/* Service / Category / Fallback Icon Tile */
 .ticket-mark {
   display: inline-flex;
   align-items: center;
@@ -599,7 +625,7 @@ const handleCardLinkClick = (event: MouseEvent) => {
   height: 35px;
   border-radius: 10px;
   color: #ffffff;
-  background-color: #132722;
+  background-color: var(--ui-bg-soft);
   transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -619,34 +645,6 @@ const handleCardLinkClick = (event: MouseEvent) => {
     width: 25px;
     height: 25px;
   }
-}
-
-.ticket-mark.is-gpt {
-  background-color: #132722;
-  color: #ffffff;
-}
-
-.dark .ticket-mark.is-gpt {
-  background-color: #19352d;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
-}
-
-.ticket-mark.is-claude {
-  background-color: #fbe8db;
-  color: #cb603b;
-}
-
-.dark .ticket-mark.is-claude {
-  background-color: #3b241c;
-  color: #f28e6b;
-}
-
-.ticket-mark.is-gemini {
-  background-color: #eef2ff;
-}
-
-.dark .ticket-mark.is-gemini {
-  background-color: #1c2742;
 }
 
 .ticket-mark.is-receive-sms {
@@ -675,14 +673,15 @@ const handleCardLinkClick = (event: MouseEvent) => {
 }
 
 .ticket-mark.is-category-icon {
-  background-color: var(--ui-bg-soft);
-  box-shadow: inset 0 0 0 1px var(--ui-border);
+  background-color: var(--yy-brand-bg);
+  box-shadow: inset 0 0 0 1px var(--yy-brand-edge);
   overflow: hidden;
 }
 
 .ticket-mark.is-fallback {
   background-color: var(--ui-bg-soft);
   color: var(--ui-leaf);
+  overflow: hidden;
 }
 
 /* Delivery & Stock Status Pills */
@@ -866,7 +865,16 @@ const handleCardLinkClick = (event: MouseEvent) => {
   outline-offset: 2px;
 }
 
-/* Focus Ring on Card Link */
+/* Focus-within & Focus Ring on Card Link */
+.product-card:focus-within {
+  border-color: var(--ticket-hover-border);
+}
+
+.product-card:focus-within .ticket-pricebar::before,
+.product-card:focus-within .ticket-pricebar::after {
+  border-color: var(--ticket-hover-border);
+}
+
 .product-card:has(.product-card-link:focus-visible) {
   border-color: var(--ticket-hover-border);
   outline: 2px solid var(--ui-focus-ring);
@@ -895,87 +903,54 @@ const handleCardLinkClick = (event: MouseEvent) => {
   }
 }
 
-/* Hover States: non-touch pointer tracking (works on hybrid devices & all Chromium configs) + @media (hover: hover) */
-.product-card.is-hovered {
+/* Hover States: works in both default and hover:none environments */
+.product-card.is-hovered,
+.product-card:hover {
   border-color: var(--ticket-hover-border);
   box-shadow: 0 10px 22px rgba(13, 63, 49, 0.09);
 }
 
-.dark .product-card.is-hovered {
+.dark .product-card.is-hovered,
+.dark .product-card:hover {
   box-shadow: 0 12px 26px rgba(0, 8, 6, 0.48);
 }
 
 .product-card.is-hovered .ticket-pricebar::before,
-.product-card.is-hovered .ticket-pricebar::after {
+.product-card.is-hovered .ticket-pricebar::after,
+.product-card:hover .ticket-pricebar::before,
+.product-card:hover .ticket-pricebar::after {
   border-color: var(--ticket-hover-border);
 }
 
-.product-card.is-hovered .ticket-go:not(:disabled) {
+.product-card.is-hovered .ticket-go:not(:disabled),
+.product-card:hover .ticket-go:not(:disabled),
+.ticket-go:not(:disabled):hover {
   background-color: var(--ui-leaf);
   color: var(--ticket-go-hover-fg);
 }
 
-.product-card.is-hovered .product-card-link {
+.product-card.is-hovered .product-card-link,
+.product-card:hover .product-card-link {
   color: var(--ui-leaf);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .product-card.is-hovered {
-    transform: translateY(-3px);
-  }
-
-  .product-card.is-hovered .ticket-mark {
-    transform: scale(1.04);
-  }
-
-  .product-card.is-hovered .ticket-go:not(:disabled) {
-    transform: scale(1.06);
-  }
-
-  .product-card.is-hovered .ticket-go:not(:disabled) svg {
-    transform: translate(1.5px, -1.5px);
-  }
-}
-
-@media (hover: hover) {
-  .product-card:hover {
-    border-color: var(--ticket-hover-border);
-    box-shadow: 0 10px 22px rgba(13, 63, 49, 0.09);
-  }
-
-  .dark .product-card:hover {
-    box-shadow: 0 12px 26px rgba(0, 8, 6, 0.48);
-  }
-
-  .product-card:hover .ticket-pricebar::before,
-  .product-card:hover .ticket-pricebar::after {
-    border-color: var(--ticket-hover-border);
-  }
-
-  .product-card:hover .ticket-go:not(:disabled),
-  .ticket-go:not(:disabled):hover {
-    background-color: var(--ui-leaf);
-    color: var(--ticket-go-hover-fg);
-  }
-
-  .product-card:hover .product-card-link {
-    color: var(--ui-leaf);
-  }
-}
-
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .product-card.is-hovered,
   .product-card:hover {
     transform: translateY(-3px);
   }
 
+  .product-card.is-hovered .ticket-mark,
   .product-card:hover .ticket-mark {
     transform: scale(1.04);
   }
 
+  .product-card.is-hovered .ticket-go:not(:disabled),
   .product-card:hover .ticket-go:not(:disabled) {
     transform: scale(1.06);
   }
 
+  .product-card.is-hovered .ticket-go:not(:disabled) svg,
   .product-card:hover .ticket-go:not(:disabled) svg {
     transform: translate(1.5px, -1.5px);
   }
