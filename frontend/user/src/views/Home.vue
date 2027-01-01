@@ -797,10 +797,10 @@
         </div>
       </section>
 
-      <!-- Inline Interactive Catalog Section (filters + sliding-ink category tabs + 3A cards) -->
+      <!-- Inline Interactive Catalog Section (filters + GooeyNav category menu + 3A cards) -->
       <section
         id="featured"
-        class="pt-8 md:pt-11"
+        class="overflow-x-clip pt-8 md:pt-11"
         :class="latestSectionVisible ? 'pb-8 md:pb-12' : 'pb-12 md:pb-16'"
       >
         <div class="theme-container">
@@ -854,48 +854,18 @@
             </div>
           </div>
 
-          <!-- Category Underline Tab Bar with Sliding Green Ink Indicator -->
-          <nav
-            v-if="homeCategoryTabs.length > 0"
-            ref="homeTabsRef"
-            :aria-label="t('classic.categoryTabsLabel')"
-            class="no-scrollbar relative mb-5 flex items-center gap-1.5 overflow-x-auto border-b border-border md:mb-6 md:gap-3"
-          >
-            <button
-              :ref="(el) => setTabButtonRef('all', el)"
-              type="button"
-              data-yy-action="soft"
-              :aria-pressed="selectedHomeCategoryId === null"
-              class="home-cat-tab relative inline-flex h-11 min-h-11 shrink-0 cursor-pointer items-center whitespace-nowrap rounded-t-[9px] px-[10px] py-0 text-sm leading-[44px] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
-              :class="selectedHomeCategoryId === null
-                ? 'font-bold text-leaf'
-                : 'font-medium text-ink-secondary'"
-              @click="selectedHomeCategoryId = null"
-            >
-              {{ t('products.allCategories') }}
-            </button>
-            <button
-              v-for="tab in homeCategoryTabs"
-              :key="tab.id"
-              :ref="(el) => setTabButtonRef(tab.id, el)"
-              type="button"
-              data-yy-action="soft"
-              :aria-pressed="selectedHomeCategoryId === tab.id"
-              class="home-cat-tab relative inline-flex h-11 min-h-11 shrink-0 cursor-pointer items-center whitespace-nowrap rounded-t-[9px] px-[10px] py-0 text-sm leading-[44px] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
-              :class="selectedHomeCategoryId === tab.id
-                ? 'font-bold text-leaf'
-                : 'font-medium text-ink-secondary'"
-              @click="selectedHomeCategoryId = tab.id"
-            >
-              {{ tab.label }}
-            </button>
-            <span
-              v-if="tabInkMeasured"
-              class="home-tab-ink"
-              :style="tabInkStyle"
-              aria-hidden="true"
+          <!-- Category Gooey Navigation -->
+          <div v-if="homeCategoryTabs.length > 0" class="mb-5 md:mb-6">
+            <GooeyNav
+              :items="homeGooeyCategoryItems"
+              :active-key="activeHomeCategoryKey"
+              variant="catalog"
+              size="md"
+              aria-mode="filter"
+              :aria-label="t('classic.categoryTabsLabel')"
+              @select="handleSelectHomeCategory"
             />
-          </nav>
+          </div>
 
           <!-- Loading Skeletons (1:1 ticket card proportions) -->
           <div
@@ -1025,7 +995,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch, type ComponentPublicInstance } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ArrowDown, ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight, Megaphone, Pause, Play, Search, X } from 'lucide-vue-next'
@@ -1047,6 +1017,8 @@ import EmptyState from '../components/EmptyState.vue'
 import AnnouncementModal from '../components/AnnouncementModal.vue'
 import { Button } from '@/components/ui/button'
 import { useAnnouncement, type HomeAnnouncement } from '../composables/useAnnouncement'
+import type { GooeyNavItem } from '../utils/gooeyNav'
+import GooeyNav from '../components/GooeyNav.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -1087,11 +1059,6 @@ const homeCategories = ref<PublicCategory[]>([])
 const selectedHomeCategoryId = ref<number | null>(null)
 const homeSearchQuery = ref('')
 const homeSearchInputRef = ref<HTMLInputElement | null>(null)
-const homeTabsRef = ref<HTMLElement | null>(null)
-const tabButtonEls = new Map<number | 'all', HTMLElement>()
-const tabInkMeasured = ref(false)
-const tabInkStyle = ref<Record<string, string>>({})
-let tabsResizeObserver: ResizeObserver | null = null
 
 const posts = ref<any[]>([])
 const quickBuyProduct = ref<any>(null)
@@ -1132,35 +1099,6 @@ const openHomeAnnouncement = () => {
   announcementVisible.value = true
 }
 
-const setTabButtonRef = (key: number | 'all', el: Element | ComponentPublicInstance | null) => {
-  const domEl = el instanceof HTMLElement ? el : ((el as ComponentPublicInstance | null)?.$el as HTMLElement | undefined)
-  if (domEl instanceof HTMLElement) {
-    tabButtonEls.set(key, domEl)
-  } else {
-    tabButtonEls.delete(key)
-  }
-}
-
-const updateTabInk = () => {
-  const activeKey: number | 'all' = selectedHomeCategoryId.value === null ? 'all' : selectedHomeCategoryId.value
-  const activeEl = tabButtonEls.get(activeKey)
-  if (!homeTabsRef.value || !activeEl) {
-    tabInkMeasured.value = false
-    return
-  }
-  const width = activeEl.offsetWidth
-  const left = activeEl.offsetLeft
-  if (width <= 0) {
-    tabInkMeasured.value = false
-    return
-  }
-  tabInkStyle.value = {
-    width: `${width}px`,
-    transform: `translate3d(${left}px, 0, 0)`,
-  }
-  tabInkMeasured.value = true
-}
-
 const homeCategoryTabs = computed(() =>
   buildCategoryGroups(homeCategories.value).map((group) => ({
     id: group.id,
@@ -1171,6 +1109,22 @@ const homeCategoryTabs = computed(() =>
     ]),
   })),
 )
+
+const homeGooeyCategoryItems = computed<GooeyNavItem[]>(() => [
+  { key: 'all', label: t('products.allCategories') },
+  ...homeCategoryTabs.value.map((tab) => ({
+    key: String(tab.id),
+    label: tab.label,
+  })),
+])
+
+const activeHomeCategoryKey = computed(() =>
+  selectedHomeCategoryId.value === null ? 'all' : String(selectedHomeCategoryId.value),
+)
+
+const handleSelectHomeCategory = (item: GooeyNavItem) => {
+  selectedHomeCategoryId.value = item.key === 'all' ? null : Number(item.key)
+}
 
 const hasActiveHomeFilters = computed(() =>
   selectedHomeCategoryId.value !== null ||
@@ -1228,29 +1182,6 @@ const onWindowKeydown = (e: KeyboardEvent) => {
   e.preventDefault()
   homeSearchInputRef.value.focus()
 }
-
-watch(
-  [selectedHomeCategoryId, homeCategoryTabs, () => appStore.locale],
-  async () => {
-    await nextTick()
-    updateTabInk()
-  },
-  { flush: 'post' },
-)
-
-watch(
-  homeTabsRef,
-  (el) => {
-    tabsResizeObserver?.disconnect()
-    tabsResizeObserver = null
-    if (el && typeof ResizeObserver !== 'undefined') {
-      tabsResizeObserver = new ResizeObserver(() => updateTabInk())
-      tabsResizeObserver.observe(el)
-    }
-    void nextTick().then(updateTabInk)
-  },
-  { flush: 'post' },
-)
 
 const openQuickBuy = (product: any) => {
   quickBuyProduct.value = product
@@ -1499,22 +1430,14 @@ const showAnnouncementIfNeeded = () => {
   }
 }
 
-let isHomeMounted = false
-
 onMounted(async () => {
-  isHomeMounted = true
   window.addEventListener('keydown', onWindowKeydown)
-  window.addEventListener('resize', updateTabInk, { passive: true })
 
   if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
     reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
     syncReducedMotion()
     reducedMotionQuery.addEventListener?.('change', syncReducedMotion)
   }
-
-  void document.fonts?.ready?.then(() => {
-    if (isHomeMounted) updateTabInk()
-  })
 
   const loadHeroBanners = async () => {
     await loadBanners()
@@ -1528,18 +1451,12 @@ onMounted(async () => {
   } else {
     await Promise.all([loadHeroBanners(), loadHomeCategories(), loadFeaturedProducts(), loadLatestPosts()])
   }
-  await nextTick()
-  updateTabInk()
   enforceHeroAutoPlayPolicy()
   showAnnouncementIfNeeded()
 })
 
 onUnmounted(() => {
-  isHomeMounted = false
   window.removeEventListener('keydown', onWindowKeydown)
-  window.removeEventListener('resize', updateTabInk)
-  tabsResizeObserver?.disconnect()
-  tabsResizeObserver = null
   reducedMotionQuery?.removeEventListener?.('change', syncReducedMotion)
   stopHeroAutoPlay()
   listCleanup()
@@ -1908,52 +1825,6 @@ onUnmounted(() => {
 
 .home-hero-cta:active {
   background-color: var(--ui-accent-active);
-}
-
-.home-cat-tab:hover {
-  background-color: var(--yy-mint);
-  color: var(--yy-leaf);
-  box-shadow: inset 0 0 0 1px var(--yy-leaf);
-}
-
-.home-tab-ink {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  height: 3px;
-  border-radius: 9999px;
-  background-color: var(--ui-leaf, var(--ui-accent));
-  pointer-events: none;
-  transition:
-    transform var(--ui-duration-panel, 220ms) var(--ui-ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
-    width var(--ui-duration-panel, 220ms) var(--ui-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
-}
-
-.no-scrollbar {
-  scrollbar-width: none;
-}
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .home-hero-cta:hover {
-  background-color: var(--ui-accent-hover);
-}
-
-.home-hero-cta:active {
-  background-color: var(--ui-accent-active);
-}
-
-.home-cat-tab:hover {
-  background-color: var(--yy-mint);
-  color: var(--yy-leaf);
-  box-shadow: inset 0 0 0 1px var(--yy-leaf);
-}
-
-.home-tab-ink {
-    transition: none;
-  }
 }
 
 .banner-fade-enter-active,

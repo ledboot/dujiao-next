@@ -31,99 +31,75 @@
 
       <!-- Column 2: Desktop Primary Navigation (>= 1024px) -->
       <div ref="navSlotRef" class="flex min-w-0 items-center justify-center">
-        <nav
-          v-if="menuItems.length > 0"
-          class="hidden max-w-full min-w-0 items-center justify-center gap-1 lg:flex"
-          :aria-label="t('classic.mainNav')"
+        <div
+          v-if="desktopGooeyItems.length > 0"
+          class="hidden max-w-full min-w-0 items-center justify-center lg:flex"
         >
-          <template v-for="item in visibleDesktopItems" :key="item.key">
-            <router-link
-              v-if="item.type === 'route'"
-              :to="item.path"
-              data-yy-action="pill"
-              :aria-current="isNavItemActive(item.path) ? 'page' : undefined"
-              class="relative inline-flex h-11 min-h-11 shrink-0 items-center whitespace-nowrap rounded-full px-2.5 text-[14px] font-[650] leading-[20px] xl:px-3.5"
-              :class="isNavItemActive(item.path) ? '' : 'text-ink-secondary'"
-            >
-              <span>{{ item.label }}</span>
-              <span
-                aria-hidden="true"
-                class="nav-active-bar pointer-events-none absolute bottom-1 left-1/2 h-[3px] w-4 -translate-x-1/2 rounded-full transition-[opacity,transform] duration-[var(--ui-duration-panel)] ease-[var(--ui-ease-spring)]"
-                :class="isNavItemActive(item.path) ? 'opacity-100 scale-x-100' : 'opacity-0 scale-x-50'"
-              />
-            </router-link>
-            <a
-              v-else
-              :href="item.path"
-              :target="item.target"
-              rel="noopener noreferrer"
-              data-yy-action="pill"
-              class="inline-flex h-11 min-h-11 shrink-0 items-center whitespace-nowrap rounded-full px-2.5 text-[14px] font-[650] leading-[20px] text-ink-secondary xl:px-3.5"
-            >
-              <span>{{ item.label }}</span>
-            </a>
-          </template>
-
-          <!-- Overflow "More" Popover -->
-          <Popover v-if="overflowDesktopItems.length > 0" v-model:open="moreOpen">
-            <PopoverTrigger as-child>
-              <button
-                type="button"
-                data-yy-action="pill"
-                :data-current="hasActiveOverflowItem ? 'true' : undefined"
-                :aria-expanded="moreOpen"
-                class="relative inline-flex h-11 min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[14px] font-[650] leading-[20px] xl:px-3.5"
-                :class="hasActiveOverflowItem ? '' : 'text-ink-secondary'"
-              >
-                <span>{{ t('navbar.more') }}</span>
-                <ChevronDown
-                  class="size-4 shrink-0 transition-transform duration-[var(--ui-duration-fast)] ease-out"
-                  :class="moreOpen ? 'rotate-180' : ''"
-                  aria-hidden="true"
-                />
-                <span
-                  aria-hidden="true"
-                  class="nav-active-bar pointer-events-none absolute bottom-1 left-1/2 h-[3px] w-4 -translate-x-1/2 rounded-full transition-[opacity,transform] duration-[var(--ui-duration-panel)] ease-[var(--ui-ease-spring)]"
-                  :class="hasActiveOverflowItem ? 'opacity-100 scale-x-100' : 'opacity-0 scale-x-50'"
-                />
-              </button>
-            </PopoverTrigger>
-            <PopoverContent
-              align="start"
-              :side-offset="8"
-              class="classic-ui w-max min-w-[180px] max-w-[min(280px,calc(100vw-32px))] rounded-[12px] p-1.5 classic:rounded-[12px]"
-            >
-              <div class="flex flex-col gap-0.5">
-                <template v-for="item in overflowDesktopItems" :key="item.key">
-                  <router-link
-                    v-if="item.type === 'route'"
-                    :to="item.path"
-                    data-yy-action="pill"
-                    :aria-current="isNavItemActive(item.path) ? 'page' : undefined"
-                    class="flex min-h-11 w-full items-center justify-between gap-2 rounded-[8px] px-3 py-2 text-[14px] leading-[20px] font-medium"
-                    :class="isNavItemActive(item.path) ? 'font-semibold' : 'text-foreground'"
-                    @click="moreOpen = false"
+          <GooeyNav
+            :items="desktopGooeyItems"
+            :active-key="activeDesktopNavKey"
+            variant="navbar"
+            size="sm"
+            aria-mode="nav"
+            :aria-label="t('classic.mainNav')"
+            :spread="38"
+            :particle-count="12"
+          >
+            <template #trigger="{ item, isActive, linkClass }">
+              <Popover v-if="item.key === '__more__'" v-model:open="moreOpen">
+                <PopoverTrigger as-child>
+                  <button
+                    type="button"
+                    :class="linkClass"
+                    :data-current="isActive ? 'true' : undefined"
+                    :aria-expanded="moreOpen"
                   >
-                    <span class="min-w-0 break-words">{{ item.label }}</span>
-                    <Check v-if="isNavItemActive(item.path)" class="size-4 shrink-0 text-current" :stroke-width="2" aria-hidden="true" />
-                  </router-link>
-                  <a
-                    v-else
-                    :href="item.path"
-                    :target="item.target"
-                    rel="noopener noreferrer"
-                    data-yy-action="pill"
-                    class="flex min-h-11 w-full items-center justify-between gap-2 rounded-[8px] px-3 py-2 text-[14px] leading-[20px] font-medium text-foreground"
-                    @click="moreOpen = false"
-                  >
-                    <span class="min-w-0 break-words">{{ item.label }}</span>
-                    <ExternalLink class="size-3.5 shrink-0 opacity-75" :stroke-width="1.75" aria-hidden="true" />
-                  </a>
-                </template>
-              </div>
-            </PopoverContent>
-          </Popover>
-        </nav>
+                    <span class="gooey-nav__label">{{ item.label }}</span>
+                    <ChevronDown
+                      class="size-4 shrink-0 transition-transform duration-[var(--ui-duration-fast)] ease-out"
+                      :class="moreOpen ? 'rotate-180' : ''"
+                      aria-hidden="true"
+                    />
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent
+                  align="start"
+                  :side-offset="8"
+                  class="classic-ui w-max min-w-[180px] max-w-[min(280px,calc(100vw-32px))] rounded-[12px] p-1.5 classic:rounded-[12px]"
+                >
+                  <div class="flex flex-col gap-0.5">
+                    <template v-for="overflowItem in overflowDesktopItems" :key="overflowItem.key">
+                      <router-link
+                        v-if="overflowItem.type === 'route'"
+                        :to="overflowItem.path"
+                        data-yy-action="pill"
+                        :aria-current="isNavItemActive(overflowItem.path) ? 'page' : undefined"
+                        class="flex min-h-11 w-full items-center justify-between gap-2 rounded-[8px] px-3 py-2 text-[14px] leading-[20px] font-medium"
+                        :class="isNavItemActive(overflowItem.path) ? 'font-semibold' : 'text-foreground'"
+                        @click="moreOpen = false"
+                      >
+                        <span class="min-w-0 break-words">{{ overflowItem.label }}</span>
+                        <Check v-if="isNavItemActive(overflowItem.path)" class="size-4 shrink-0 text-current" :stroke-width="2" aria-hidden="true" />
+                      </router-link>
+                      <a
+                        v-else
+                        :href="overflowItem.path"
+                        :target="overflowItem.target"
+                        rel="noopener noreferrer"
+                        data-yy-action="pill"
+                        class="flex min-h-11 w-full items-center justify-between gap-2 rounded-[8px] px-3 py-2 text-[14px] leading-[20px] font-medium text-foreground"
+                        @click="moreOpen = false"
+                      >
+                        <span class="min-w-0 break-words">{{ overflowItem.label }}</span>
+                        <ExternalLink class="size-3.5 shrink-0 opacity-75" :stroke-width="1.75" aria-hidden="true" />
+                      </a>
+                    </template>
+                  </div>
+                </PopoverContent>
+              </Popover>
+            </template>
+          </GooeyNav>
+        </div>
       </div>
 
       <!-- Column 3: Right Side Actions -->
@@ -257,18 +233,18 @@
       aria-hidden="true"
       class="pointer-events-none invisible absolute left-0 top-0 h-0 w-0 overflow-hidden"
     >
-      <div ref="probeListRef" class="flex w-max items-center gap-1">
+      <div ref="probeListRef" class="flex w-max items-center gap-0.5">
         <span
           v-for="item in baseDesktopSplit.visible"
           :key="`probe-${item.key}`"
-          class="inline-flex h-11 items-center whitespace-nowrap rounded-full px-2.5 text-[14px] font-[650] leading-[20px] xl:px-3.5"
+          class="inline-flex h-9 items-center whitespace-nowrap rounded-full px-3.5 text-[14px] font-semibold leading-[1.25] xl:px-4"
         >
           {{ item.label }}
         </span>
       </div>
       <span
         ref="probeMoreRef"
-        class="inline-flex h-11 w-max items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[14px] font-[650] leading-[20px] xl:px-3.5"
+        class="inline-flex h-9 w-max items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[14px] font-semibold leading-[1.25] xl:px-4"
       >
         <span>{{ t('navbar.more') }}</span>
         <span class="inline-block size-4 shrink-0" />
@@ -450,6 +426,8 @@ import { useUserAuthStore } from '../stores/userAuth'
 import { useTheme } from '../utils/theme'
 import { getImageUrl } from '../utils/image'
 import { useNavConfig, type NavItem } from '../composables/useNavConfig'
+import type { GooeyNavItem } from '../utils/gooeyNav'
+import GooeyNav from './GooeyNav.vue'
 import {
   Sun, Moon, ShoppingCart, ClipboardList, LogIn, User, LogOut,
   Menu, X, ChevronDown, Check, ExternalLink,
@@ -546,7 +524,7 @@ const recalculateNavFit = () => {
     maxFitCount.value = null
     return
   }
-  const availableWidth = slotEl.getBoundingClientRect().width
+  const availableWidth = slotEl.getBoundingClientRect().width - 12
   if (availableWidth <= 0) return
 
   const itemWidths = Array.from(listEl.children).map((el) => el.getBoundingClientRect().width)
@@ -556,7 +534,7 @@ const recalculateNavFit = () => {
     return
   }
 
-  const gap = 4
+  const gap = 2
   const moreWidth = probeMoreRef.value?.getBoundingClientRect().width ?? 84
   const hasBaseOverflow = baseDesktopSplit.value.overflow.length > 0
 
@@ -586,12 +564,47 @@ const recalculateNavFit = () => {
 
 const isNavItemActive = (path: string) => {
   if (path === '/') return route.path === '/'
+  if (
+    path === '/products' &&
+    (route.name === 'category-products' || route.path.startsWith('/categories/'))
+  ) {
+    return true
+  }
   return route.path === path || route.path.startsWith(`${path}/`)
 }
 
 const hasActiveOverflowItem = computed(() =>
   overflowDesktopItems.value.some((item) => item.type === 'route' && isNavItemActive(item.path)),
 )
+
+const desktopGooeyItems = computed<GooeyNavItem[]>(() => {
+  const base: GooeyNavItem[] = visibleDesktopItems.value.map((item) => ({
+    key: item.key,
+    label: item.label,
+    to: item.type === 'route' ? item.path : undefined,
+    href: item.type === 'link' ? item.path : undefined,
+    target: item.type === 'link' ? item.target : undefined,
+  }))
+  if (overflowDesktopItems.value.length > 0) {
+    base.push({
+      key: '__more__',
+      label: t('navbar.more'),
+      slotTrigger: true,
+      hasChevron: true,
+      chevronOpen: moreOpen.value,
+    })
+  }
+  return base
+})
+
+const activeDesktopNavKey = computed<string | null>(() => {
+  const directMatch = visibleDesktopItems.value.find(
+    (item) => item.type === 'route' && isNavItemActive(item.path),
+  )
+  if (directMatch) return directMatch.key
+  if (hasActiveOverflowItem.value) return '__more__'
+  return null
+})
 
 const cartCount = computed(() => cartStore.totalItems)
 
@@ -790,14 +803,6 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.nav-active-bar {
-  background-color: var(--yy-gold);
-}
-
-.dark .nav-active-bar {
-  background-color: var(--yy-pine);
-}
-
 .nav-primary-pill:hover {
   background-color: var(--ui-accent-hover);
 }
