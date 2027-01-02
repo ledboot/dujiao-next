@@ -201,9 +201,10 @@ func (s *PaymentService) GetAllowedChannelIDsForOrder(items []orderdomain.OrderI
 
 // AvailablePaymentChannelFilter 可用支付渠道过滤参数。
 type AvailablePaymentChannelFilter struct {
-	TargetAmount *money.Amount
-	User         *userdomain.User
-	PaymentType  string
+	TargetAmount       *money.Amount
+	User               *userdomain.User
+	PaymentType        string
+	IgnoreRoleAndLevel bool
 }
 
 func (s *PaymentService) GetAvailableChannels(filter AvailablePaymentChannelFilter) ([]map[string]interface{}, error) {
@@ -217,8 +218,7 @@ func (s *PaymentService) GetAvailableChannels(filter AvailablePaymentChannelFilt
 	available := make([]map[string]interface{}, 0, len(channels))
 	for _, channel := range channels {
 		if !matchesChannelAmount(channel, filter.TargetAmount) ||
-			!matchesChannelRole(channel, filter.User) ||
-			!matchesChannelMemberLevel(channel, filter.User) ||
+			(!filter.IgnoreRoleAndLevel && (!matchesChannelRole(channel, filter.User) || !matchesChannelMemberLevel(channel, filter.User))) ||
 			!matchesChannelPaymentType(channel, filter.PaymentType) {
 			continue
 		}

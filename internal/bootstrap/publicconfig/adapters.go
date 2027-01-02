@@ -116,6 +116,30 @@ func (a publicConfigPaymentAdapter) GetOrderPaymentChannels() ([]map[string]inte
 	})
 }
 
+func (a publicConfigPaymentAdapter) GetFooterPaymentChannels() ([]map[string]interface{}, error) {
+	channels, err := a.payments.GetAvailableChannels(paymentapp.AvailablePaymentChannelFilter{
+		PaymentType:        constants.PaymentTypeOrder,
+		IgnoreRoleAndLevel: true,
+	})
+	if err != nil {
+		return nil, err
+	}
+	projected := make([]map[string]interface{}, 0, len(channels))
+	for _, ch := range channels {
+		item := map[string]interface{}{
+			"id":            ch["id"],
+			"name":          ch["name"],
+			"provider_type": ch["provider_type"],
+			"channel_type":  ch["channel_type"],
+		}
+		if icon, ok := ch["icon"].(string); ok && icon != "" {
+			item["icon"] = icon
+		}
+		projected = append(projected, item)
+	}
+	return projected, nil
+}
+
 type publicConfigCaptchaAdapter struct {
 	svc *captchaapp.Service
 }

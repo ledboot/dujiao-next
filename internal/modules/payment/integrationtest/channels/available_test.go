@@ -285,3 +285,69 @@ func TestAvailableChannelsExposeInvoiceCapabilityAndDefaultFalse(t *testing.T) {
 		t.Fatalf("invoice capabilities: %+v", channels)
 	}
 }
+
+func TestGetAvailableChannelsIgnoreRoleAndLevel(t *testing.T) {
+	svc, _, db := setupAvailableChannelService(t)
+	publicAlipay := createAvailableChannelFixture(t, db, paymentdomain.PaymentChannel{
+		Name:         "Alipay Public",
+		ProviderType: "mola",
+		ChannelType:  "alipay",
+		PaymentTypes: jsonslice.Strings{constants.PaymentTypeOrder},
+		IsActive:     true,
+	})
+	memberCrypto := createAvailableChannelFixture(t, db, paymentdomain.PaymentChannel{
+		Name:         "USDT.BSC",
+		ProviderType: "bepusdt",
+		ChannelType:  "bepusdt",
+		PaymentRoles: jsonslice.Strings{constants.PaymentRoleMember},
+		IsActive:     true,
+	})
+	levelRestricted := createAvailableChannelFixture(t, db, paymentdomain.PaymentChannel{
+		Name:         "Member Level Order",
+		ProviderType: "epay",
+		ChannelType:  "wechat",
+		MemberLevels: jsonslice.Uints{2},
+		PaymentTypes: jsonslice.Strings{constants.PaymentTypeOrder},
+		IsActive:     true,
+	})
+	_ = createAvailableChannelFixture(t, db, paymentdomain.PaymentChannel{
+		Name:         "Wallet Only",
+		ProviderType: "epay",
+		ChannelType:  "qqpay",
+		PaymentTypes: jsonslice.Strings{constants.PaymentTypeWallet},
+		IsActive:     true,
+	})
+	inactive := createAvailableChannelFixture(t, db, paymentdomain.PaymentChannel{
+		Name:         "Inactive Order",
+		ProviderType: "epay",
+		ChannelType:  "paypal",
+		PaymentTypes: jsonslice.Strings{constants.PaymentTypeOrder},
+		IsActive:     true,
+	})
+	if err := db.Model(&paymentdomain.PaymentChannel{}).Where("id = ?", inactive.ID).Update("is_active", false).Error; err != nil {
+		t.Fatalf("mark inactive channel failed: %v", err)
+	}
+
+	guestChannels, err := svc.GetAvailableChannels(paymentapp.AvailablePaymentChannelFilter{
+		PaymentType: constants.PaymentTypeOrder,
+	})
+	if err != nil {
+		t.Fatalf("guest GetAvailableChannels failed: %v", err)
+	}
+	if got, want := collectAvailableChannelIDs(t, guestChannels), []uint{publicAlipay.ID}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("guest channel IDs = %v, want %v", got, want)
+	}
+
+	displayChannels, err := svc.GetAvailableChannels(paymentapp.AvailablePaymentChannelFilter{
+		PaymentType:        constants.PaymentTypeOrder,
+		IgnoreRoleAndLevel: true,
+	})
+	if err != nil {
+		t.Fatalf("display GetAvailableChannels failed: %v", err)
+	}
+	wantDisplay := []uint{publicAlipay.ID, memberCrypto.ID, levelRestricted.ID}
+	sort.Slice(wantDisplay, func(i, j int) bool { return wantDisplay[i] < wantDisplay[j] })
+	if got := collectAvailableChannelIDs(t, displayChannels); !reflect.DeepEqual(got, wantDisplay) {
+		t.Fatalf("display channel IDs = %v, want %v", got, wantDisplay)
+	}
+}

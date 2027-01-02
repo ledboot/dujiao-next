@@ -43,6 +43,7 @@ type Settings interface {
 // PaymentChannels 公开支付渠道端口。
 type PaymentChannels interface {
 	GetOrderPaymentChannels() ([]map[string]interface{}, error)
+	GetFooterPaymentChannels() ([]map[string]interface{}, error)
 }
 
 // CaptchaPublic 公开验证码配置端口。
@@ -169,6 +170,17 @@ func (h *Handler) GetConfig(c *gin.Context) {
 		return
 	}
 	data["payment_channels"] = publicChannels
+
+	if h.settings.GetWalletOnlyPayment() {
+		data["footer_payment_channels"] = []map[string]interface{}{}
+	} else {
+		footerChannels, footerErr := h.payments.GetFooterPaymentChannels()
+		if footerErr != nil {
+			ginutil.RespondError(c, response.CodeInternal, "error.config_fetch_failed", footerErr)
+			return
+		}
+		data["footer_payment_channels"] = footerChannels
+	}
 
 	walletRechargeChannelIDs := h.settings.GetWalletRechargeChannelIDs()
 	if len(walletRechargeChannelIDs) > 0 {

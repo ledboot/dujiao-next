@@ -35,7 +35,7 @@
             </p>
           </div>
 
-          <div v-if="paymentItems.length > 0 || siteCurrency" class="space-y-2 pt-1">
+          <div v-if="paymentItems.length > 0" class="space-y-2 pt-1">
             <p class="text-xs font-medium text-muted-foreground">{{ t('footer.paymentMethods') }}</p>
             <div class="flex flex-wrap items-center gap-2">
               <PaymentMethodIcon
@@ -43,14 +43,8 @@
                 :key="item.key"
                 :kind="item.kind"
                 :label="item.label"
-                :icon="item.icon"
+                :icon="item.kind === 'other' ? item.icon : ''"
               />
-              <span
-                v-if="siteCurrency"
-                class="font-mono text-xs font-semibold leading-none tabular-nums text-[#36584E] dark:text-[#B8C8C0]"
-              >
-                {{ siteCurrency }}
-              </span>
             </div>
           </div>
         </div>
@@ -329,11 +323,6 @@ const brandLogo = computed(() => {
   return raw ? getImageUrl(raw) : ''
 })
 
-const siteCurrency = computed(() => {
-  const raw = String(config.value?.currency || '').trim().toUpperCase()
-  return raw
-})
-
 const paymentKindLabel = (kind: Exclude<PaymentIconKind, 'other'>): string => {
   const labelMap: Record<Exclude<PaymentIconKind, 'other'>, string> = {
     alipay: t('footer.payAlipay'),
@@ -346,9 +335,24 @@ const paymentKindLabel = (kind: Exclude<PaymentIconKind, 'other'>): string => {
   return labelMap[kind]
 }
 
-const paymentItems = computed(() =>
-  buildFooterPaymentItems(config.value?.payment_channels, paymentKindLabel),
-)
+const PAYMENT_KIND_ORDER: Record<PaymentIconKind, number> = {
+  alipay: 0,
+  wechat: 1,
+  usdt: 2,
+  card: 3,
+  paypal: 4,
+  qqpay: 5,
+  other: 6,
+}
+
+const paymentItems = computed(() => {
+  const source = config.value?.footer_payment_channels ?? config.value?.payment_channels
+  const items = buildFooterPaymentItems(source, paymentKindLabel)
+  return items
+    .map((item, idx) => ({ item, idx }))
+    .sort((a, b) => (PAYMENT_KIND_ORDER[a.item.kind] - PAYMENT_KIND_ORDER[b.item.kind]) || (a.idx - b.idx))
+    .map(({ item }) => item)
+})
 
 const rootCategoryLinks = computed(() => {
   const groups = buildCategoryGroups(categories.value)
